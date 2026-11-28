@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shownCrumbs, zoomIntoClothes } from "./helpers";
+import { editor, shownCrumbs, zoomIntoClothes } from "./helpers";
 
 test("a wide window shows the whole path, a narrow one puts the levels that do not fit behind a button", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
@@ -35,6 +35,23 @@ test.describe("Show the path", { tag: "@keys" }, () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("#path-menu")).toBeHidden();
     await expect(page.locator("#title")).toHaveText("Weekend in Vienna");
+  });
+
+  test("a level picked while an item was being edited does not give focus back to that item", async ({ page }) => {
+    await editor(page, "Rain jacket").click();
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("u");
+    await expect(page.locator("#path-menu").getByRole("button", { name: "Packing" })).toBeFocused();
+    await page.evaluate(() => {
+      const focused: string[] = [];
+      (window as unknown as { editorsFocused: string[] }).editorsFocused = focused;
+      document.addEventListener("focusin", (event) => (event.target as Element).matches(".text") && focused.push((event.target as Element).textContent!), true);
+    });
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#title")).toHaveText("Travel");
+    expect(await page.evaluate(() => (window as unknown as { editorsFocused: string[] }).editorsFocused)).toEqual([]);
   });
 
   test("the palette finds Zoom out with no item being edited", async ({ page }) => {

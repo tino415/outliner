@@ -42,6 +42,7 @@ export function bindCrumbs(): void {
   pathMenu().addEventListener("click", (event) => {
     const level = (event.target as Element).closest<HTMLElement>("[data-zoom]")?.dataset.zoom;
     if (level === undefined) return;
+    (document.activeElement as HTMLElement | null)?.blur();
     pathMenu().hidePopover();
     zoomTo(level);
   });
