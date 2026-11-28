@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, row, storedValue, storeValue } from "./helpers";
+import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -865,5 +865,67 @@ test.describe("columns on a phone", { tag: "@touch" }, () => {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await expect(row(page, "Oats").locator("xpath=..")).toHaveClass(/completed/);
     });
+  });
+});
+
+test.describe("an attachment on a board", { tag: "@phone" }, () => {
+  async function openBoardWithPictures(page: import("@playwright/test").Page, browserName: string) {
+    test.skip(browserName !== "chromium", "only Chromium takes files from a synthetic paste event");
+    await freshOutline(page, "Project | :view: board\n  To do\n    glitch");
+    await editor(page, "glitch").click();
+    await pasteImage(page);
+    await expect(page.locator(".att-image")).toHaveCount(1);
+    await editor(page, "To do").click();
+    await pasteImage(page);
+    await expect(page.locator(".att-image")).toHaveCount(2);
+    await row(page, "Project").locator(".bullet").click();
+    await expect(page.locator(".board-card")).toHaveCount(2);
+  }
+
+  test("a picture among a card's children folds with its toggle and with Mod+ArrowUp", async ({ page, browserName }) => {
+    await openBoardWithPictures(page, browserName);
+    const picture = page.locator(".board-child.attachment");
+    await expect(picture.locator(":scope > .row .clip")).toHaveText("📎");
+    await picture.locator(":scope > .row > .toggle").click();
+    await expect(picture).toHaveClass(/picture-folded/);
+    await expect(picture.locator(".att-image")).toBeHidden();
+    await expect(picture.locator(".att-label")).toHaveText("shot.png");
+    await picture.locator(":scope > .row > .toggle").click();
+    await expect(picture).not.toHaveClass(/picture-folded/);
+    await expect(picture.locator(".att-image")).toBeVisible();
+    await picture.locator(":scope > .row > .text").click();
+    await page.keyboard.press("ControlOrMeta+ArrowUp");
+    await expect(picture).toHaveClass(/picture-folded/);
+  });
+
+  test("a picture that is a card folds with the card's toggle", async ({ page, browserName }) => {
+    await openBoardWithPictures(page, browserName);
+    const picture = page.locator(".board-card.attachment");
+    await expect(picture.locator(":scope > .row .clip")).toHaveText("📎");
+    await picture.locator(":scope > .row > .toggle").click();
+    await expect(picture).toHaveClass(/picture-folded/);
+    await expect(picture.locator(".att-label")).toHaveText("shot.png");
+    await picture.locator(":scope > .row > .toggle").click();
+    await expect(picture).not.toHaveClass(/picture-folded/);
+  });
+
+  test("a file among a card's children has the 📎 bullet and no toggle", async ({ page }) => {
+    await freshOutline(page, `Project | :view: board\n  To do\n    glitch\n      [notes.txt](att:${"0".repeat(64)})`);
+    await row(page, "Project").locator(".bullet").click();
+    const file = page.locator(".board-child.attachment");
+    await expect(file.locator(":scope > .row .clip")).toHaveText("📎");
+    await expect(file.locator(":scope > .row > .toggle")).toHaveCount(0);
+  });
+
+  test("a picture card with a child folds the picture and the child together with Mod+ArrowUp", async ({ page }) => {
+    await freshOutline(page, `Project | :view: board\n  To do\n    ![shot.png](att:${"0".repeat(64)})\n      step`);
+    await row(page, "Project").locator(".bullet").click();
+    const picture = page.locator(".board-card.attachment");
+    await expect(picture.locator(".board-child")).toHaveCount(1);
+    await picture.locator(":scope > .row > .text").focus();
+    await page.keyboard.press("ControlOrMeta+ArrowUp");
+    await expect(picture).toHaveClass(/picture-folded/);
+    await expect(picture.locator(".board-child")).toHaveCount(0);
+    await expect(picture.locator(".board-inside")).toHaveText("1 inside");
   });
 });

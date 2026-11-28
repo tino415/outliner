@@ -1516,6 +1516,12 @@ code {
   width: 18px;
 }
 
+.board-child > .row > .toggle {
+  position: absolute;
+  left: -14px;
+  width: 14px;
+}
+
 .board-inside {
   color: var(--muted);
   text-decoration: none;

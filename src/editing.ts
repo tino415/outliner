@@ -64,7 +64,7 @@ import { setQuery, zoomTo } from "./navigation";
 import { END, editorFor, focusCaret, itemElementFor, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
-import { boardShown, foldShows, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
+import { boardShown, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
 
 const notesEdited = new Set<ItemId>();
@@ -1118,7 +1118,7 @@ function toggleFold(id: ItemId): void {
 
 /** The item and everything under it; on a board a column's cards, since the column itself shows no fold. */
 function foldEverythingInside(c: EditorContext, collapsed: boolean): void {
-  if (state.results || !(foldShows(c.id) || isColumn(c.id))) return;
+  if (state.results || !foldsInsideShow(c.id)) return;
   const inside = setCollapsedEverywhere(doc(), c.id, collapsed);
   const foldsItself = foldShows(c.id) && isFoldable(doc().items[c.id]);
   commitAndRender(foldsItself ? setCollapsed(inside, c.id, collapsed) : inside, keepCaret(c));
