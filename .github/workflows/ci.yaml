@@ -82,3 +82,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
       - run: nix build .#outline --no-link --print-build-logs
+
+  ci-passed:
+    name: ci-passed
+    needs: [scope, docs, check, nix-package]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require scope, then either the Markdown job or both the check and the Nix build
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          DOCS: ${{ needs.docs.result }}
+          CHECK: ${{ needs.check.result }}
+          NIX_PACKAGE: ${{ needs.nix-package.result }}
+        shell: bash
+        run: |
+          echo "scope=$SCOPE docs=$DOCS check=$CHECK nix-package=$NIX_PACKAGE"
+          [ "$SCOPE" = success ] || exit 1
+          [ "$DOCS" = success ] && exit 0
+          [ "$CHECK" = success ] && [ "$NIX_PACKAGE" = success ] && exit 0
+          exit 1
