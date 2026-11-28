@@ -117,8 +117,9 @@ function menuCommands(): Command[] {
 type FocusTarget = "page" | "field" | "overlay" | "control";
 
 function focusTarget(target: EventTarget | null): FocusTarget {
+  if (document.querySelector(".viewer")) return "overlay";
   if (!(target instanceof Element) || target === document.body || target === document.documentElement) return "page";
-  if (target.closest("dialog[open], [popover]:popover-open, .viewer")) return "overlay";
+  if (target.closest("dialog[open], [popover]:popover-open")) return "overlay";
   if (target instanceof HTMLInputElement || editorOf(target)) return "field";
   return "control";
 }

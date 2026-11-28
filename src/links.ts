@@ -3,7 +3,7 @@ import { itemLabel } from "./inline";
 import { itemLink, mayShareTitle } from "./itemLink";
 import { doc, state } from "./app";
 import { toast } from "./chrome";
-import { copyText } from "./selection";
+import { copyText } from "./clipboard";
 
 export function copyLink(id: ItemId): void {
   const url = itemLink(doc(), id, location.origin + location.pathname);

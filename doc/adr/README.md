@@ -92,3 +92,4 @@ file that says so.
 83. [Breadcrumbs keep Home and the nearest levels that fit; the rest go behind a path button](0083-breadcrumbs-keep-home-and-the-nearest-levels-that-fit.md)
 84. [A PR merges on a green `ci-passed` on top of the latest main](0084-a-pr-merges-on-a-green-ci-passed-on-top-of-the-latest-main.md) (extends 55)
 85. [An attachment on a board shows its 📎 and its picture folds as in the tree](0085-an-attachment-on-a-board-folds-as-in-the-tree.md) (supersedes part of 53)
+86. [A text attachment opens in the viewer as plain text](0086-a-text-attachment-opens-in-the-viewer-as-plain-text.md) (amends 72 and 73)

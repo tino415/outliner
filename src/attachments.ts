@@ -1,6 +1,7 @@
 import { Endpoint } from "./sync/client";
 import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { attachmentLink } from "./attachmentLinks";
+import { copyText } from "./clipboard";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -97,13 +98,36 @@ async function openAttachment(attachment: HTMLElement): Promise<void> {
   const url = await urlFor(hash);
   if (!url) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
-  const page = isPageChild(attachment, name) ? await blobFor(hash) : null;
-  if (page) return showPage(page, url, name).catch(() => download(url, name));
+  const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
+  if (file && isPageName(name)) return showPage(file, url, name).catch(() => download(url, name));
+  const text = file ? await textOf(file) : null;
+  if (text !== null) return showText(text, url, name);
   download(url, name || "file");
 }
 
-function isPageChild(attachment: HTMLElement, name: string): boolean {
-  return /\.html?$/i.test(name) && attachment.closest(".attachment > .row .text") !== null;
+function isAttachmentChild(attachment: HTMLElement): boolean {
+  return attachment.closest(".attachment > .row .text") !== null;
+}
+
+function isPageName(name: string): boolean {
+  return /\.html?$/i.test(name);
+}
+
+const LARGEST_SHOWN_TEXT = 1_000_000;
+
+async function textOf(file: Blob): Promise<string | null> {
+  if (file.size > LARGEST_SHOWN_TEXT) return null;
+  const bytes = await file.arrayBuffer().catch(() => null);
+  const text = bytes === null ? null : decodedAsUtf8(bytes);
+  return text === null || text.includes("\0") ? null : text;
+}
+
+function decodedAsUtf8(bytes: ArrayBuffer): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 function download(url: string, name: string): void {
@@ -170,19 +194,11 @@ async function showPage(file: Blob, fileUrl: string, name: string): Promise<void
   const dataUrl = file.size > LARGEST_DATA_URL_PAGE ? null : await dataUrlOf(page);
   if (closeViewer) return;
   const blobUrl = dataUrl === null ? URL.createObjectURL(page) : null;
-  const viewer = Object.assign(document.createElement("div"), { className: "viewer viewer-page" });
-  viewer.setAttribute("role", "dialog");
-  viewer.setAttribute("aria-label", name);
-  const bar = Object.assign(document.createElement("header"), { className: "viewer-bar" });
-  bar.innerHTML =
-    `<span class="viewer-name"></span>` +
-    `<button class="link-button viewer-download" type="button">Download</button>` +
-    `<button class="icon-button viewer-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>`;
-  bar.querySelector(".viewer-name")!.textContent = name;
+  const viewer = viewerWithBar(name, "");
   const frame = Object.assign(document.createElement("iframe"), { className: "viewer-frame", title: name, referrerPolicy: "no-referrer" });
   frame.setAttribute("sandbox", "allow-scripts");
   frame.src = dataUrl ?? blobUrl!;
-  viewer.append(bar, frame);
+  viewer.append(frame);
 
   const closeOnMessage = (event: MessageEvent) => {
     if (event.source === frame.contentWindow && event.data?.type === "close-viewer") closeAndGoBack();
@@ -194,9 +210,76 @@ async function showPage(file: Blob, fileUrl: string, name: string): Promise<void
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     focusedBefore?.focus();
   });
-  bar.querySelector(".viewer-close")!.addEventListener("click", closeAndGoBack);
-  bar.querySelector(".viewer-download")!.addEventListener("click", () => download(fileUrl, name));
-  bar.querySelector<HTMLElement>(".viewer-close")!.focus();
+  bindBar(viewer, fileUrl, name, closeAndGoBack);
+  viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
+}
+
+const TEXT_BUTTONS =
+  `<button class="link-button viewer-wrap" type="button" aria-pressed="true">Wrap</button>` +
+  `<button class="link-button viewer-copy" type="button">Copy</button>`;
+
+const COPIED_SHOWS_FOR_MS = 2000;
+
+function showText(text: string, fileUrl: string, name: string): void {
+  if (closeViewer) return;
+  const viewer = viewerWithBar(name, TEXT_BUTTONS);
+  const shown = Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
+  viewer.append(shown);
+
+  const selectTextOnSelectAll = (event: KeyboardEvent) => {
+    if (!isSelectAll(event)) return;
+    event.preventDefault();
+    getSelection()?.selectAllChildren(shown);
+  };
+  document.addEventListener("keydown", selectTextOnSelectAll, true);
+  const focusedBefore = document.activeElement as HTMLElement | null;
+  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
+    document.removeEventListener("keydown", selectTextOnSelectAll, true);
+    focusedBefore?.focus();
+  });
+  bindBar(viewer, fileUrl, name, closeAndGoBack);
+
+  const wrap = viewer.querySelector<HTMLElement>(".viewer-wrap")!;
+  wrap.addEventListener("click", () => {
+    const wrapped = wrap.getAttribute("aria-pressed") !== "true";
+    wrap.setAttribute("aria-pressed", String(wrapped));
+    shown.classList.toggle("unwrapped", !wrapped);
+  });
+
+  const copy = viewer.querySelector<HTMLElement>(".viewer-copy")!;
+  let copiedTimer: number | undefined;
+  copy.addEventListener("click", () => {
+    copyText(text);
+    copy.textContent = "Copied";
+    clearTimeout(copiedTimer);
+    copiedTimer = window.setTimeout(() => (copy.textContent = "Copy"), COPIED_SHOWS_FOR_MS);
+  });
+
+  shown.focus();
+}
+
+function isSelectAll(event: KeyboardEvent): boolean {
+  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+}
+
+function viewerWithBar(name: string, buttonsBeforeDownload: string): HTMLElement {
+  const viewer = Object.assign(document.createElement("div"), { className: "viewer viewer-page" });
+  viewer.setAttribute("role", "dialog");
+  viewer.setAttribute("aria-label", name);
+  const bar = Object.assign(document.createElement("header"), { className: "viewer-bar" });
+  bar.innerHTML =
+    `<span class="viewer-name"></span>` +
+    buttonsBeforeDownload +
+    `<button class="link-button viewer-download" type="button">Download</button>` +
+    `<button class="icon-button viewer-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>`;
+  bar.querySelector(".viewer-name")!.textContent = name;
+  viewer.append(bar);
+  return viewer;
+}
+
+function bindBar(viewer: HTMLElement, fileUrl: string, name: string, closeAndGoBack: () => void): void {
+  viewer.querySelector(".viewer-close")!.addEventListener("click", closeAndGoBack);
+  viewer.querySelector(".viewer-download")!.addEventListener("click", () => download(fileUrl, name || "file"));
 }
 
 const PAGE_CSP =

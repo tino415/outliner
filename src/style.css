@@ -890,6 +890,38 @@ code {
   background: #fff;
 }
 
+.viewer-text {
+  flex: 1;
+  margin: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  overflow: auto;
+  font: calc(13px * var(--text-scale)) / 1.5 var(--mono);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.viewer-text:focus {
+  outline: none;
+}
+
+.viewer-text.unwrapped {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.viewer-wrap {
+  padding: 2px 8px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.viewer-wrap[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .completion {
   position: absolute;
   z-index: 30;
