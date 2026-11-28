@@ -89,3 +89,4 @@ file that says so.
 80. [On a phone columns fit their content and scroll sideways](0080-on-a-phone-columns-fit-their-content-and-scroll-sideways.md) (amends 16 and 17)
 81. [A slash opens the commands of the item being edited](0081-slash-opens-the-commands-of-an-item.md)
 82. [A tree view lays a page's rows out sideways](0082-a-tree-view-lays-a-pages-rows-out-sideways.md) (supersedes part of 31 and 51)
+83. [Breadcrumbs keep Home and the nearest levels that fit; the rest go behind a path button](0083-breadcrumbs-keep-home-and-the-nearest-levels-that-fit.md)
