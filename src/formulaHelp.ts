@@ -18,11 +18,12 @@ export interface FormulaExample {
 export const FORMULA_EXAMPLES: FormulaExample[] = [
   {
     title: "A day as a timetable",
-    explanation: "Each item starts when the one above it ends, the first at the day's start; end adds its own effort. A row given its own start moves the ones after it.",
+    explanation:
+      "Each item starts when the one above it ends, the first at the day's start; a row without effort takes no time. end adds its own effort. A row given its own start moves the ones after it.",
     outline: [
       "- Example: Monday",
       "  :start: 9:00",
-      "  :columns: effort start{=previous.start + previous.effort ?? parent.start} end{=start + effort}",
+      "  :columns: effort start{=previous.start + (previous.effort ?? 0m) ?? parent.start} end{=start + effort}",
       "  - Standup",
       "    :effort: 15m",
       "  - Deep work",

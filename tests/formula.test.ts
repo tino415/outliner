@@ -182,7 +182,7 @@ describe("the examples in the formula help", () => {
 
   it("plans the example day at the times the sum of the efforts above gives", () => {
     const example = FORMULA_EXAMPLES[0].outline;
-    const summed = example.replace("previous.start + previous.effort ?? parent.start", "clock(parent.start + before(effort))");
+    const summed = example.replace("previous.start + (previous.effort ?? 0m) ?? parent.start", "clock(parent.start + before(effort))");
     expect(summed).not.toBe(example);
     expect(column(parseIndentedText(example), "Example: Monday", "start")).toEqual(column(parseIndentedText(summed), "Example: Monday", "start"));
   });
@@ -473,6 +473,19 @@ describe("a fallback with ??", () => {
       Calls: "14:00",
       Email: "14:30",
     });
+  });
+
+  it("counts a row without effort as taking no time, a pinned one too, in the README's recipe", () => {
+    const doc = outline(
+      [
+        "Monday | :start: 9:00; :columns: effort start{=previous.start + (previous.effort ?? 0m) ?? parent.start}",
+        "  Standup | :effort: 15m",
+        "  Break",
+        "  Calls | :start: 14:00",
+        "  Email | :effort: 20m",
+      ].join("\n"),
+    );
+    expect(column(doc, "Monday", "start")).toEqual({ Monday: "9:00", Standup: "9:00", Break: "9:15", Calls: "14:00", Email: "14:00" });
   });
 
   it("chains left to right, taking the first value there is", () => {
