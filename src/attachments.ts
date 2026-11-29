@@ -93,16 +93,40 @@ function showPreviewsIn(root: Element): void {
 }
 
 async function openAttachment(attachment: HTMLElement): Promise<void> {
+  const opening = cancelledByEscapeOrPageChange();
+  try {
+    await openUnlessCancelled(attachment, opening.isCancelled);
+  } finally {
+    opening.stop();
+  }
+}
+
+async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => boolean): Promise<void> {
   const hash = attachment.dataset.att!;
   const name = attachment.dataset.name ?? "";
   const url = await urlFor(hash);
-  if (!url) return;
+  if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
   const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
-  if (file && isPageName(name)) return showPage(file, url, name).catch(() => download(url, name));
+  if (isCancelled()) return;
+  if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
+  if (isCancelled()) return;
   if (text !== null) return showText(text, url, name);
   download(url, name || "file");
+}
+
+function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: () => void } {
+  const address = location.href;
+  let escaped = false;
+  const noteEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") escaped = true;
+  };
+  document.addEventListener("keydown", noteEscape, true);
+  return {
+    isCancelled: () => escaped || location.href !== address,
+    stop: () => document.removeEventListener("keydown", noteEscape, true),
+  };
 }
 
 function isAttachmentChild(attachment: HTMLElement): boolean {
@@ -189,10 +213,10 @@ function showViewer(url: string, name: string): void {
 
 const LARGEST_DATA_URL_PAGE = 1_400_000;
 
-async function showPage(file: Blob, fileUrl: string, name: string): Promise<void> {
+async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: () => boolean): Promise<void> {
   const page = new Blob([PAGE_PREFIX, file], { type: "text/html;charset=utf-8" });
   const dataUrl = file.size > LARGEST_DATA_URL_PAGE ? null : await dataUrlOf(page);
-  if (closeViewer) return;
+  if (closeViewer || isCancelled()) return;
   const blobUrl = dataUrl === null ? URL.createObjectURL(page) : null;
   const viewer = viewerWithBar(name, "");
   const frame = Object.assign(document.createElement("iframe"), { className: "viewer-frame", title: name, referrerPolicy: "no-referrer" });
@@ -226,17 +250,8 @@ function showText(text: string, fileUrl: string, name: string): void {
   const shown = Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
   viewer.append(shown);
 
-  const selectTextOnSelectAll = (event: KeyboardEvent) => {
-    if (!isSelectAll(event)) return;
-    event.preventDefault();
-    getSelection()?.selectAllChildren(shown);
-  };
-  document.addEventListener("keydown", selectTextOnSelectAll, true);
   const focusedBefore = document.activeElement as HTMLElement | null;
-  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
-    document.removeEventListener("keydown", selectTextOnSelectAll, true);
-    focusedBefore?.focus();
-  });
+  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => focusedBefore?.focus());
   bindBar(viewer, fileUrl, name, closeAndGoBack);
 
   const wrap = viewer.querySelector<HTMLElement>(".viewer-wrap")!;
@@ -258,8 +273,11 @@ function showText(text: string, fileUrl: string, name: string): void {
   shown.focus();
 }
 
-function isSelectAll(event: KeyboardEvent): boolean {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+export function selectShownText(): boolean {
+  const shown = document.querySelector(".viewer-text");
+  if (!shown) return false;
+  getSelection()?.selectAllChildren(shown);
+  return true;
 }
 
 function viewerWithBar(name: string, buttonsBeforeDownload: string): HTMLElement {

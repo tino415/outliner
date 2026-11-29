@@ -114,10 +114,10 @@ function menuCommands(): Command[] {
     });
 }
 
-type FocusTarget = "page" | "field" | "overlay" | "control";
+type FocusTarget = "page" | "field" | "overlay" | "viewer" | "control";
 
 function focusTarget(target: EventTarget | null): FocusTarget {
-  if (document.querySelector(".viewer")) return "overlay";
+  if (document.querySelector(".viewer")) return "viewer";
   if (!(target instanceof Element) || target === document.body || target === document.documentElement) return "page";
   if (target.closest("dialog[open], [popover]:popover-open")) return "overlay";
   if (target instanceof HTMLInputElement || editorOf(target)) return "field";
@@ -125,10 +125,15 @@ function focusTarget(target: EventTarget | null): FocusTarget {
 }
 
 function reaches(reach: Reach, target: FocusTarget): boolean {
+  if (target === "viewer" || reach === "inViewer") return target === "viewer" && reach === "inViewer";
   if (target === "overlay") return false;
   if (reach === "onPage") return target === "page";
   if (reach === "outsideFields") return target !== "field";
   return true;
+}
+
+function isOutsideOverlays(target: FocusTarget): boolean {
+  return target !== "overlay" && target !== "viewer";
 }
 
 function bindGlobalKeys(): void {
@@ -168,7 +173,7 @@ let heldAfterSequence: string | null = null;
 function runPrefixedKeys(event: KeyboardEvent): void {
   if (event.isComposing || (waitingAfterPrefix && isModifierAlone(event))) return;
   const repeatOfHeld = event.repeat && (event.code === heldAfterSequence || (waitingAfterPrefix && isPrefix(event)));
-  if (!repeatOfHeld && !waitingAfterPrefix && !(isPrefix(event) && focusTarget(event.target) !== "overlay")) return;
+  if (!repeatOfHeld && !waitingAfterPrefix && !(isPrefix(event) && isOutsideOverlays(focusTarget(event.target)))) return;
   event.preventDefault();
   event.stopPropagation();
   if (repeatOfHeld) return;

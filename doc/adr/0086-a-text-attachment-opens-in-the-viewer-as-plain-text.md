@@ -4,7 +4,8 @@
 - **Amends:** [0072](0072-an-attached-file-is-a-child-item.md), "Other files
   download", and [0073](0073-an-html-attachment-opens-in-a-sandboxed-frame.md),
   "every other file downloads too"
-- **Applies to:** `src/attachments.ts`, `src/clipboard.ts`, `src/style.css`
+- **Applies to:** `src/attachments.ts`, `src/clipboard.ts`, `src/keys.ts`,
+  `src/chrome.ts`, `src/style.css`
 
 ## Context
 
@@ -28,10 +29,16 @@ type cannot say which of them are text.
 - The bar has the name, Wrap, Copy, Download and Close. Lines wrap when the
   viewer opens; Wrap turns that off for the file shown, and is not saved.
 - Copy puts the decoded text on the clipboard with its line endings, and the
-  button reads Copied for two seconds.
+  button reads Copied for two seconds. Without `navigator.clipboard` the
+  text goes in through the copy event, so `\r\n` stays.
 - The text has focus when the viewer opens, so the scroll keys move it, and
   Mod+A selects the file's text alone. Escape, Back and Close close the
   viewer as for an html page, and no shortcut reaches the outline behind it.
+- Mod+A is the `select-all` command in `src/keys.ts`, with a reach of its
+  own, `inViewer`: it applies while a viewer is open, and no other global
+  binding does.
+- Escape or a page change while the file is still being read cancels the
+  click: no viewer opens and nothing downloads.
 
 ## Consequences
 

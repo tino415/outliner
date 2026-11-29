@@ -34,6 +34,22 @@ async function recordClipboard(page: Page) {
   });
 }
 
+async function holdBlobReads(page: Page) {
+  await page.addInitScript(() => {
+    const held = window as unknown as { readsWaiting: number; releaseReads: () => void };
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    held.readsWaiting = 0;
+    held.releaseReads = () => release();
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function (this: Blob) {
+      held.readsWaiting += 1;
+      await released;
+      return read.call(this);
+    };
+  });
+}
+
 test.describe("an attached text file", { tag: "@keys" }, () => {
   test("opens as plain text with the text focused", async ({ page }) => {
     await openText(page, "notes.txt", MARKUP);
@@ -81,6 +97,35 @@ test.describe("an attached text file", { tag: "@keys" }, () => {
     await expect(copy).toHaveText("Copied", { timeout: 0 });
     await expect(copy).toHaveText("Copy");
   });
+
+  test("Copy keeps \\r\\n when the page has no navigator.clipboard", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      const copied: string[] = [];
+      (window as unknown as { copied: string[] }).copied = copied;
+      addEventListener("copy", (event) => copied.push(event.clipboardData!.getData("text/plain")));
+    });
+    await openText(page, "lines.txt", CRLF);
+    await page.locator(".viewer-copy").click();
+    expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([CRLF]);
+    await expect(page.locator(".viewer-copy")).toHaveText("Copied");
+  });
+
+  for (const [way, interrupt] of [
+    ["Escape", (page: Page) => page.keyboard.press("Escape")],
+    ["a page change", (page: Page) => page.evaluate(() => (location.hash = "#/i1"))],
+  ] as const) {
+    test(`${way} while the file is read opens no viewer`, async ({ page }) => {
+      await holdBlobReads(page);
+      await openWithFiles(page, `report\n  ${childOf("notes.txt", MARKUP)}`, [MARKUP]);
+      await label(page, "notes.txt").click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { readsWaiting: number }).readsWaiting)).toBeGreaterThan(0);
+      await interrupt(page);
+      await page.evaluate(() => (window as unknown as { releaseReads: () => void }).releaseReads());
+      await page.waitForTimeout(500);
+      await expect(page.locator(".viewer")).toHaveCount(0);
+    });
+  }
 
   test("Wrap is on when the viewer opens, and the switch turns it off for that file", async ({ page }) => {
     await openText(page, "notes.txt", MARKUP);

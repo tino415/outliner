@@ -8,11 +8,12 @@ import { openAgenda } from "./agenda";
 import { toggleSideways } from "./sideways";
 import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
+import { selectShownText } from "./attachments";
 import { Doc } from "./model";
 import { CommandName, LostKeys, PREFIX, Refusal, applyShortcuts, chooseShortcuts, shortcutSettingsIn } from "./shortcuts";
 
 /** Where a global shortcut applies, judged by what has focus. */
-export type Reach = "anywhere" | "outsideFields" | "onPage";
+export type Reach = "anywhere" | "outsideFields" | "onPage" | "inViewer";
 
 interface Shortcut {
   name?: CommandName;
@@ -205,6 +206,7 @@ const defaultBindings: Binding[] = [
   global(undefined, ["Enter", "ArrowDown"], "Start editing", "onPage", () => globalActions.startEditing(), true),
   global("zoom-out", ["Ctrl+["], "Zoom out", "outsideFields", () => globalActions.zoomOut()),
   global("show-path", ["Mod+j u"], "Show the path", "anywhere", () => globalActions.showPath()),
+  global("select-all", ["Mod+a"], "Select the text shown", "inViewer", () => selectShownText(), true),
 ];
 
 let bindings: Binding[] = defaultBindings;
