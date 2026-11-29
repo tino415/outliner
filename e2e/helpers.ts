@@ -128,7 +128,7 @@ export async function storedValue<T = any>(page: Page, key: StoredKey): Promise<
   ) as Promise<T | null>;
 }
 
-/** Reloads once the outline in IndexedDB has an item reading `text`: a save still under way when the page unloads may be dropped (doc/adr/0048). */
+/** Reloads once the outline in IndexedDB has an item reading `text`, for a test about what IndexedDB holds rather than about the copy made as the page hides (doc/adr/0087). */
 export async function reloadOnceStored(page: Page, text: string): Promise<void> {
   await expect.poll(async () => storedTexts(await storedValue(page, "doc"))).toContain(text);
   await page.reload();

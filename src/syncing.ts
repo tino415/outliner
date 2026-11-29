@@ -14,6 +14,7 @@ import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
 import { REMOVE, announceStored, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
+import { FoundCopy, UnsentChanges, removeCopies, removeOwnCopy, writeOwnCopy } from "./unsavedCopy";
 
 /*
  * The app's side of sync (doc/adr/0011, 0012). Every change made here is
@@ -47,15 +48,33 @@ let status: Status = "off";
 let statusDetail = "";
 let lastSynced: Date | null = null;
 let inFlight: Promise<void> | null = null;
+let adoptedCopies: FoundCopy[] = [];
 let again = false;
 let pushTimer: number | undefined;
 
+/** The replica as stored, with the changes closed tabs copied as unsent (doc/adr/0087); a copy for another server, or of an unsynced outline, is dropped. */
 export function syncedDoc(): Doc | null {
   saved = restore(loaded.sync);
   if (!saved) return null;
+  const server = saved.server;
+  const applies = ({ copy }: FoundCopy) => copy.kind === "sync" && copy.server === server;
+  removeCopies(loaded.copies.filter((found) => !applies(found)));
+  adoptedCopies = loaded.copies.filter(applies);
+  for (const { copy } of adoptedCopies) queueCopied(saved, (copy as UnsentChanges).pending);
   knownWriteId = saved.writeId;
   clock = clockFor(saved);
   return materialize(saved.replica);
+}
+
+function queueCopied(state: Saved, changes: Change[]): void {
+  merge(state.replica, changes);
+  state.pending = latestPerField([...state.pending, ...changes]);
+}
+
+/** Copies the queue while the sync state is being written; removes the copy once nothing is left to write. */
+export function copyUnsentChanges(): void {
+  if (!saved || !writing) return removeOwnCopy("sync");
+  writeOwnCopy({ kind: "sync", server: saved.server, pending: saved.pending });
 }
 
 export function syncEndpoint(): Endpoint | null {
@@ -85,6 +104,7 @@ export function startSync(): void {
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && syncNow());
   bindSyncDialog();
   setStatus(saved ? "pending" : "off");
+  if (adoptedCopies.length > 0) write();
   syncNow();
 }
 
@@ -357,15 +377,24 @@ function write(): void {
 
 async function writeWhileWanted(): Promise<void> {
   writing = true;
+  let lastWriteCommitted = false;
   while (writeAgain) {
     writeAgain = false;
     try {
       await storeSaved();
+      lastWriteCommitted = true;
     } catch (error) {
+      lastWriteCommitted = false;
       reportSaveFailure("sync state", error);
     }
   }
   writing = false;
+  if (lastWriteCommitted) forgetCopies();
+}
+
+function forgetCopies(): void {
+  removeCopies(adoptedCopies.splice(0));
+  removeOwnCopy("sync");
 }
 
 /** Another tab may have written since this one last looked; its changes are merged in before this tab's state replaces it. */
