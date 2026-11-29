@@ -38,7 +38,7 @@ export interface Spot {
 const WIDTH_OVER_HEIGHT = 1.45;
 const FIRST_RING = 60;
 const RING_STEP = 10;
-const RING_TRIES = 400;
+const FARTHEST_PUSH = RING_STEP * 2 ** 16;
 const CLEARANCE = 14;
 const MARGIN = 28;
 const WIDEST_BRANCH_FAN = Math.PI * 0.8;
@@ -87,11 +87,25 @@ function leavesOf(node: MapNode): number {
 function ringsWithoutOverlap(spots: Spot[]): number[] {
   const rings = [0];
   const deepest = Math.max(...spots.map((spot) => spot.depth));
-  for (let depth = 1; depth <= deepest; depth++) {
-    rings[depth] = rings[depth - 1] + FIRST_RING;
-    for (let tries = 0; tries < RING_TRIES && ringOverlaps(spots, depth, rings); tries++) rings[depth] += RING_STEP;
-  }
+  for (let depth = 1; depth <= deepest; depth++) rings[depth] = smallestClearRing(spots, depth, rings);
   return rings;
+}
+
+/** Doubles the push outwards until the ring is clear, then narrows it down to a step of RING_STEP; a ring found clear is never given up. */
+function smallestClearRing(spots: Spot[], depth: number, rings: number[]): number {
+  const nearest = rings[depth - 1] + FIRST_RING;
+  const overlapsAt = (ring: number) => ringOverlaps(spots, depth, [...rings.slice(0, depth), ring]);
+  if (!overlapsAt(nearest)) return nearest;
+  let push = RING_STEP;
+  while (push < FARTHEST_PUSH && overlapsAt(nearest + push)) push *= 2;
+  let overlapping = nearest + push / 2;
+  let clear = nearest + push;
+  while (clear - overlapping > RING_STEP) {
+    const middle = (overlapping + clear) / 2;
+    if (overlapsAt(middle)) overlapping = middle;
+    else clear = middle;
+  }
+  return clear;
 }
 
 function ringOverlaps(spots: Spot[], depth: number, rings: number[]): boolean {

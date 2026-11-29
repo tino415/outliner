@@ -46,11 +46,15 @@ const pageHead = () => ui.title.closest<HTMLElement>(".page-head")!;
 const mapLines = () => document.querySelector<SVGSVGElement>("#map-lines")!;
 
 let pageLaidOut: ItemId | null = null;
+const sizesPlaced = new WeakMap<Element, string>();
+const sizeOf = (box: HTMLElement) => `${box.offsetWidth}×${box.offsetHeight}`;
+
+/** Only a node that grew or shrank since it was placed moves the others; observing a node reports it once whatever its size. */
 const resized = new ResizeObserver((entries) => {
-  if (!mapShown()) return;
+  const changed = entries.map((entry) => entry.target as HTMLElement).filter((box) => sizesPlaced.get(box) !== sizeOf(box));
+  if (!mapShown() || changed.length === 0) return;
   placeNodes();
-  const typedIn = entries.find((entry) => entry.target.contains(document.activeElement));
-  typedIn?.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  changed.find((box) => box.contains(document.activeElement))?.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
 
 /** A page shown as a map opens with its title in the middle of the window; later renders keep the title where it is on screen. */
@@ -86,6 +90,7 @@ function placeNodes(): void {
 
 function drawnNode(id: ItemId, box: HTMLElement, list: Element | null): MapNode {
   const items = [...(list?.children ?? [])] as HTMLElement[];
+  sizesPlaced.set(box, sizeOf(box));
   return {
     id,
     width: box.offsetWidth,
@@ -120,7 +125,7 @@ function forgetPlaces(): void {
 
 // ---- dragging ------------------------------------------------------------------------------
 
-/** A drop on a node makes the dragged item its last child; a circle has no before and after, so anywhere else the drag snaps back. */
+/** A drop on a node makes the dragged item its last child; a circle has no before and after, so anywhere else, and on the last level drawn, the drag snaps back. */
 export const mapDrops: DropPlaces = {
   dropAt: (x, y, dragged, doc) => dropOnNode(x, y, dragged, doc),
   scrollToward: (x, y) => sidewaysDrops.scrollToward(x, y),
@@ -130,7 +135,7 @@ function dropOnNode(x: number, y: number, dragged: ItemId, doc: Doc): Drop | nul
   const node = document.elementFromPoint(x, y)?.closest<HTMLElement>(".page-head, .item > .row");
   if (!node || !ui.page.contains(node)) return null;
   const target = node.matches(".page-head") ? state.zoom : node.closest<HTMLElement>(".item")!.dataset.id!;
-  if (target === dragged || isDescendant(doc, target, dragged)) return null;
+  if (target === dragged || isDescendant(doc, target, dragged) || !mapDrawsChildrenOf(target)) return null;
   const box = node.getBoundingClientRect();
   return { parent: target, index: doc.items[target].children.length, indicator: { left: box.right + 4, top: box.top, height: box.height } };
 }

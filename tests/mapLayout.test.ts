@@ -25,6 +25,7 @@ function grown(shape: number[], depth = 0): MapNode[] {
 
 const plan = () => node(210, 34, grown([5, 4]));
 const largePage = () => node(210, 34, grown([5, 4, 2]));
+const hugePage = () => node(210, 34, grown([10, 10, 5]));
 
 function count(node: MapNode): number {
   return 1 + node.children.reduce((sum, child) => sum + count(child), 0);
@@ -49,16 +50,15 @@ describe("the map's layout", () => {
     ["the argument map", argumentMap, 14],
     ["a plan", plan, 26],
     ["a large page", largePage, 66],
+    ["a page whose last ring lies thousands of pixels out", hugePage, 611],
   ])("no two boxes of %s touch", (_name, page, drawn) => {
     const centre = page();
     expect(count(centre)).toBe(drawn);
     const boxes = boxesOf(centre);
-    for (const [index, one] of boxes.entries()) {
-      for (const other of boxes.slice(index + 1)) {
-        const apart = one.right <= other.left || other.right <= one.left || one.bottom <= other.top || other.bottom <= one.top;
-        expect(apart).toBe(true);
-      }
-    }
+    const touching = boxes.flatMap((one, index) =>
+      boxes.slice(index + 1).filter((other) => !(one.right <= other.left || other.right <= one.left || one.bottom <= other.top || other.bottom <= one.top)),
+    );
+    expect(touching).toEqual([]);
   });
 
   it("puts every box inside the map", () => {

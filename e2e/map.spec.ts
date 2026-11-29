@@ -9,7 +9,7 @@ async function openPage(page: Page, outline = PLAN) {
   await expect(page.locator("#title")).toHaveText("Plan");
 }
 
-async function showAs(page: Page, view: "Outline" | "Map") {
+async function showAs(page: Page, view: "Outline" | "Tree" | "Map") {
   await page.locator("#menu-button").click();
   await page.locator("#view-choice").getByRole("radio", { name: view, exact: true }).click();
   await expect(page.locator("#view-choice").getByRole("radio", { name: view, exact: true })).toHaveAttribute("aria-checked", "true");
@@ -126,6 +126,18 @@ test.describe("the map view", { tag: "@keys" }, () => {
     const title = (await page.locator(".page-head").boundingBox())!;
     await drag("e", async () => ({ x: title.x - 40, y: title.y + title.height / 2 }));
     await expectOutline(page, "Pro: one\n  b\nPro: two\n  c\n    a\nCon: three\n  d\n    deep\n  e");
+    await drag("e", middleOf("deep"));
+    await expectOutline(page, "Pro: one\n  b\nPro: two\n  c\n    a\nCon: three\n  d\n    deep\n  e");
+  });
+
+  test("Tree after Map opens the tree with its title half way down", async ({ page }) => {
+    const many = Array.from({ length: 30 }, (_, index) => `  branch ${index + 1}`).join("\n");
+    await openMap(page, `Plan\n${many}`);
+    await showAs(page, "Tree");
+    await expect(page.locator("#tree.sideways")).toBeVisible();
+    const scroller = (await page.locator("#page").boundingBox())!;
+    const title = (await page.locator(".page-head").boundingBox())!;
+    expect(Math.abs(title.y + title.height / 2 - (scroller.y + scroller.height / 2))).toBeLessThan(40);
   });
 
   test("the arrows walk the nodes in the outline's order, from the title on", async ({ page }) => {

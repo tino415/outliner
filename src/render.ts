@@ -75,8 +75,8 @@ export function render(request: FocusRequest): void {
   renderMenuState();
   highlightMatches();
   paintSelection();
-  placeSidewaysPage(sideways);
   placeMap(map);
+  placeSidewaysPage(sideways);
   const focus = candidates.find((candidate) => editorFor(candidate.id, candidate.inNote ? "note" : "text"));
   if (focus) focusCaret(focus);
   performance.measure("render", { start: started });
