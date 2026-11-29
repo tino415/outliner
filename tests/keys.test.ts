@@ -8,6 +8,7 @@ const view = vi.hoisted(() => ({ shown: "tree" }));
 vi.mock("../src/board", () => ({ shownView: () => view.shown, toggleBoard: () => {} }));
 vi.mock("../src/agenda", () => ({ openAgenda: () => {} }));
 vi.mock("../src/sideways", () => ({ toggleSideways: () => {} }));
+vi.mock("../src/mapView", () => ({ toggleMap: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
 vi.mock("../src/bookmarking", () => ({ openBookmark: () => {}, openBookmarkList: () => {}, bookmarkThisPage: () => {} }));
 vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));

@@ -8,6 +8,7 @@ import { SearchResult } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
 import { sidewaysDrops, sidewaysShown } from "./sideways";
+import { mapDrops, mapShown } from "./mapView";
 import { bindEditorEvents, caretNow } from "./editing";
 import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
@@ -116,9 +117,9 @@ function keepWhatIsUnsaved(): void {
   void flushSave();
 }
 
-/** The tree's rows land by the outline's rules, or by the node's when the page is drawn as a tree. */
+/** The tree's rows land by the outline's rules, or by the node's when the page is drawn as a tree or a map. */
 function dropsOfShownView(outline: DropPlaces): DropPlaces {
-  const shown = () => (sidewaysShown() ? sidewaysDrops : outline);
+  const shown = () => (sidewaysShown() ? sidewaysDrops : mapShown() ? mapDrops : outline);
   return {
     dropAt: (x, y, dragged, doc) => shown().dropAt(x, y, dragged, doc),
     scrollToward: (x, y) => shown().scrollToward(x, y),

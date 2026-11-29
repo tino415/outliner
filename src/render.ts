@@ -23,6 +23,7 @@ import { followShortcutSettings } from "./keys";
 import { isMirror, liveMirrorTarget, mirrorBulletTitle, mirrorTextHtml, mirroredChildrenHtml } from "./mirrors";
 import { fitColumns } from "./columnFit";
 import { placeSidewaysPage, sidewaysShown } from "./sideways";
+import { mapDrawsChildrenOf, mapInsideLink, mapShown, placeMap } from "./mapView";
 import { renderCrumbs } from "./crumbs";
 
 /** Caret offset meaning "the end of the text, whatever its length". */
@@ -51,6 +52,7 @@ export function render(request: FocusRequest): void {
   const listing = agenda || queryView;
   const board = !listing && boardShown();
   const sideways = !listing && !board && sidewaysShown();
+  const map = !listing && !board && mapShown();
   ui.agenda.hidden = !listing;
   ui.board.hidden = !board;
   ui.page.classList.toggle("with-agenda", agenda);
@@ -58,6 +60,8 @@ export function render(request: FocusRequest): void {
   ui.page.classList.toggle("with-board", board);
   ui.page.classList.toggle("with-sideways", sideways);
   ui.tree.classList.toggle("sideways", sideways);
+  ui.page.classList.toggle("with-map", map);
+  ui.tree.classList.toggle("map", map);
   ui.page.classList.toggle("with-searching", board && Boolean(state.results));
   ui.tree.hidden = board || listing;
   if (agenda) renderAgenda();
@@ -71,6 +75,7 @@ export function render(request: FocusRequest): void {
   renderMenuState();
   highlightMatches();
   paintSelection();
+  placeMap(map);
   placeSidewaysPage(sideways);
   const focus = candidates.find((candidate) => editorFor(candidate.id, candidate.inNote ? "note" : "text"));
   if (focus) focusCaret(focus);
@@ -110,7 +115,7 @@ interface ColumnView {
 let columns: ColumnView | null = null;
 
 export function columnViewShown(): boolean {
-  if (sidewaysShown()) return false;
+  if (sidewaysShown() || mapShown()) return false;
   const declared = declaredColumns(doc(), state.zoom);
   return state.prefs.columnPages[state.zoom] ?? declared !== null;
 }
@@ -241,7 +246,7 @@ function renderTree(): void {
   for (const id of renderedRows.keys()) if (!rowsSeen.has(id)) renderedRows.delete(id);
   ui.tree.classList.toggle("searching", Boolean(state.results));
   const isEmpty = top.length === 0;
-  ui.addItem.hidden = Boolean(state.results) || (sidewaysShown() && !isEmpty);
+  ui.addItem.hidden = Boolean(state.results) || ((sidewaysShown() || mapShown()) && !isEmpty);
   ui.addItem.classList.toggle("prominent", isEmpty);
 }
 
@@ -260,24 +265,28 @@ function renderItem(id: ItemId): HTMLLIElement {
   const shown = shownChildren(doc(), id, filter());
   const children = inResults(shown);
   const hasChildren = shown.length > 0;
-  const expanded = hasChildren && (state.results ? children.length > 0 : !item.collapsed);
+  const cut = hasChildren && !mapDrawsChildrenOf(id);
+  const expanded = hasChildren && !cut && (state.results ? children.length > 0 : !item.collapsed);
+  const inside = cut ? children.length : 0;
   const attachment = attachmentTitle(item.text);
   const foldedPicture = attachment?.image === true && item.collapsed;
   const noteOpen = item.note !== "" || state.openNotes.has(id);
   const cells = cellsOf(id);
   const results = ownFormulaResults(id);
   const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + mirroredChildrenHtml(doc(), id, filter()) : null;
-  const foldedCount = hasChildren && !expanded && mirror === null ? foldedCountLabel(item, shown) : "";
+  const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : "";
   const breaking = problemsOfItem(doc(), id);
   const rowProblem = problemInCheckRow(doc(), id);
-  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem}`;
+  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem}`;
 
   let rendered = renderedRows.get(id);
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
     const li = rendered?.li ?? createItemElement(id);
     li.querySelector(":scope > .row")?.remove();
     const toggleOpen = attachment?.image && !hasChildren ? !item.collapsed : expanded;
-    li.prepend(mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null) : createMirrorRow(item, expanded, noteOpen, cells, mirror));
+    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
+    if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
+    li.prepend(row);
     rendered = { item, state: displayState, noteOpen, li };
     renderedRows.set(id, rendered);
   }
@@ -289,7 +298,8 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("settings-item", isSettingsItem(item));
   li.classList.toggle("check-bad", rowProblem !== "");
   li.classList.toggle("has-children", hasChildren);
-  li.classList.toggle("folded", hasChildren && !expanded);
+  li.classList.toggle("folded", hasChildren && !expanded && !cut);
+  li.classList.toggle("cut", cut);
   li.classList.toggle("attachment", mirror === null && attachment !== null);
   li.classList.toggle("image-child", mirror === null && attachment?.image === true);
   li.classList.toggle("picture-folded", mirror === null && foldedPicture);
@@ -313,9 +323,9 @@ function renderItem(id: ItemId): HTMLLIElement {
   return li;
 }
 
-/** A node of the tree view shows the count in its round fold button, which has room for a number only. */
+/** A node of the tree or the map view shows the count in its round fold button, which has room for a number only. */
 function foldedCountLabel(item: Item, shown: ItemId[]): string {
-  return sidewaysShown() ? String(shown.length) : countLabel(doc(), item.children);
+  return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children);
 }
 
 function createItemElement(id: ItemId): HTMLLIElement {

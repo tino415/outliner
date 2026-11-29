@@ -14,6 +14,7 @@ import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
 import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
+import { mapShown } from "./mapView";
 import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
 
 /*
@@ -22,15 +23,16 @@ import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
  * edited in place; moving one to another column moves it in the outline.
  */
 
-/** How the page is shown: `tree` is the outline, `sideways` the tree laid out from the title to the right. */
-export type View = "tree" | "board" | "sideways";
+/** How the page is shown: `tree` is the outline, `sideways` the tree laid out from the title to the right, `map` the branches all around the title. */
+export type View = "tree" | "board" | "sideways" | "map";
 
 export function shownView(): View {
   if (boardShown()) return "board";
+  if (mapShown()) return "map";
   return sidewaysShown() ? "sideways" : "tree";
 }
 
-const VIEW_PROPERTY: Record<View, string> = { tree: "", board: "board", sideways: "tree" };
+const VIEW_PROPERTY: Record<View, string> = { tree: "", board: "board", sideways: "tree", map: "map" };
 
 export function showPageAs(view: View): void {
   commitAndRender(setItemProperty(doc(), state.zoom, "view", VIEW_PROPERTY[view]), caretNow());

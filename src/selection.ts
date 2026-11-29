@@ -12,6 +12,7 @@ import {
   subtreeSize,
 } from "./model";
 import { subtreesAsText } from "./transfer";
+import { mapDrawsChildrenOf } from "./mapView";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
 import { editorOf } from "./editing";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
@@ -41,7 +42,7 @@ export const selectionActions = {
   },
 
   indent(): void {
-    if (refusedAsKept(selectedRoots())) return;
+    if (!selectedRoots().every(mapDrawsChildrenOf) || refusedAsKept(selectedRoots())) return;
     commitAndRender(indentAll(doc(), selectedRoots(), filter()), null);
   },
 

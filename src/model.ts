@@ -658,6 +658,11 @@ export function isSidewaysTree(item: Item): boolean {
   return item.properties.view?.toLowerCase() === "tree";
 }
 
+/** An item shown as a map: the title in the middle and its branches all around it. */
+export function isMap(item: Item): boolean {
+  return item.properties.view?.toLowerCase() === "map";
+}
+
 export function setCollapsed(doc: Doc, id: ItemId, collapsed: boolean): Doc {
   if (doc.items[id].collapsed === collapsed) return doc;
   return edit(doc, (d) => {

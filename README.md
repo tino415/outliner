@@ -231,6 +231,21 @@ before or after it, or onto its right third to make it the last child. The
 page scrolls both ways; on a phone a finger scrolls it and rows take no
 swipes.
 
+## Map view
+
+Map in the View row of the ⋯ menu, or "Show this page as a map" in the
+palette, draws the title in the middle of the page and its branches all
+around it (doc/adr/0089). It sets the page's `view` property to `map`. Each
+branch gets a slice of the circle as wide as its share of the leaves, and each
+level sits on a ring far enough out that no two nodes touch, so adding a node
+moves the others. The nodes are the outline's rows and look like the Tree
+view's: typing, Enter, Tab, Shift-Tab, folding and selection work as in the
+outline, and the arrows follow the outline's order. Three levels are drawn
+below the title; a third-level node with children shows "N inside", a link to
+its page, and takes no Tab. Drag a bullet onto a node to make the item its
+last child. The page opens with the title in the middle of the window and
+scrolls both ways; on a phone a finger scrolls it and rows take no swipes.
+
 ## Kinds
 
 An item that starts with one to three capitalised words of letters and a
