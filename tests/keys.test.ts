@@ -10,6 +10,7 @@ vi.mock("../src/agenda", () => ({ openAgenda: () => {} }));
 vi.mock("../src/sideways", () => ({ toggleSideways: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
 vi.mock("../src/bookmarking", () => ({ openBookmark: () => {}, openBookmarkList: () => {}, bookmarkThisPage: () => {} }));
+vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
 
 const { bindingFor, bindingForKeys, describeKeys, extendSequence, isPrefix, keyCommands, keyString, sequenceContinues } = await import("../src/keys");
 
@@ -101,6 +102,18 @@ describe("the path of the page", () => {
 
   it("offers Zoom out as a command with no item being edited", () => {
     expect(keyCommands(null).map((command) => command.label)).toContain("Zoom out");
+  });
+});
+
+describe("the viewer", () => {
+  it("selects the text shown on Mod+a, and only while a viewer is open", () => {
+    const binding = bindingForKeys("Mod+a", "global");
+    expect(binding?.name).toBe("select-all");
+    expect(binding?.reach).toBe("inViewer");
+  });
+
+  it("does not offer it as a command", () => {
+    expect(keyCommands(null).map((command) => command.label)).not.toContain("Select the text shown");
   });
 });
 

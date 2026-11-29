@@ -1,0 +1,202 @@
+import { Page, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { FileContent, hashOf, openWithFiles, test } from "./attached-files";
+
+const MARKUP = `<b>bold</b> & <script>window.ran = 1</script>\nsecond line`;
+const CRLF = "one\r\ntwo\r\n";
+const NOT_UTF8 = new Uint8Array([0x68, 0x69, 0xc3, 0x28, 0x0a]);
+const WITH_NUL = "before\0after";
+const LARGEST_SHOWN = "a".repeat(1_000_000);
+const TOO_LARGE = "a".repeat(1_000_001);
+
+const childOf = (name: string, content: FileContent) => `[${name}](att:${hashOf(content)})`;
+const label = (page: Page, name: string) => page.locator(".item.attachment .att-label", { hasText: name });
+const shown = (page: Page) => page.locator(".viewer-text");
+
+async function openText(page: Page, name: string, content: FileContent): Promise<void> {
+  await openWithFiles(page, `report\n  ${childOf(name, content)}`, [content]);
+  await label(page, name).click();
+  await expect(shown(page)).toBeVisible();
+}
+
+async function expectDownloadOnClick(page: Page, name: string): Promise<void> {
+  const download = page.waitForEvent("download");
+  await label(page, name).click();
+  expect((await download).suggestedFilename()).toBe(name);
+  await expect(page.locator(".viewer")).toHaveCount(0);
+}
+
+async function recordClipboard(page: Page) {
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    (window as unknown as { written: string[] }).written = written;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => void written.push(text) }, configurable: true });
+  });
+}
+
+async function holdBlobReads(page: Page) {
+  await page.addInitScript(() => {
+    const held = window as unknown as { readsWaiting: number; releaseReads: () => void };
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    held.readsWaiting = 0;
+    held.releaseReads = () => release();
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function (this: Blob) {
+      held.readsWaiting += 1;
+      await released;
+      return read.call(this);
+    };
+  });
+}
+
+test.describe("an attached text file", { tag: "@keys" }, () => {
+  test("opens as plain text with the text focused", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    expect(await shown(page).evaluate((pre) => pre.textContent)).toBe(MARKUP);
+    await expect(page.locator(".viewer b, .viewer script, .viewer iframe")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
+    await expect(page.locator(".viewer-name")).toHaveText("notes.txt");
+    await expect(shown(page)).toBeFocused();
+  });
+
+  test("a file with an unknown extension opens when its content is text", async ({ page }) => {
+    await openText(page, "run.output", MARKUP);
+    expect(await shown(page).evaluate((pre) => pre.textContent)).toBe(MARKUP);
+  });
+
+  test("a file that is not UTF-8 downloads and opens no viewer", async ({ page }) => {
+    await openWithFiles(page, `report\n  ${childOf("latin.txt", NOT_UTF8)}`, [NOT_UTF8]);
+    await expectDownloadOnClick(page, "latin.txt");
+  });
+
+  test("a text file with a NUL character downloads and opens no viewer", async ({ page }) => {
+    await openWithFiles(page, `report\n  ${childOf("nul.txt", WITH_NUL)}`, [WITH_NUL]);
+    await expectDownloadOnClick(page, "nul.txt");
+  });
+
+  test("a text file of 1,000,000 bytes opens and one of 1,000,001 downloads", async ({ page }) => {
+    await openWithFiles(page, `report\n  ${childOf("largest.txt", LARGEST_SHOWN)}\n  ${childOf("too-large.txt", TOO_LARGE)}`, [LARGEST_SHOWN, TOO_LARGE]);
+    await label(page, "largest.txt").click();
+    await expect(shown(page)).toBeVisible();
+    expect(await shown(page).evaluate((pre) => pre.textContent!.length)).toBe(1_000_000);
+    await page.locator(".viewer-close").click();
+    await expect(page.locator(".viewer")).toHaveCount(0);
+    await expectDownloadOnClick(page, "too-large.txt");
+  });
+
+  test("Copy puts the file's text on the clipboard and reads Copied for two seconds", async ({ page }) => {
+    await recordClipboard(page);
+    await openText(page, "lines.txt", CRLF);
+    const copy = page.locator(".viewer-copy");
+    await expect(copy).toHaveText("Copy");
+    await copy.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { written: string[] }).written.at(-1))).toBe(CRLF);
+    await expect(copy).toHaveText("Copied");
+    await page.waitForTimeout(1500);
+    await expect(copy).toHaveText("Copied", { timeout: 0 });
+    await expect(copy).toHaveText("Copy");
+  });
+
+  test("Copy keeps \\r\\n when the page has no navigator.clipboard", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      const copied: string[] = [];
+      (window as unknown as { copied: string[] }).copied = copied;
+      addEventListener("copy", (event) => copied.push(event.clipboardData!.getData("text/plain")));
+    });
+    await openText(page, "lines.txt", CRLF);
+    await page.locator(".viewer-copy").click();
+    expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([CRLF]);
+    await expect(page.locator(".viewer-copy")).toHaveText("Copied");
+  });
+
+  for (const [way, interrupt] of [
+    ["Escape", (page: Page) => page.keyboard.press("Escape")],
+    ["a page change", (page: Page) => page.evaluate(() => (location.hash = "#/i1"))],
+  ] as const) {
+    test(`${way} while the file is read opens no viewer`, async ({ page }) => {
+      await holdBlobReads(page);
+      await openWithFiles(page, `report\n  ${childOf("notes.txt", MARKUP)}`, [MARKUP]);
+      await label(page, "notes.txt").click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { readsWaiting: number }).readsWaiting)).toBeGreaterThan(0);
+      await interrupt(page);
+      await page.evaluate(() => (window as unknown as { releaseReads: () => void }).releaseReads());
+      await page.waitForTimeout(500);
+      await expect(page.locator(".viewer")).toHaveCount(0);
+    });
+  }
+
+  test("Wrap is on when the viewer opens, and the switch turns it off for that file", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    const wrap = page.locator(".viewer-wrap");
+    await expect(wrap).toHaveAttribute("aria-pressed", "true");
+    await expect(shown(page)).toHaveCSS("white-space", "pre-wrap");
+    await wrap.click();
+    await expect(wrap).toHaveAttribute("aria-pressed", "false");
+    await expect(shown(page)).toHaveCSS("white-space", "pre");
+    await page.locator(".viewer-close").click();
+    await expect(page.locator(".viewer")).toHaveCount(0);
+    await label(page, "notes.txt").click();
+    await expect(shown(page)).toHaveCSS("white-space", "pre-wrap");
+    await expect(page.locator(".viewer-wrap")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  for (const [way, close] of [
+    ["Close", (page: Page) => page.locator(".viewer-close").click()],
+    ["Escape", (page: Page) => page.keyboard.press("Escape")],
+    ["Back", (page: Page) => page.goBack()],
+  ] as const) {
+    test(`closes on ${way} and keeps the address`, async ({ page }) => {
+      await openText(page, "notes.txt", MARKUP);
+      const address = page.url();
+      await close(page);
+      await expect(page.locator(".viewer")).toHaveCount(0);
+      expect(page.url()).toBe(address);
+      await expect(page.locator(".item.attachment")).toBeVisible();
+    });
+  }
+
+  test("keys pressed while it is open do not reach the outline behind it", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    await page.keyboard.press("?");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(shown(page)).toBeFocused();
+  });
+
+  test("keys pressed after a click on the bar do not reach the outline behind it", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    await page.locator(".viewer-name").click();
+    await page.keyboard.press("?");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("Mod+A selects the file's text alone", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(MARKUP);
+  });
+
+  test("Mod+A after a click on the bar still selects the file's text alone", async ({ page }) => {
+    await openText(page, "notes.txt", MARKUP);
+    await page.locator(".viewer-name").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(MARKUP);
+  });
+
+  test("Download saves the attached file unchanged", async ({ page }) => {
+    await openText(page, "lines.txt", CRLF);
+    const download = page.waitForEvent("download");
+    await page.locator(".viewer-download").click();
+    expect((await download).suggestedFilename()).toBe("lines.txt");
+    expect(readFileSync(await (await download).path()).toString()).toBe(CRLF);
+  });
+
+  test("a link to it written in a note downloads it and opens no viewer", async ({ page }) => {
+    await openWithFiles(page, `report | see ${childOf("notes.txt", MARKUP)}`, [MARKUP]);
+    const download = page.waitForEvent("download");
+    await page.locator(".note .att-label").click();
+    expect((await download).suggestedFilename()).toBe("notes.txt");
+    await expect(page.locator(".viewer")).toHaveCount(0);
+  });
+});
