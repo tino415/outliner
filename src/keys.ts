@@ -6,6 +6,7 @@ import { Platform, isMac, platform } from "./platform";
 import { View, editChecksOfPage, shownView, toggleBoard } from "./board";
 import { openAgenda } from "./agenda";
 import { toggleSideways } from "./sideways";
+import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
@@ -98,7 +99,7 @@ const global = (name: CommandName | undefined, keys: string[], label: string, re
   where: "any",
 });
 
-const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways"] });
+const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways", "map"] });
 const inOutline = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree"] });
 const onBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["board"] });
 
@@ -189,6 +190,7 @@ const defaultBindings: Binding[] = [
   inOutline(global("toggle-columns", ["Mod+j c"], "Show / hide columns", "anywhere", () => globalActions.toggleColumns())),
   global("toggle-board", ["Mod+j b"], "Show this page as a board", "anywhere", () => toggleBoard()),
   global("toggle-sideways", [], "Show this page as a tree", "anywhere", () => toggleSideways()),
+  global("toggle-map", [], "Show this page as a map", "anywhere", () => toggleMap()),
   global("agenda", ["Mod+j g"], "Agenda: overdue, today and the next 7 days", "anywhere", () => openAgenda()),
   global("capture", ["Mod+j n"], "Capture…", "anywhere", () => globalActions.capture()),
   global("go-to-target", ["Mod+j w"], "Go to a capture target…", "anywhere", () => globalActions.goToTarget()),

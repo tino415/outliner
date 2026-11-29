@@ -54,6 +54,7 @@ export const COMMAND_NAMES = [
   "toggle-columns",
   "toggle-board",
   "toggle-sideways",
+  "toggle-map",
   "agenda",
   "capture",
   "go-to-target",

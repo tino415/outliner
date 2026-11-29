@@ -2912,7 +2912,7 @@ body.dragging {
   display: none;
 }
 
-.tree.sideways .item > .row {
+.tree:is(.sideways, .map) .item > .row {
   flex: none;
   display: flex;
   align-items: flex-start;
@@ -2925,27 +2925,27 @@ body.dragging {
   touch-action: auto;
 }
 
-.tree.sideways .item > .row:focus-within {
+.tree:is(.sideways, .map) .item > .row:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
-.tree.sideways .bullet {
+.tree:is(.sideways, .map) .bullet {
   flex: none;
   width: var(--bullet-col);
 }
 
 /* The + keeps its place beside the text rather than over it, as a node is only as wide as its text. */
-.tree.sideways .item > .row > .body {
+.tree:is(.sideways, .map) .item > .row > .body {
   min-width: 0;
   padding-right: 26px;
 }
 
-.tree.sideways .row .text {
+.tree:is(.sideways, .map) .row .text {
   padding-right: 0;
 }
 
-.tree.sideways .item > .row .toggle {
+.tree:is(.sideways, .map) .item > .row .toggle {
   position: absolute;
   right: -10px;
   top: 50%;
@@ -2959,26 +2959,26 @@ body.dragging {
   opacity: 1;
 }
 
-.tree.sideways .item > .row .toggle::after {
+.tree:is(.sideways, .map) .item > .row .toggle::after {
   inset: -8px;
 }
 
-.tree.sideways .toggle svg {
+.tree:is(.sideways, .map) .toggle svg {
   width: 10px;
   height: 10px;
   transform: rotate(180deg);
 }
 
-.tree.sideways .folded > .row .toggle {
+.tree:is(.sideways, .map) .folded > .row .toggle {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.tree.sideways .folded > .row .toggle svg {
+.tree:is(.sideways, .map) .folded > .row .toggle svg {
   display: none;
 }
 
-.tree.sideways .folded > .row .fold-count {
+.tree:is(.sideways, .map) .folded > .row .fold-count {
   position: absolute;
   right: -10px;
   top: 50%;
@@ -2995,7 +2995,7 @@ body.dragging {
   pointer-events: none;
 }
 
-.tree.sideways .folded > .row .dot {
+.tree:is(.sideways, .map) .folded > .row .dot {
   box-shadow: none;
 }
 
@@ -3008,5 +3008,120 @@ body.dragging {
 
   .page.with-sideways > .page-head {
     max-width: 170px;
+  }
+}
+
+/* ---- the map view: the same rows, placed all around the title ----------------------- */
+
+.page.with-map {
+  --map-line: light-dark(#cfc9bc, #44464e);
+  --node-width: 250px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) max-content max-content minmax(0, 1fr);
+  box-sizing: border-box;
+  max-width: none;
+  height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--keyboard));
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.page.with-map > .search-summary {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 12px 16px 0;
+  padding-left: 0;
+}
+
+.page.with-map > :is(.page-head, .tree, .map-lines) {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+  align-self: start;
+  margin: 0;
+}
+
+.page.with-map > .page-head {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(var(--node-width) + 10px);
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.page.with-map .title {
+  font-size: 1.05em;
+  line-height: var(--line);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.page.with-map > .add-item {
+  grid-column: 2;
+  grid-row: 4;
+  margin: 12px 0 0;
+}
+
+.map-lines {
+  display: none;
+}
+
+.page.with-map > .map-lines {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map-lines path {
+  fill: none;
+  stroke: var(--map-line);
+  stroke-width: 2;
+}
+
+.page.with-map > .tree {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  animation: none;
+}
+
+.tree.map :is(.children, .item) {
+  display: contents;
+}
+
+.tree.map .item > .row {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+}
+
+.tree.map .item.selected .row {
+  background: var(--accent-soft);
+}
+
+.tree.map .cut > .row .toggle,
+.tree.map .children::before,
+.tree.map .mirror-children {
+  display: none;
+}
+
+.map-inside {
+  flex: none;
+  align-self: center;
+  margin-left: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .page.with-map {
+    --node-width: 190px;
   }
 }

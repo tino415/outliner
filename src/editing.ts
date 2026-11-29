@@ -66,6 +66,7 @@ import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
 import { boardShown, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
+import { mapDrawsChildrenOf } from "./mapView";
 
 const notesEdited = new Set<ItemId>();
 
@@ -555,7 +556,7 @@ export const actions = {
       commitAndRender(outdent(current, c.id, state.zoom), startOf(c.id));
       return;
     }
-    const result = split(current, c.id, c.start, filter(), !onBoard && isExpanded(current, c.id, filter()));
+    const result = split(current, c.id, c.start, filter(), !onBoard && mapDrawsChildrenOf(c.id) && isExpanded(current, c.id, filter()));
     if (result.doc === current && refusedAsReadOnly([c.id], "title")) return;
     commitAndRender(result.doc, startOf(result.focus));
   },
@@ -673,7 +674,7 @@ export const actions = {
 
   indent(c: EditorContext): void {
     if (inCodeBlock(c)) insertText("  ");
-    else if (!c.isTitle && !c.inAgenda && !refusedAsKept([c.id])) commitAndRender(indent(doc(), c.id, filter()), keepCaret(c));
+    else if (!c.isTitle && !c.inAgenda && mapDrawsChildrenOf(c.id) && !refusedAsKept([c.id])) commitAndRender(indent(doc(), c.id, filter()), keepCaret(c));
   },
 
   outdent(c: EditorContext): void {

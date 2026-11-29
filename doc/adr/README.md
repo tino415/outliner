@@ -95,3 +95,4 @@ file that says so.
 86. [A text attachment opens in the viewer as plain text](0086-a-text-attachment-opens-in-the-viewer-as-plain-text.md) (amends 72 and 73)
 87. [An unsaved edit is copied to localStorage when the page hides](0087-an-unsaved-edit-is-copied-to-localstorage-when-the-page-hides.md) (supersedes part of 48)
 88. [A formula falls back with `??` when a value is missing](0088-a-formula-falls-back-with-a-double-question-mark.md) (extends 22)
+89. [A map places an item's branches around its title](0089-a-map-places-an-items-branches-around-its-title.md) (extends 82)
