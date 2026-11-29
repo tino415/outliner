@@ -180,6 +180,13 @@ describe("the examples in the formula help", () => {
     expect(column(doc, "Example: Monday", "end").Lunch).toBe("12:15");
   });
 
+  it("plans the example day at the times the sum of the efforts above gives", () => {
+    const example = FORMULA_EXAMPLES[0].outline;
+    const summed = example.replace("previous.start + previous.effort ?? parent.start", "clock(parent.start + before(effort))");
+    expect(summed).not.toBe(example);
+    expect(column(parseIndentedText(example), "Example: Monday", "start")).toEqual(column(parseIndentedText(summed), "Example: Monday", "start"));
+  });
+
   it("links each added copy of the portions example to its own ingredient", () => {
     const portions = FORMULA_EXAMPLES[3];
     const first = withExampleLinkingItsOwnItems(parseIndentedText("Home"), portions, ROOT, 1);
@@ -371,7 +378,7 @@ describe("parsing formulas", () => {
     (source) => expect(() => parseFormula(source)).not.toThrow(),
   );
 
-  it.each(["a +", "sum(1h)", "nope(a)", "food.food.kcal", "(a", "a b"])("refuses %s", (source) => expect(() => parseFormula(source)).toThrow(FormulaError));
+  it.each(["a +", "sum(1h)", "nope(a)", "food.food.kcal", "(a", "a b", "a ??", "?? a", "a ? b"])("refuses %s", (source) => expect(() => parseFormula(source)).toThrow(FormulaError));
 });
 
 describe("a slip of parent or previous in a column", () => {
@@ -428,5 +435,61 @@ describe("a formula as an item's own value", () => {
     const top = idOf(doc, "Shopping");
     const cells = columnCells(doc, top, inferredColumns(doc, top));
     expect(cells.get(idOf(doc, "Apples"))!.get("price")!.text).toBe("6");
+  });
+});
+
+describe("a fallback with ??", () => {
+  const MONDAY = [
+    "Monday | :start: 9:00; :columns: effort start{=previous.start + previous.effort ?? parent.start}",
+    "  Standup | :effort: 15m",
+    "  Deep work",
+    "    Write | :effort: 1h30m",
+    "    Review | :effort: 45m",
+    "  Lunch | :effort: 1h",
+    "  Calls | :start: 14:00; :effort: 30m",
+    "  Email | :effort: 20m",
+  ].join("\n");
+
+  it("binds looser than + and -", () => {
+    expect(parseFormula("previous.start + previous.effort ?? parent.start")).toEqual({
+      kind: "fallback",
+      left: { kind: "binary", operator: "+", left: { kind: "value", of: "previous", key: "start" }, right: { kind: "value", of: "previous", key: "effort" } },
+      right: { kind: "value", of: "parent", key: "start" },
+    });
+  });
+
+  it("starts the first item and the first child under a heading at their parent's start", () => {
+    expect(column(outline(MONDAY), "Monday", "start")).toMatchObject({ Standup: "9:00", Write: "9:15" });
+  });
+
+  it("starts every later item when the one above it ends, after a pinned start too", () => {
+    expect(column(outline(MONDAY), "Monday", "start")).toEqual({
+      Monday: "9:00",
+      Standup: "9:00",
+      "Deep work": "9:15",
+      Write: "9:15",
+      Review: "10:45",
+      Lunch: "11:30",
+      Calls: "14:00",
+      Email: "14:30",
+    });
+  });
+
+  it("chains left to right, taking the first value there is", () => {
+    expect(parseFormula("a ?? b ?? c")).toMatchObject({ kind: "fallback", left: { kind: "fallback" }, right: { kind: "value", key: "c" } });
+    const doc = outline("Day | :columns: pick{=a ?? b ?? c}\n  Both | :b: 2; :c: 3\n  Last | :c: 3\n  First | :a: 1; :b: 2");
+    expect(column(doc, "Day", "pick")).toEqual({ Both: "2", Last: "3", First: "1" });
+  });
+
+  it("works inside brackets and clock()", () => {
+    const doc = outline("Day | :start: 9:00; :columns: end{=clock((previous.end ?? parent.start) + 1h)}\n  A\n  B");
+    expect(column(doc, "Day", "end")).toEqual({ A: "10:00", B: "11:00" });
+  });
+
+  it("keeps an error on the left an error", () => {
+    const doc = outline("Day | :columns: bad{=1h + 1} start{=bad ?? 9:00}\n  Task");
+    const top = idOf(doc, "Day");
+    const cell = columnCells(doc, top, declaredColumns(doc, top)!).get(idOf(doc, "Task"))!.get("start");
+    expect(cell).toMatchObject({ text: "error", error: "bad is an error: cannot add a duration and a number" });
   });
 });
