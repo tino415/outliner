@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, reloadOnceStored, row } from "./helpers";
+import { caret, clickEnd, editor, expectOutline, freshOutline, pasteImage, reloadOnceStored, row } from "./helpers";
 
 test.describe("keyboard editing", { tag: "@keys" }, () => {
   test("Enter creates and splits items, Tab and Shift-Tab change depth", async ({ page }) => {
@@ -451,15 +451,6 @@ test.describe("drag and drop", { tag: "@keys" }, () => {
     await expectOutline(page, "b\nc\na");
   });
 });
-
-async function pasteImage(page: Page) {
-  await page.evaluate(async () => {
-    const pixel = await (await fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")).blob();
-    const data = new DataTransfer();
-    data.items.add(new File([pixel], "shot.png", { type: "image/png" }));
-    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
-}
 
 test("pasting an image adds a child that shows it and leaves the note alone, without sync too", { tag: "@keys" }, async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "only Chromium takes files from a synthetic paste event");

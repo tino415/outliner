@@ -15,7 +15,7 @@ import { columnViewShown, focusCaret, render, textEditorFor, treeEditors } from 
 import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
 import { goToTargetCommands, openCapture, openGoToTarget } from "./capturing";
-import { View, bindBoard, foldShows, isCard, isColumn, moveSideways, otherColumns, pageAbove, showPageAs, shownView } from "./board";
+import { View, bindBoard, foldShows, foldsInsideShow, isCard, moveSideways, otherColumns, pageAbove, showPageAs, shownView } from "./board";
 import { agendaShown, bindAgenda, openAgenda } from "./agenda";
 import { bookmarkThisPage, openBookmarkList } from "./bookmarking";
 import { bindPropertyChips } from "./propertyPicker";
@@ -449,7 +449,7 @@ export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean):
   const fold = menu.querySelector<HTMLElement>('[data-item-action="fold"]')!;
   fold.hidden = !isFoldable(item) || Boolean(state.results) || !foldShows(id);
   fold.querySelector("span")!.textContent = item.collapsed ? "Expand" : "Collapse";
-  const holdsFolds = !state.results && (foldShows(id) || isColumn(id)) && foldableInside(doc(), id).length > 0;
+  const holdsFolds = !state.results && foldsInsideShow(id) && foldableInside(doc(), id).length > 0;
   for (const entry of menu.querySelectorAll<HTMLElement>('[data-item-action$="-inside"]')) entry.hidden = !holdsFolds;
   for (const entry of menu.querySelectorAll<HTMLElement>('[data-item-action^="column-"]')) entry.hidden = !isCard(id);
   menu.querySelector<HTMLElement>('[data-item-action="insert"]')!.hidden = !canInsertFromList(id);

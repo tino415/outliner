@@ -14,6 +14,7 @@ import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
 import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
+import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
 
 /*
  * The board view (doc/adr/0031): an item with `:view: board` shows its
@@ -48,9 +49,29 @@ export function isCard(id: ItemId): boolean {
   return Boolean(parent) && isColumn(parent!);
 }
 
-/** On a board only a card shows whether it is folded; a column, and a card's children, show their children another way. */
+/** On a board a card shows whether it is folded, and so does a picture among a card's children; a column, and a card's other children, show their children another way. */
 export function foldShows(id: ItemId): boolean {
-  return !boardShown() || isCard(id);
+  return !boardShown() || isCard(id) || isPictureOnCard(id);
+}
+
+/** On a board the folds inside a column or a card show; a card's children show what is under them as "N inside". */
+export function foldsInsideShow(id: ItemId): boolean {
+  return !boardShown() || isColumn(id) || isCard(id);
+}
+
+function isPictureOnCard(id: ItemId): boolean {
+  const parent = doc().items[id].parent;
+  return Boolean(parent) && isCard(parent!) && shownAttachment(id)?.image === true;
+}
+
+function shownAttachment(id: ItemId): AttachmentTitle | null {
+  return isMirror(doc(), id) ? null : attachmentTitle(doc().items[id].text);
+}
+
+function attachmentClasses(id: ItemId): (string | false)[] {
+  const attachment = shownAttachment(id);
+  const picture = attachment?.image === true;
+  return [attachment !== null && "attachment", picture && "image-child", picture && doc().items[id].collapsed && "picture-folded"];
 }
 
 /** Joining two items on a board keeps to two cards of one column, so no card hides inside another column's title or card. */
@@ -111,10 +132,11 @@ function cardHtml(id: ItemId): string {
   const item = doc().items[id];
   const children = shownOnBoard(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
-  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", children.length > 0 && "has-children", children.length > 0 && !expanded && "folded"];
+  const pictureOnly = shownAttachment(id)?.image === true && children.length === 0;
+  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", children.length > 0 && "has-children", children.length > 0 && !expanded && "folded", ...attachmentClasses(id)];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
-    `${foldToggle(expanded)}${bullet(id)}${textEditor(id)}${propertyButton()}${chips(id)}${noteEditor(id)}` +
+    `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${propertyButton()}${chips(id)}${noteEditor(id)}` +
     (expanded ? "" : insideLink(id, children.length)) +
     `</div>` +
     (expanded ? `<ol class="board-children">${children.map(cardChildHtml).join("")}</ol>` : "") +
@@ -124,9 +146,11 @@ function cardHtml(id: ItemId): string {
 
 function cardChildHtml(id: ItemId): string {
   const item = doc().items[id];
+  const classes = ["item", "board-child", item.completed && "completed", state.results?.matches.has(id) && "match", ...attachmentClasses(id)];
+  const toggle = isPictureOnCard(id) ? foldToggle(!item.collapsed) : "";
   return (
-    `<li class="item board-child${item.completed ? " completed" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}"><div class="row">` +
-    `${bullet(id)}${textEditor(id)}${propertyButton()}${chips(id)}${noteEditor(id)}` +
+    `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
+    `${toggle}${bullet(id)}${textEditor(id)}${propertyButton()}${chips(id)}${noteEditor(id)}` +
     insideLink(id, shownOnBoard(id).length) +
     `</div></li>`
   );
@@ -152,7 +176,8 @@ function noteEditor(id: ItemId): string {
 
 function bullet(id: ItemId): string {
   const title = isMirror(doc(), id) ? mirrorBulletTitle(doc(), id) : "Open · drag to move";
-  return `<button class="bullet" type="button" tabindex="-1" aria-label="Open" title="${escape(title)}"><span class="dot"></span></button>`;
+  const mark = !isColumn(id) && shownAttachment(id) ? `<span class="clip">📎</span>` : `<span class="dot"></span>`;
+  return `<button class="bullet" type="button" tabindex="-1" aria-label="Open" title="${escape(title)}">${mark}</button>`;
 }
 
 function propertyButton(): string {
