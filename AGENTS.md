@@ -31,6 +31,8 @@ is gitignored.
 
 - `main` on `git@github.com:tino415/outliner.git` holds all work. Work on a
   branch and open a PR; do not push to `main` directly.
+- A PR merges only with `ci-passed` green on a branch that contains the latest
+  `main`. After another PR merges, rebase and let CI run again.
 - Branches are named `feature/<name>`, or `docs/<name>` when the change touches
   only `.md` files. CI treats a `docs/` branch as documentation only: it runs
   just the Markdown format check and fails if the branch changes anything else.
@@ -63,7 +65,9 @@ is gitignored.
   `**/*.md`) and `npm run check:ci`, the check without the timed `performance`
   project, which the shared runner is too slow for, in the Playwright image. A
   PR from a `docs/*` branch may change only Markdown and runs only
-  `npm run check:docs`.
+  `npm run check:docs`. `ci-passed` is the one GitHub check a merge needs,
+  beside the merge gate above: it passes when `scope` passed and either the
+  Markdown job or both `check` and the Nix build passed (doc/adr/0084).
 - Projects pick tests by tag (doc/adr/0041). Untagged tests run on desktop
   only. `@phone` adds the Pixel phone, `@touch` means phones only (Pixel
   and iPhone, never desktop), `@keys` adds Firefox and desktop WebKit.
