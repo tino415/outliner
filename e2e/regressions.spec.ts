@@ -726,6 +726,78 @@ test("an outline stored by an older build in localStorage moves to IndexedDB and
   await expectOutline(page, "kept\n  child");
 });
 
+/** From `holdWrites()` on, no IndexedDB write of this page commits: each stays under way until the page unloads. */
+async function withIndexedDbWritesHeldBack(page: import("@playwright/test").Page): Promise<{ holdWrites: () => Promise<void> }> {
+  await page.addInitScript(() => {
+    const transaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: Parameters<IDBDatabase["transaction"]>) {
+      const opened = transaction.apply(this, args);
+      if (args[1] === "readwrite" && (window as { holdWrites?: boolean }).holdWrites) {
+        const store = opened.objectStore(opened.objectStoreNames[0]);
+        const keepOpen = () => (store.count().onsuccess = keepOpen);
+        keepOpen();
+      }
+      return opened;
+    };
+  });
+  return { holdWrites: () => page.evaluate(() => void ((window as { holdWrites?: boolean }).holdWrites = true)) };
+}
+
+async function unsavedCopies(page: import("@playwright/test").Page): Promise<string[]> {
+  return page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("outliner-lab:unsaved:")));
+}
+
+test("an edit typed just before a reload is kept when the outline's write had not committed", { tag: "@phone" }, async ({ page }) => {
+  const { holdWrites } = await withIndexedDbWritesHeldBack(page);
+  await freshOutline(page, "a\nb");
+  await expect.poll(async () => (await storedValue(page, "doc"))?.items.i0?.text).toBe("a");
+  await holdWrites();
+  await clickEnd(page, "a");
+  await page.keyboard.type("typed");
+
+  await page.reload();
+  await expectOutline(page, "atyped\nb");
+  await expect.poll(() => unsavedCopies(page)).toEqual([]);
+  await page.reload();
+  await expectOutline(page, "atyped\nb");
+});
+
+test("an edit typed just before a reload is kept and synced when the sync state's write had not committed", { tag: "@phone" }, async ({ page, browser }) => {
+  const server = await startSyncServer();
+  try {
+    const { holdWrites } = await withIndexedDbWritesHeldBack(page);
+    await freshOutline(page, "a\nb");
+    await page.locator("#menu-button").click();
+    await page.getByRole("button", { name: "Sync…" }).click();
+    await page.locator("#sync-server").fill(server.url);
+    await page.locator("#sync-token").fill(server.token);
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "synced");
+    await page.route(`${server.url}/**`, (route) => route.abort());
+    await holdWrites();
+    await clickEnd(page, "a");
+    await page.keyboard.type("typed");
+
+    await page.reload();
+    await expectOutline(page, "atyped\nb");
+    await expect.poll(() => unsavedCopies(page)).toEqual([]);
+    await page.unroute(`${server.url}/**`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "synced");
+
+    const other = await (await browser.newContext()).newPage();
+    await freshOutline(other);
+    await other.locator("#menu-button").click();
+    await other.getByRole("button", { name: "Sync…" }).click();
+    await other.locator("#sync-server").fill(server.url);
+    await other.locator("#sync-token").fill(server.token);
+    await other.getByRole("button", { name: "Connect" }).click();
+    await expectOutline(other, "atyped\nb");
+  } finally {
+    await server.stop();
+  }
+});
+
 test("a warning shows when storage passes 80% of the quota", async ({ page }) => {
   await page.addInitScript(() => {
     navigator.storage.estimate = async () => ({ usage: 85, quota: 100 });

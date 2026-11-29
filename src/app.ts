@@ -2,9 +2,8 @@ import { bindAttachments } from "./attachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
 import { Doc, ItemId, ROOT, ViewFilter, isDescendant, isKept, liftNoteProperties, liftTags, withSettingsItems, withPrivateIds } from "./model";
 import { Caret, History } from "./store";
-import { loaded } from "./loaded";
 import { onSaveFailed, onStorageNearlyFull } from "./stateStore";
-import { flushSave, loadDoc, loadPrefs, onDocChangedInAnotherTab, saveDocSoon } from "./storage";
+import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, storedDoc } from "./storage";
 import { SearchResult } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
@@ -14,7 +13,7 @@ import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { problemWith } from "./checks";
 import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
-import { afterFirstSync, isSyncing, startSync, syncEndpoint, syncedDoc } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isSyncing, startSync, syncEndpoint, syncedDoc } from "./syncing";
 import { enableRowSwipes } from "./gestures";
 import { enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
@@ -50,7 +49,7 @@ export const ui = {
 };
 
 export const state = {
-  history: new History(syncedDoc() ?? loadDoc(loaded.doc) ?? welcomeDoc()),
+  history: new History(syncedDoc() ?? storedDoc() ?? welcomeDoc()),
   prefs: loadPrefs(),
   zoom: ROOT as ItemId,
   query: "",
@@ -90,8 +89,8 @@ export function start(): void {
     if (!incoming.items[state.zoom]) zoomTo(ROOT);
     else render(caret);
   }, isSyncing);
-  window.addEventListener("pagehide", flushSave);
-  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flushSave());
+  window.addEventListener("pagehide", keepWhatIsUnsaved);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && keepWhatIsUnsaved());
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && renderIfTheDayChanged());
   window.addEventListener("focus", renderIfTheDayChanged);
   onSaveFailed((what) => toast(`Could not save the ${what}: browser storage is full. Export a backup from the menu.`));
@@ -108,6 +107,13 @@ export function start(): void {
   onChangeHere(pluginsMayHaveChanged);
   bindCapture();
   captureFromAddress();
+}
+
+/** The browser may drop the IndexedDB write started here, so what it holds is also copied to localStorage (doc/adr/0087). */
+function keepWhatIsUnsaved(): void {
+  if (isSyncing()) copyUnsentChanges();
+  else copyUnsavedDoc();
+  void flushSave();
 }
 
 /** The tree's rows land by the outline's rules, or by the node's when the page is drawn as a tree. */

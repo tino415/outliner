@@ -54,7 +54,7 @@ file that says so.
 45. [The sync server also serves the app](0045-the-sync-server-also-serves-the-app.md)
 46. [Desktop WebKit runs in the check, and the app container has no process limit](0046-desktop-webkit-runs-in-the-check.md) (supersedes part of 41)
 47. [The date is ⌘J I D, and key sequences take up to three keys](0047-the-date-is-mod-j-i-d-and-sequences-take-three-keys.md) (supersedes part of 32, 35 and 36)
-48. [The outline and the sync state live in IndexedDB](0048-the-outline-and-sync-state-live-in-indexeddb.md) (supersedes part of 4)
+48. [The outline and the sync state live in IndexedDB](0048-the-outline-and-sync-state-live-in-indexeddb.md) (supersedes part of 4) (part superseded by 87)
 49. [A left swipe opens the item menu](0049-a-left-swipe-opens-the-item-menu.md) (supersedes 19 and part of 16)
 50. [A link to an item, its base, and the wait for sync](0050-links-to-items-and-the-link-base.md)
 51. [A board has a key map of its own](0051-a-board-has-a-key-map-of-its-own.md) (supersedes part of 31)
@@ -93,3 +93,4 @@ file that says so.
 84. [A PR merges on a green `ci-passed` on top of the latest main](0084-a-pr-merges-on-a-green-ci-passed-on-top-of-the-latest-main.md) (extends 55)
 85. [An attachment on a board shows its 📎 and its picture folds as in the tree](0085-an-attachment-on-a-board-folds-as-in-the-tree.md) (supersedes part of 53)
 86. [A text attachment opens in the viewer as plain text](0086-a-text-attachment-opens-in-the-viewer-as-plain-text.md) (amends 72 and 73)
+87. [An unsaved edit is copied to localStorage when the page hides](0087-an-unsaved-edit-is-copied-to-localstorage-when-the-page-hides.md) (supersedes part of 48)
