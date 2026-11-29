@@ -8,7 +8,7 @@ import { Amount, parseAmount } from "./properties";
  *
  *   parent.start + before(effort)        clock(parent.start + before(effort))
  *   calories * 4.184                     sum(effort) - effort
- *   grams * food.kcal / food.grams
+ *   grams * food.kcal / food.grams       previous.start + previous.effort ?? parent.start
  */
 
 export type Formula =
@@ -16,7 +16,8 @@ export type Formula =
   | { kind: "value"; of: ValueOf; key: string }
   | { kind: "call"; name: FunctionName; argument: Formula | string }
   | { kind: "binary"; operator: "+" | "-" | "*" | "/"; left: Formula; right: Formula }
-  | { kind: "negate"; operand: Formula };
+  | { kind: "negate"; operand: Formula }
+  | { kind: "fallback"; left: Formula; right: Formula };
 
 /** Whose value a name reads: `kcal` this item's, `parent.kcal`, `previous.kcal`, or `food.kcal` the item this one's `food` links. */
 export type ValueOf = "self" | "parent" | "previous" | { link: string };
@@ -36,7 +37,7 @@ export class FormulaError extends Error {}
 
 // ---- parsing ---------------------------------------------------------------------------
 
-const TOKEN = /\s*(?:(\d+:[0-5]\d|\d[\d.,]*(?:\s*\p{L}+(?:\s*\d[\d.,]*\s*\p{L}+)*)?)|((?:[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}_][\p{L}\p{N}_]*)*)(?:\.[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}_][\p{L}\p{N}_]*)*)?)|([-+*/()]))/uy;
+const TOKEN = /\s*(?:(\d+:[0-5]\d|\d[\d.,]*(?:\s*\p{L}+(?:\s*\d[\d.,]*\s*\p{L}+)*)?)|((?:[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}_][\p{L}\p{N}_]*)*)(?:\.[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}_][\p{L}\p{N}_]*)*)?)|(\?\?|[-+*/()]))/uy;
 
 export function parseFormula(source: string): Formula {
   const tokens = tokenize(source);
@@ -47,6 +48,11 @@ export function parseFormula(source: string): Formula {
     if (take() !== wanted) throw new FormulaError(`expected ${wanted}`);
   };
 
+  const fallback = (): Formula => {
+    let left = sum();
+    while (peek() === "??") left = (take(), { kind: "fallback", left, right: sum() });
+    return left;
+  };
   const sum = (): Formula => {
     let left = product();
     while (peek() === "+" || peek() === "-") left = { kind: "binary", operator: take() as "+" | "-", left, right: product() };
@@ -62,7 +68,7 @@ export function parseFormula(source: string): Formula {
     const token = take();
     if (token === undefined) throw new FormulaError("the formula ends too soon");
     if (token === "(") {
-      const inner = sum();
+      const inner = fallback();
       expect(")");
       return inner;
     }
@@ -79,12 +85,12 @@ export function parseFormula(source: string): Formula {
     const fn = name.toLowerCase() as FunctionName;
     if (![...OVER_ITEMS, "clock"].includes(fn)) throw new FormulaError(`unknown function ${name}`);
     expect("(");
-    const argument = OVER_ITEMS.includes(fn) ? keyArgument(take()) : sum();
+    const argument = OVER_ITEMS.includes(fn) ? keyArgument(take()) : fallback();
     expect(")");
     return { kind: "call", name: fn, argument };
   };
 
-  const formula = sum();
+  const formula = fallback();
   if (at < tokens.length) throw new FormulaError(`unexpected ${peek()}`);
   return formula;
 }
@@ -138,6 +144,8 @@ export function evaluate(formula: Formula, scope: Scope): Amount | null {
       return call(formula.name, formula.argument, scope);
     case "binary":
       return combine(formula.operator, evaluate(formula.left, scope), evaluate(formula.right, scope));
+    case "fallback":
+      return evaluate(formula.left, scope) ?? evaluate(formula.right, scope);
   }
 }
 

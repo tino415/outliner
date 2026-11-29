@@ -94,3 +94,4 @@ file that says so.
 85. [An attachment on a board shows its 📎 and its picture folds as in the tree](0085-an-attachment-on-a-board-folds-as-in-the-tree.md) (supersedes part of 53)
 86. [A text attachment opens in the viewer as plain text](0086-a-text-attachment-opens-in-the-viewer-as-plain-text.md) (amends 72 and 73)
 87. [An unsaved edit is copied to localStorage when the page hides](0087-an-unsaved-edit-is-copied-to-localstorage-when-the-page-hides.md) (supersedes part of 48)
+88. [A formula falls back with `??` when a value is missing](0088-a-formula-falls-back-with-a-double-question-mark.md) (extends 22)

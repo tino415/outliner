@@ -114,12 +114,14 @@ timetable:
 ```
 Monday
   :start: 9:00
-  :columns: effort start{=parent.start + before(effort)}
+  :columns: effort start{=previous.start + (previous.effort ?? 0m) ?? parent.start}
 ```
 
-Each item then starts when the items above it are done, counted from the
-parent's start. An item with its own `:start:` keeps it; the items after
-it still count from the parent's start. A value starting with `=` is a
+Each item then starts when the one above it ends, and the first item under
+a parent at the parent's start: `??` takes the value on its left, or the one
+on its right when the left has none, and binds looser than `+` and `-`. An
+item without effort takes no time. An item with its own `:start:` keeps it,
+and the items after it follow it (doc/adr/0088). A value starting with `=` is a
 formula of the item's own, in any property and with or without columns:
 `effort: =24:00 - start` on the last item of a day fills the rest of it.
 Its chip shows the result, the formula on hover.
