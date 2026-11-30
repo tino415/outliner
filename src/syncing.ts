@@ -10,7 +10,7 @@ import { render } from "./render";
 import { flushSave, saveDocSoon } from "./storage";
 import { toast } from "./chrome";
 import { uploadPendingFiles } from "./attachments";
-import { learnFileSizes } from "./fileSizes";
+import { learnedNewFileSizes } from "./fileSizes";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
@@ -168,7 +168,7 @@ async function roundTrip(): Promise<void> {
 }
 
 async function showFileSizes(endpoint: Endpoint): Promise<void> {
-  if (await learnFileSizes(doc(), endpoint)) render(caretNow());
+  if (await learnedNewFileSizes(doc(), endpoint)) render(caretNow());
 }
 
 function showQueueStatus(outgoing: Outgoing = { changes: [], held: [], sealed: [] }, unreadable: string[] = []): void {

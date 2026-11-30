@@ -154,6 +154,15 @@ describe("outline CLI", () => {
       expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})`);
     });
 
+    it("shows the outline without sizes when the server cannot list its files", async () => {
+      const real = globalThis.fetch;
+      const failing = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
+        String(url).endsWith("/files") ? Promise.resolve(new Response("busy", { status: 503 })) : real(url, init),
+      );
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})`);
+      failing.mockRestore();
+    });
+
     it("asks the server for sizes only when an attachment is shown", async () => {
       await outline('add "Plain"');
       const asked = vi.spyOn(globalThis, "fetch");
@@ -166,7 +175,7 @@ describe("outline CLI", () => {
 
     it("is saved by its id into a new temporary folder, printing only the path and size", async () => {
       const printed = await outline(`file ${child}`);
-      const [path, size] = printed.split("  ");
+      const [path, size] = printed.split("\n");
       expect(size).toBe("14 KB");
       expect(basename(path)).toBe("mockup.html");
       expect(dirname(path).startsWith(join(tmpdir(), "outline-file-"))).toBe(true);
@@ -176,7 +185,7 @@ describe("outline CLI", () => {
 
     it("is saved by its id to a given path", async () => {
       const copy = join(folder, "copy.html");
-      expect(await outline(`file ${child} ${copy}`)).toBe(`${copy}  14 KB`);
+      expect(await outline(`file ${child} ${copy}`)).toBe(`${copy}\n14 KB`);
       expect(readFileSync(copy, "utf8")).toBe(mockup);
     });
 

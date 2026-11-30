@@ -19,12 +19,12 @@ export async function downloadFile(endpoint: Endpoint, hash: string): Promise<Bl
   return response.blob();
 }
 
-/** The size in bytes of every file on the server; empty from a server too old to list them. */
 export async function fileSizes(endpoint: Endpoint): Promise<Map<string, number>> {
   const response = await request(endpoint, "/files", { method: "GET" });
   if (response.status === 404) return new Map();
   if (!response.ok) throw new SyncError(`cannot list the files: ${await reason(response)}`, response.status);
-  const { files } = (await response.json()) as { files: { hash: string; size: number }[] };
+  const { files } = (await response.json()) as { files?: { hash: string; size: number }[] };
+  if (!Array.isArray(files)) throw new SyncError("the server listed no files", response.status);
   return new Map(files.map((file) => [file.hash, file.size]));
 }
 

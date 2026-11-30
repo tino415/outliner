@@ -6,6 +6,7 @@ import { fileSizes } from "./sync/files";
 const ASK_AGAIN_AFTER_MS = 30_000;
 
 let sizes = new Map<string, number>();
+let sizesFrom = "";
 let askedAt = Number.NEGATIVE_INFINITY;
 let asking = false;
 
@@ -13,13 +14,14 @@ export function fileSizeOf(hash: string): number | undefined {
   return sizes.get(hash);
 }
 
-/** Resolves true when the server's sizes changed what the attachments in `doc` show. */
-export async function learnFileSizes(doc: Doc, endpoint: Endpoint): Promise<boolean> {
-  if (asking || performance.now() - askedAt < ASK_AGAIN_AFTER_MS || !someAttachmentLacksSize(doc)) return false;
+export async function learnedNewFileSizes(doc: Doc, endpoint: Endpoint): Promise<boolean> {
+  const sameServer = endpoint.server === sizesFrom;
+  if (asking || (sameServer && (performance.now() - askedAt < ASK_AGAIN_AFTER_MS || !someAttachmentLacksSize(doc)))) return false;
   asking = true;
   try {
     const learned = await fileSizes(endpoint);
     askedAt = performance.now();
+    sizesFrom = endpoint.server;
     const changed = learned.size !== sizes.size || [...learned].some(([hash, size]) => sizes.get(hash) !== size);
     sizes = learned;
     return changed;

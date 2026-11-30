@@ -1494,6 +1494,10 @@ code {
   white-space: nowrap;
 }
 
+.image-child:not(.picture-folded) > .row .att-size {
+  align-self: start;
+}
+
 .board-count {
   align-self: center;
   color: var(--muted);

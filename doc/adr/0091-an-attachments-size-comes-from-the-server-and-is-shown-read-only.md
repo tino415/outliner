@@ -21,7 +21,8 @@ to save a file by the item that shows it, not by its hash.
   it answers `GET /files` with the hash, size and type of every file, behind
   the token. Nothing in the outline can edit the size, and every file already
   on the server has one, so nothing is migrated.
-- A server too old to list files answers 404, and no size shows.
+- A server too old to list files answers 404, and no size shows. When the
+  list cannot be read, `show` and `find` print without sizes.
 - `outline show` and `outline find` print an attachment child's size after
   its title, as `[mockup.html](att:…)  1.4 MB`. The title itself stays as it
   is, so `edit` and the hash keep working. They ask `GET /files` once per
@@ -30,7 +31,8 @@ to save a file by the item that shows it, not by its hash.
   bytes, outside its properties.
 - `outline file ITEM [PATH]` saves the file of an attachment child. Without
   PATH it goes into a new temporary directory under its own name. It prints
-  the path and the size and nothing else. `file HASH PATH` stays.
+  the path, then the size on a line of its own, and nothing else.
+  `file HASH PATH` stays.
 - No command prints an attachment's bytes.
 - In the app an attachment child shows its size as a muted label after its
   title, where a folded item shows its child count. It is neither a chip nor

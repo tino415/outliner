@@ -93,7 +93,7 @@ commands:
   file ITEM [PATH]         save the file of ITEM, a child titled with its
                            att: link, to PATH or into a new temporary
                            directory under its own name; prints the path
-                           and the size
+                           and, on the next line, the size
   file HASH PATH           save the attached file with that hash to PATH
   export [ITEM]            --md (default), --opml or --json
   watch                    keep running and print a line per change made
@@ -320,7 +320,7 @@ async function saveAttachment(outline: Outline, [item, given]: string[]): Promis
   const bytes = await downloaded(outline, attachment.hash);
   const path = given ?? join(mkdtempSync(join(tmpdir(), "outline-file-")), safeFileName(attachment.name));
   writeFileSync(path, bytes);
-  return `${path}  ${sizeText(bytes.length)}`;
+  return `${path}\n${sizeText(bytes.length)}`;
 }
 
 async function downloaded(outline: Outline, hash: string): Promise<Uint8Array> {
@@ -602,7 +602,7 @@ type Sizes = Map<string, number>;
 
 async function sizesOfAttachments(outline: Outline, shown: ItemId[]): Promise<Sizes> {
   const showsAttachment = shown.some((id) => attachmentTitle(outline.doc.items[id].text) !== null);
-  return showsAttachment ? fileSizes(outline.endpoint) : new Map();
+  return showsAttachment ? fileSizes(outline.endpoint).catch(() => new Map()) : new Map();
 }
 
 function subtreeIds(doc: Doc, top: ItemId, depth = Infinity): ItemId[] {

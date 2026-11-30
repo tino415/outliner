@@ -103,10 +103,11 @@ function liftFrom(doc: Doc, id: ItemId): Doc {
 
 export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${roundedForSize(bytes / 1024)} KB`;
+  const kilobytes = roundedForSize(bytes / 1024);
+  if (kilobytes < 1024) return `${kilobytes} KB`;
   return `${roundedForSize(bytes / 1024 / 1024)} MB`;
 }
 
-function roundedForSize(value: number): string {
-  return value < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
+function roundedForSize(value: number): number {
+  return value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
 }

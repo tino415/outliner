@@ -62,5 +62,6 @@ describe("sizeText", () => {
     expect(sizeText(14 * 1024)).toBe("14 KB");
     expect(sizeText(Math.round(1.4 * 1024 * 1024))).toBe("1.4 MB");
     expect(sizeText(2 * 1024 * 1024)).toBe("2 MB");
+    expect(sizeText(1024 * 1024 - 1)).toBe("1 MB");
   });
 });
