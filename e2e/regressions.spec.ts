@@ -809,6 +809,24 @@ test("a warning shows when storage passes 80% of the quota", async ({ page }) =>
   await expect(page.locator("#toast")).toContainText("Export a backup");
 });
 
+test("no storage warning when the browser's usage is high but the outliner stores little", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.storage.estimate = async () => ({ usage: 850_000_000, quota: 1_000_000_000 });
+    const openCursor = IDBObjectStore.prototype.openCursor;
+    IDBObjectStore.prototype.openCursor = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["openCursor"]>) {
+      const walking = openCursor.apply(this, args);
+      if (this.name === "files") walking.addEventListener("success", () => walking.result || document.body.setAttribute("data-files-counted", ""));
+      return walking;
+    };
+  });
+  await freshOutline(page, "a\nb\nc");
+  await clickEnd(page, "a");
+  await page.keyboard.type("x");
+  await expect.poll(async () => Object.values((await storedValue(page, "doc"))?.items ?? {}).map((item: any) => item.text)).toContain("ax");
+  await expect(page.locator("body[data-files-counted], #toast:has-text('Browser storage')").first()).toBeAttached();
+  await expect(page.locator("#toast")).not.toContainText("Browser storage is over 80% full");
+});
+
 for (const [what, title, at] of [
   ["Bookmarks", "Bookmarks", "./"],
   ["About Bookmarks", "About Bookmarks", "./#/bookmarks"],

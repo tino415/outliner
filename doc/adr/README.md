@@ -54,7 +54,7 @@ file that says so.
 45. [The sync server also serves the app](0045-the-sync-server-also-serves-the-app.md)
 46. [Desktop WebKit runs in the check, and the app container has no process limit](0046-desktop-webkit-runs-in-the-check.md) (supersedes part of 41)
 47. [The date is ⌘J I D, and key sequences take up to three keys](0047-the-date-is-mod-j-i-d-and-sequences-take-three-keys.md) (supersedes part of 32, 35 and 36)
-48. [The outline and the sync state live in IndexedDB](0048-the-outline-and-sync-state-live-in-indexeddb.md) (supersedes part of 4) (part superseded by 87)
+48. [The outline and the sync state live in IndexedDB](0048-the-outline-and-sync-state-live-in-indexeddb.md) (supersedes part of 4) (parts superseded by 87 and 90)
 49. [A left swipe opens the item menu](0049-a-left-swipe-opens-the-item-menu.md) (supersedes 19 and part of 16)
 50. [A link to an item, its base, and the wait for sync](0050-links-to-items-and-the-link-base.md)
 51. [A board has a key map of its own](0051-a-board-has-a-key-map-of-its-own.md) (supersedes part of 31)
@@ -96,3 +96,4 @@ file that says so.
 87. [An unsaved edit is copied to localStorage when the page hides](0087-an-unsaved-edit-is-copied-to-localstorage-when-the-page-hides.md) (supersedes part of 48)
 88. [A formula falls back with `??` when a value is missing](0088-a-formula-falls-back-with-a-double-question-mark.md) (extends 22)
 89. [A map places an item's branches around its title](0089-a-map-places-an-items-branches-around-its-title.md) (extends 82)
+90. [The storage warning counts the outliner's own bytes](0090-the-storage-warning-counts-the-outliners-own-bytes.md) (supersedes part of 48)

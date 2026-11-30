@@ -12,7 +12,6 @@ export const REMOVE = Symbol("remove");
 const DATABASE = "outliner-lab-state";
 const STORE = "state";
 const NEARLY_FULL = 0.8;
-const QUOTA_CHECK_EVERY_MS = 10_000;
 const FAILURE_SHOWN_EVERY_MS = 30_000;
 
 export async function readStored(key: StoredKey): Promise<unknown> {
@@ -40,7 +39,6 @@ export async function updateStored(key: StoredKey, change: (current: unknown) =>
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error ?? new DOMException("transaction aborted", "AbortError"));
   });
-  void warnWhenNearlyFull();
 }
 
 let database: Promise<IDBDatabase> | null = null;
@@ -84,17 +82,10 @@ export function onStoredElsewhere(key: StoredKey, handler: () => void): void {
 type Stored = "outline" | "sync state";
 
 let saveFailed: (what: Stored) => void = () => undefined;
-let storageNearlyFull: (() => void) | null = null;
 const failureShownAt = new Map<Stored, number>();
-let quotaCheckedAt = 0;
-let warnedNearlyFull = false;
 
 export function onSaveFailed(handler: (what: Stored) => void): void {
   saveFailed = handler;
-}
-
-export function onStorageNearlyFull(handler: () => void): void {
-  storageNearlyFull = handler;
 }
 
 export function reportSaveFailure(what: Stored, error: unknown): void {
@@ -104,11 +95,23 @@ export function reportSaveFailure(what: Stored, error: unknown): void {
   saveFailed(what);
 }
 
-async function warnWhenNearlyFull(): Promise<void> {
-  if (!storageNearlyFull || warnedNearlyFull || Date.now() - quotaCheckedAt < QUOTA_CHECK_EVERY_MS) return;
-  quotaCheckedAt = Date.now();
-  const { usage, quota } = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
-  if (!usage || !quota || usage / quota < NEARLY_FULL) return;
-  warnedNearlyFull = true;
-  storageNearlyFull();
+/** Compares the outliner's own bytes, not the browser's usage, with the quota (doc/adr/0090). */
+export async function warnWhenNearlyFull(storedFileBytes: () => Promise<number>, warn: () => void): Promise<void> {
+  try {
+    const quota = (await navigator.storage?.estimate?.())?.quota;
+    if (!quota) return;
+    const ownBytes = (await storedStateBytes()) + (await storedFileBytes());
+    if (ownBytes / quota >= NEARLY_FULL) warn();
+  } catch (error) {
+    console.error("could not count the stored bytes", error);
+  }
+}
+
+async function storedStateBytes(): Promise<number> {
+  const values = await Promise.all((["doc", "sync"] as const).map(readStored));
+  return values.reduce<number>((sum, value) => sum + utf8Length(JSON.stringify(value ?? null)), 0);
+}
+
+function utf8Length(text: string): number {
+  return new Blob([text]).size;
 }

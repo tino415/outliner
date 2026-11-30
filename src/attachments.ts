@@ -384,3 +384,18 @@ async function inStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore)
 const save = (file: StoredFile) => inStore("readwrite", (store) => store.put(file));
 const load = (hash: string) => inStore<StoredFile | undefined>("readonly", (store) => store.get(hash));
 const allFiles = () => inStore<StoredFile[]>("readonly", (store) => store.getAll());
+
+export async function storedFileBytes(): Promise<number> {
+  const store = (await database()).transaction("files").objectStore("files");
+  return new Promise((resolve, reject) => {
+    let bytes = 0;
+    const walking = store.openCursor();
+    walking.onsuccess = () => {
+      const cursor = walking.result;
+      if (!cursor) return resolve(bytes);
+      bytes += (cursor.value as StoredFile).blob.size;
+      cursor.continue();
+    };
+    walking.onerror = () => reject(walking.error);
+  });
+}
