@@ -1463,17 +1463,17 @@ code {
   font-weight: 400;
 }
 
-.body:has(> .fold-count) {
+.body:has(> .fold-count, > .att-size) {
   display: grid;
-  grid-template-columns: minmax(0, max-content) auto 1fr;
+  grid-template-columns: minmax(0, max-content) auto auto 1fr;
   column-gap: 6px;
 }
 
-.body:has(> .fold-count) > :not(.text):not(.fold-count) {
+.body:has(> .fold-count, > .att-size) > :not(.text, .fold-count, .att-size) {
   grid-column: 1 / -1;
 }
 
-.body:has(> .fold-count) > .text {
+.body:has(> .fold-count, > .att-size) > .text {
   min-width: 2em;
   padding-right: 0;
 }
@@ -1484,6 +1484,14 @@ code {
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
+}
+
+.att-size {
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .board-count {

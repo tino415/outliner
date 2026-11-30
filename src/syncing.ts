@@ -10,6 +10,7 @@ import { render } from "./render";
 import { flushSave, saveDocSoon } from "./storage";
 import { toast } from "./chrome";
 import { uploadPendingFiles } from "./attachments";
+import { learnFileSizes } from "./fileSizes";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
@@ -157,12 +158,17 @@ async function roundTrip(): Promise<void> {
     for (const change of waitingForFirstRound.splice(0)) change();
     lastSynced = new Date();
     void uploadPendingFiles();
+    void showFileSizes(current);
     showQueueStatus(outgoing, merged.unreadable);
   } catch (error) {
     if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
     else if (error.status === 401) setStatus("refused");
     else setStatus("rejected", error.message);
   }
+}
+
+async function showFileSizes(endpoint: Endpoint): Promise<void> {
+  if (await learnFileSizes(doc(), endpoint)) render(caretNow());
 }
 
 function showQueueStatus(outgoing: Outgoing = { changes: [], held: [], sealed: [] }, unreadable: string[] = []): void {

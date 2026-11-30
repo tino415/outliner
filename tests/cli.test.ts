@@ -6,7 +6,7 @@ import { Store } from "../server/store";
 import { run } from "../cli/run";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const token = "cli-test-token-0123456789";
 let server: Server;
@@ -115,12 +115,74 @@ describe("outline CLI", () => {
     const shown = await outline('show "Bug report" --json').then(JSON.parse);
     expect(child).toBe(shown.children[1].id);
     const hash = /att:([0-9a-f]{64})/.exec(shown.children[1].text)![1];
-    expect(await outline('show "Bug report"')).toBe(`- Bug report\n  steps\n  - first\n  - ![glitch.png](att:${hash})`);
+    expect(await outline('show "Bug report"')).toBe(`- Bug report\n  steps\n  - first\n  - ![glitch.png](att:${hash})  16 B`);
     const copy = join(folder, "copy.png");
     expect(await outline(`file ${hash} ${copy}`)).toBe(copy);
     expect(readFileSync(copy, "utf8")).toBe("not really a png");
     await expect(outline(`file ${"0".repeat(64)} ${copy}`)).rejects.toThrow(/no file/);
     rmSync(folder, { recursive: true });
+  });
+
+  describe("an attachment child", () => {
+    let folder: string;
+    let child: string;
+    let hash: string;
+    const mockup = "<html>".padEnd(14 * 1024, "x");
+
+    beforeEach(async () => {
+      folder = mkdtempSync(join(tmpdir(), "outline-cli-"));
+      writeFileSync(join(folder, "mockup.html"), mockup);
+      await outline('add "Todo"');
+      child = await outline(`attach Todo ${join(folder, "mockup.html")}`);
+      hash = /att:([0-9a-f]{64})/.exec(await outline(`show ${child}`))![1];
+    });
+
+    afterEach(() => rmSync(folder, { recursive: true }));
+
+    it("shows its file's size after its title, in text, a table, JSON and find", async () => {
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})  14 KB`);
+      expect(await outline("show Todo --columns")).toBe(`\nTodo\n  [mockup.html](att:${hash})  14 KB`);
+      const shown = JSON.parse(await outline("show Todo --json"));
+      expect(shown.children[0]).toMatchObject({ id: child, size: 14 * 1024 });
+      expect(shown.children[0].properties).toBeUndefined();
+      expect(await outline("find mockup")).toBe(`${child}  Todo / [mockup.html](att:${hash})  14 KB`);
+      expect(JSON.parse(await outline("find mockup --json"))).toEqual([{ id: child, text: `[mockup.html](att:${hash})`, path: ["Todo"], size: 14 * 1024 }]);
+    });
+
+    it("shows no size when the server keeps no such file", async () => {
+      store.deleteFile(hash);
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})`);
+    });
+
+    it("asks the server for sizes only when an attachment is shown", async () => {
+      await outline('add "Plain"');
+      const asked = vi.spyOn(globalThis, "fetch");
+      await outline("show Plain");
+      expect(asked.mock.calls.filter(([url]) => String(url).endsWith("/files"))).toHaveLength(0);
+      await outline("show Todo");
+      expect(asked.mock.calls.filter(([url]) => String(url).endsWith("/files"))).toHaveLength(1);
+      asked.mockRestore();
+    });
+
+    it("is saved by its id into a new temporary folder, printing only the path and size", async () => {
+      const printed = await outline(`file ${child}`);
+      const [path, size] = printed.split("  ");
+      expect(size).toBe("14 KB");
+      expect(basename(path)).toBe("mockup.html");
+      expect(dirname(path).startsWith(join(tmpdir(), "outline-file-"))).toBe(true);
+      expect(readFileSync(path, "utf8")).toBe(mockup);
+      rmSync(dirname(path), { recursive: true });
+    });
+
+    it("is saved by its id to a given path", async () => {
+      const copy = join(folder, "copy.html");
+      expect(await outline(`file ${child} ${copy}`)).toBe(`${copy}  14 KB`);
+      expect(readFileSync(copy, "utf8")).toBe(mockup);
+    });
+
+    it("is the only item file saves", async () => {
+      await expect(outline("file Todo")).rejects.toThrow('"Todo" is not an attachment; file takes the child titled with an att: link');
+    });
   });
 
   it("attaches a file as the first child under an item with :new: top", async () => {
@@ -132,7 +194,7 @@ describe("outline CLI", () => {
     await outline('add "older" --under Inbox');
     const child = await outline(`attach Inbox ${shot}`);
     expect(child).toMatch(/^\w+$/);
-    expect(await outline("show Inbox")).toMatch(/^- Inbox\n {2}:new: top\n {2}- !\[glitch\.png\]\(att:[0-9a-f]{64}\)\n {2}- older$/);
+    expect(await outline("show Inbox")).toMatch(/^- Inbox\n {2}:new: top\n {2}- !\[glitch\.png\]\(att:[0-9a-f]{64}\)  16 B\n {2}- older$/);
     rmSync(folder, { recursive: true });
   });
 

@@ -356,10 +356,12 @@ of the item, placed like any new child and titled `![glitch.png](att:<sha256>)`;
 it has a 📎 bullet, and an image shows as a picture that folds to its name and
 opens in a viewer when clicked (doc/adr/0072). Attaching from a note also puts
 a reference to the child at the caret. Files are kept in the browser and uploaded to the sync server on the
-next sync. From a shell:
+next sync. An attachment child shows its file's size after its name, as the server
+reports it (doc/adr/0091). From a shell:
 
 ```sh
 outline attach "Outliner/TODO/Some bug" screenshot.png   # prints the hash, then the child's id
+outline file <child id>   # saves into a new temporary folder; prints the path and size
 outline file <sha256> /tmp/screenshot.png   # the hash after att: in a title or note
 outline detach "Outliner/TODO/Some bug" <sha256>   # remove the child, then delete unless another item links it (doc/adr/0056)
 outline lift-attachments   # once: move links still in notes into children

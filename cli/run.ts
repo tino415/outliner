@@ -29,10 +29,12 @@ import {
   setText,
 } from "../src/model";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
-import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
-import { deleteFile, downloadFile, sha256Hex, uploadFile } from "../src/sync/files";
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, sizeText, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
+import { attachmentTitle } from "../src/attachmentTitle";
+import { deleteFile, downloadFile, fileSizes, sha256Hex, uploadFile } from "../src/sync/files";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { Candidate, findItems, pathOf } from "../src/search";
 import { parseQuery, queryMatches } from "../src/query";
 import { Template, capture, captureTemplates, defaultsOf } from "../src/capture";
@@ -50,7 +52,8 @@ export const USAGE = `outline: read and change the synced outline
 usage: outline <command> [arguments] [options]
 
 commands:
-  show [ITEM]              the outline, or one item and everything under it
+  show [ITEM]              the outline, or one item and everything under it;
+                           an attached file's size follows its title
   find QUERY               items whose text contains every word of QUERY
                            (--query: QUERY in the language of query views, as
                            #tag is:open under:"A/B" has:KEY -word OR due:<+7d)
@@ -87,6 +90,10 @@ commands:
                            file (same check)
   lift-attachments         move the attachment links in notes into children
                            of their items, once for the whole outline
+  file ITEM [PATH]         save the file of ITEM, a child titled with its
+                           att: link, to PATH or into a new temporary
+                           directory under its own name; prints the path
+                           and the size
   file HASH PATH           save the attached file with that hash to PATH
   export [ITEM]            --md (default), --opml or --json
   watch                    keep running and print a line per change made
@@ -175,14 +182,16 @@ async function perform(command: string, args: string[], options: Options, outlin
   switch (command) {
     case "show": {
       const top = resolve(doc, args[0] ?? "/");
-      if (options.json) return json(tree(doc, top, options.depth, options.columns ? columnsOf(doc, top).cells : undefined));
-      return options.columns ? showTable(doc, top, options) : showText(doc, top, options);
+      const sizes = await sizesOfAttachments(outline, subtreeIds(doc, top, options.depth));
+      if (options.json) return json(tree(doc, top, sizes, options.depth, options.columns ? columnsOf(doc, top).cells : undefined));
+      return options.columns ? showTable(doc, top, sizes, options) : showText(doc, top, sizes, options);
     }
     case "find": {
       const matched = options.query ? queryResults(doc, args.join(" "), options.limit) : findItems(doc, args.join(" "), options.limit);
-      const found = matched.map((item) => ({ ...item, text: titleWithTags(doc.items[item.id]) }));
+      const sizes = await sizesOfAttachments(outline, matched.map((item) => item.id));
+      const found = matched.map((item) => ({ ...item, text: titleWithTags(doc.items[item.id]), ...sizeField(doc, item.id, sizes) }));
       if (options.json) return json(found);
-      return found.map((item) => `${item.id}  ${[...item.path, item.text].join(" / ")}`).join("\n");
+      return found.map((item) => `${item.id}  ${[...item.path, item.text].join(" / ")}${sizeAfterTitle(doc, item.id, sizes)}`).join("\n");
     }
     case "add": {
       if (args.length > 1 && args.includes("-")) {
@@ -196,7 +205,7 @@ async function perform(command: string, args: string[], options: Options, outlin
         requireWellFormed(incoming);
         const result = graft(doc, incoming, parent, at);
         await outline.save(result.doc);
-        return options.json ? json(result.ids.map((id) => tree(result.doc, id))) : createdLines(result.doc, result.ids);
+        return options.json ? json(result.ids.map((id) => tree(result.doc, id, new Map()))) : createdLines(result.doc, result.ids);
       }
       if (!text) throw new Error("add needs some text");
       requireTitle(text);
@@ -282,14 +291,8 @@ async function perform(command: string, args: string[], options: Options, outlin
       await outline.save(lifted);
       return ids.map((id) => `${id} ${describe(lifted, id)}`).join("\n");
     }
-    case "file": {
-      const [hash, path] = args;
-      if (!/^[0-9a-f]{64}$/.test(hash ?? "") || !path) throw new Error("file needs HASH PATH; HASH is the 64 letters after att: in a note");
-      const blob = await downloadFile(outline.endpoint, hash);
-      if (!blob) throw new Error(`no file ${hash} on the server`);
-      writeFileSync(path, new Uint8Array(await blob.arrayBuffer()));
-      return path;
-    }
+    case "file":
+      return isHash(args[0]) ? saveFileByHash(outline, args) : saveAttachment(outline, args);
     case "export": {
       const top = resolve(doc, args[0] ?? "/");
       if (options.format === "opml") return exportOpml(doc, top);
@@ -299,6 +302,36 @@ async function perform(command: string, args: string[], options: Options, outlin
     default:
       throw new Error(`unknown command ${command}; run outline help`);
   }
+}
+
+const isHash = (word: string | undefined) => /^[0-9a-f]{64}$/.test(word ?? "");
+
+async function saveFileByHash(outline: Outline, [hash, path]: string[]): Promise<string> {
+  if (!path) throw new Error("file needs HASH PATH, or ITEM [PATH]; HASH is the 64 letters after att: in a note");
+  writeFileSync(path, await downloaded(outline, hash));
+  return path;
+}
+
+async function saveAttachment(outline: Outline, [item, given]: string[]): Promise<string> {
+  if (!item) throw new Error("file needs ITEM [PATH], ITEM being the child titled with the attachment's link");
+  const id = resolve(outline.doc, item);
+  const attachment = attachmentTitle(outline.doc.items[id].text);
+  if (!attachment) throw new Error(`${describe(outline.doc, id)} is not an attachment; file takes the child titled with an att: link`);
+  const bytes = await downloaded(outline, attachment.hash);
+  const path = given ?? join(mkdtempSync(join(tmpdir(), "outline-file-")), safeFileName(attachment.name));
+  writeFileSync(path, bytes);
+  return `${path}  ${sizeText(bytes.length)}`;
+}
+
+async function downloaded(outline: Outline, hash: string): Promise<Uint8Array> {
+  const blob = await downloadFile(outline.endpoint, hash);
+  if (!blob) throw new Error(`no file ${hash} on the server`);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function safeFileName(name: string): string {
+  const flat = name.replace(/[/\\]/g, "_").trim();
+  return /^\.*$/.test(flat) ? "file" : flat;
 }
 
 async function detach(outline: Outline, args: string[]): Promise<string> {
@@ -565,6 +598,33 @@ function describe(doc: Doc, id: ItemId): string {
 
 // ---- output -----------------------------------------------------------------------------
 
+type Sizes = Map<string, number>;
+
+async function sizesOfAttachments(outline: Outline, shown: ItemId[]): Promise<Sizes> {
+  const showsAttachment = shown.some((id) => attachmentTitle(outline.doc.items[id].text) !== null);
+  return showsAttachment ? fileSizes(outline.endpoint) : new Map();
+}
+
+function subtreeIds(doc: Doc, top: ItemId, depth = Infinity): ItemId[] {
+  const below = depth > 0 ? doc.items[top].children.flatMap((child) => subtreeIds(doc, child, depth - 1)) : [];
+  return [top, ...below];
+}
+
+function sizeOf(doc: Doc, id: ItemId, sizes: Sizes): number | undefined {
+  const attachment = attachmentTitle(doc.items[id].text);
+  return attachment ? sizes.get(attachment.hash) : undefined;
+}
+
+function sizeField(doc: Doc, id: ItemId, sizes: Sizes): { size?: number } {
+  const size = sizeOf(doc, id, sizes);
+  return size === undefined ? {} : { size };
+}
+
+function sizeAfterTitle(doc: Doc, id: ItemId, sizes: Sizes): string {
+  const size = sizeOf(doc, id, sizes);
+  return size === undefined ? "" : `  ${sizeText(size)}`;
+}
+
 interface Tree {
   id: ItemId;
   text: string;
@@ -572,11 +632,12 @@ interface Tree {
   note?: string;
   completed?: boolean;
   properties?: Record<string, string>;
+  size?: number;
   columns?: Record<string, string>;
   children: Tree[];
 }
 
-function tree(doc: Doc, id: ItemId, depth = Infinity, cells?: Map<ItemId, Map<string, Cell>>): Tree {
+function tree(doc: Doc, id: ItemId, sizes: Sizes, depth = Infinity, cells?: Map<ItemId, Map<string, Cell>>): Tree {
   const item = doc.items[id];
   const properties = Object.entries(item.properties);
   const row = cells?.get(id);
@@ -587,8 +648,9 @@ function tree(doc: Doc, id: ItemId, depth = Infinity, cells?: Map<ItemId, Map<st
     ...(isSealed(item.note) ? { private: sealedKeyOf(item.note) } : item.note ? { note: item.note } : {}),
     ...(item.completed ? { completed: true } : {}),
     ...(properties.length > 0 ? { properties: Object.fromEntries(properties) } : {}),
+    ...sizeField(doc, id, sizes),
     ...(row && row.size > 0 ? { columns: Object.fromEntries([...row].map(([key, cell]) => [key, cell.text])) } : {}),
-    children: depth > 0 ? childrenInOrder(doc, id).map((child) => tree(doc, child, depth - 1, cells)) : [],
+    children: depth > 0 ? childrenInOrder(doc, id).map((child) => tree(doc, child, sizes, depth - 1, cells)) : [],
   };
 }
 
@@ -598,12 +660,12 @@ function columnsOf(doc: Doc, top: ItemId): { keys: string[]; cells: Map<ItemId, 
 }
 
 /** The outline as a table: one row per item, indented, with a right-aligned column per property and rollups on parents. */
-function showTable(doc: Doc, top: ItemId, options: Options): string {
+function showTable(doc: Doc, top: ItemId, sizes: Sizes, options: Options): string {
   const { keys, cells } = columnsOf(doc, top);
   const rows: { label: string; values: string[] }[] = [];
   const visit = (id: ItemId, depth: number) => {
     const item = doc.items[id];
-    const label = `${"  ".repeat(depth)}${item.completed ? `~~${titleWithTags(item)}~~` : titleWithTags(item)}${options.ids ? `  [${id}]` : ""}`;
+    const label = `${"  ".repeat(depth)}${item.completed ? `~~${titleWithTags(item)}~~` : titleWithTags(item)}${sizeAfterTitle(doc, id, sizes)}${options.ids ? `  [${id}]` : ""}`;
     rows.push({ label, values: keys.map((key) => cells.get(id)?.get(key)?.text ?? "") });
     if (options.depth !== undefined && depth >= options.depth) return;
     for (const child of childrenInOrder(doc, id)) visit(child, depth + 1);
@@ -633,13 +695,13 @@ function padStart(text: string, width: number): string {
   return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
 }
 
-function showText(doc: Doc, top: ItemId, options: Options): string {
+function showText(doc: Doc, top: ItemId, sizes: Sizes, options: Options): string {
   const lines: string[] = [];
-  if (top !== ROOT) lines.push(line(doc, top, 0, options));
+  if (top !== ROOT) lines.push(line(doc, top, 0, sizes, options));
   const walk = (id: ItemId, depth: number) => {
     if (options.depth !== undefined && depth >= options.depth) return;
     for (const child of childrenInOrder(doc, id)) {
-      lines.push(line(doc, child, depth + (top === ROOT ? 0 : 1), options));
+      lines.push(line(doc, child, depth + (top === ROOT ? 0 : 1), sizes, options));
       walk(child, depth + 1);
     }
   };
@@ -647,13 +709,13 @@ function showText(doc: Doc, top: ItemId, options: Options): string {
   return lines.join("\n");
 }
 
-function line(doc: Doc, id: ItemId, depth: number, options: Options): string {
+function line(doc: Doc, id: ItemId, depth: number, sizes: Sizes, options: Options): string {
   const item = doc.items[id];
   const pad = "  ".repeat(depth);
   const text = item.completed ? `~~${titleWithTags(item)}~~` : titleWithTags(item);
   const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(item.properties), item.note].filter(Boolean).join("\n");
   const note = shownNote ? `\n${shownNote.split("\n").map((noteLine) => `${pad}  ${noteLine}`).join("\n")}` : "";
-  return `${pad}- ${text}${options.ids ? `  [${id}]` : ""}${note}`;
+  return `${pad}- ${text}${sizeAfterTitle(doc, id, sizes)}${options.ids ? `  [${id}]` : ""}${note}`;
 }
 
 function json(value: unknown): string {

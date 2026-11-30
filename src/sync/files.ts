@@ -8,28 +8,37 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
 }
 
 export async function uploadFile(endpoint: Endpoint, hash: string, type: string, bytes: Blob | Uint8Array): Promise<void> {
-  const response = await request(endpoint, hash, { method: "PUT", headers: { "Content-Type": type || "application/octet-stream" }, body: bytes as BodyInit });
+  const response = await request(endpoint, `/files/${hash}`, { method: "PUT", headers: { "Content-Type": type || "application/octet-stream" }, body: bytes as BodyInit });
   if (!response.ok) throw new SyncError(`the server refused the file: ${await reason(response)}`, response.status);
 }
 
 export async function downloadFile(endpoint: Endpoint, hash: string): Promise<Blob | null> {
-  const response = await request(endpoint, hash, { method: "GET" });
+  const response = await request(endpoint, `/files/${hash}`, { method: "GET" });
   if (response.status === 404) return null;
   if (!response.ok) throw new SyncError(`cannot fetch the file: ${await reason(response)}`, response.status);
   return response.blob();
 }
 
+/** The size in bytes of every file on the server; empty from a server too old to list them. */
+export async function fileSizes(endpoint: Endpoint): Promise<Map<string, number>> {
+  const response = await request(endpoint, "/files", { method: "GET" });
+  if (response.status === 404) return new Map();
+  if (!response.ok) throw new SyncError(`cannot list the files: ${await reason(response)}`, response.status);
+  const { files } = (await response.json()) as { files: { hash: string; size: number }[] };
+  return new Map(files.map((file) => [file.hash, file.size]));
+}
+
 export async function deleteFile(endpoint: Endpoint, hash: string): Promise<boolean> {
-  const response = await request(endpoint, hash, { method: "DELETE" });
+  const response = await request(endpoint, `/files/${hash}`, { method: "DELETE" });
   if (response.ok) return true;
   const why = await reason(response);
   if (response.status === 404 && why.endsWith("no such file")) return false;
   throw new SyncError(`cannot delete the file: ${why}`, response.status);
 }
 
-async function request(endpoint: Endpoint, hash: string, init: RequestInit): Promise<Response> {
+async function request(endpoint: Endpoint, path: string, init: RequestInit): Promise<Response> {
   try {
-    return await fetch(`${endpoint.server.replace(/\/+$/, "")}/files/${hash}`, {
+    return await fetch(`${endpoint.server.replace(/\/+$/, "")}${path}`, {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${endpoint.token}` },
     });
