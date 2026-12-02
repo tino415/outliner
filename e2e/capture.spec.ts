@@ -295,6 +295,19 @@ test.describe("links, dates and commands typed into the Capture form", () => {
     await expect.poll(async () => (await storedItem(page, "Breakfast"))?.properties?.food).toBe(`[[id:${oatFlakes}][Oat flakes]]`);
   });
 
+  test("a second item with a label already picked is written by id at once", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, "Meal | :capture: Food/Monday\nFood\n  Oat flakes\n  Monday\nPantry\n  Oat flakes");
+    await openCaptureByKeys(page);
+    await page.keyboard.type("[[");
+    await page.keyboard.type("oat");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(" [[");
+    await page.keyboard.type("oat");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(captureText(page)).toHaveValue("[[Oat flakes]] [[id:i5][Oat flakes]]");
+  });
+
   test("Esc in the link picker keeps the typed [[ and goes back to the field", { tag: "@keys" }, async ({ page }) => {
     await freshOutline(page, LINKING);
     await openCaptureByKeys(page);
@@ -373,6 +386,15 @@ test.describe("Open in the Capture form", () => {
     await openCaptureByKeys(page);
     await page.keyboard.type("Oats");
     await page.keyboard.press("Control+Enter");
+    await expect(page.locator("#capture-dialog")).toBeHidden();
+    await expect(page.locator("#title")).toHaveText("Oats");
+  });
+
+  test("⌘-Enter in the form does the same as Open", async ({ page }) => {
+    await freshOutline(page, MEAL);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("Oats");
+    await page.keyboard.press("Meta+Enter");
     await expect(page.locator("#capture-dialog")).toBeHidden();
     await expect(page.locator("#title")).toHaveText("Oats");
   });

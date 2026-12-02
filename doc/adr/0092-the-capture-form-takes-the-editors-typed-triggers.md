@@ -27,8 +27,8 @@ The form stays a form and takes the typed triggers:
   pick shows in the field as `[[label]]`, plain text, and is remembered; when
   the item is filed, every remembered `[[label]]` becomes `[[id:…][label]]`.
   A label already picked for another item, or one starting `id:`, is written
-  by id at once. A link edited after the pick, or typed by hand, is filed as
-  typed.
+  by id at once. Any other link, edited after the pick or typed by hand with a
+  label not picked, is filed as typed.
 - `!!` in Text or an asked field opens the date picker; the pick replaces the
   `!!`.
 - `/` in Text, at the start of a word and outside inline code, opens a menu of

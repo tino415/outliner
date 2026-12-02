@@ -40,7 +40,7 @@ export function bindCapture(): void {
     captureAndStay();
   });
   form.addEventListener("keydown", (event) => {
-    if (going || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    if (going || event.isComposing || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
     captureAndOpen();
   });

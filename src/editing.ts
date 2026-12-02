@@ -990,15 +990,17 @@ function pickDateAt(c: EditorContext, typed: number): void {
     placeholder: "Date…",
     write: (written) => {
       const text = editor.textContent ?? "";
-      const before = text.slice(0, start - typed);
-      const after = text.slice(end);
-      const lead = before === "" || /[\s(\[]$/.test(before) ? "" : " ";
-      const trail = /^[\p{L}\p{N}]/u.test(after) ? " " : "";
       editor.focus();
       select(editor, start - typed, end);
-      insertText(lead + written + trail);
+      insertText(apartFromWords(written, text.slice(0, start - typed), text.slice(end)));
     },
   });
+}
+
+export function apartFromWords(written: string, before: string, after: string): string {
+  const lead = before === "" || /[\s(\[]$/.test(before) ? "" : " ";
+  const trail = /^[\p{L}\p{N}]/u.test(after) ? " " : "";
+  return lead + written + trail;
 }
 
 /** A click on a date chip outside editing changes or removes that date. */

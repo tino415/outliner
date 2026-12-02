@@ -1,17 +1,10 @@
-import { inInlineCode, insertText, startsAWord } from "./editing";
+import { apartFromWords, inInlineCode, insertText, startsAWord } from "./editing";
 import { linkLabel, referenceTo } from "./references";
 import { plainText } from "./inline";
 import { pickDate } from "./datePicker";
 import { pickLink } from "./linkPicker";
 import { PaletteOption, openPalette } from "./palette";
 import { ItemId } from "./model";
-
-/*
- * The Capture form takes the editor's typed triggers: `[[` links an item,
- * `!!` writes a date, `/` at the start of a word in Text opens the commands
- * that write text. A picked link shows as `[[label]]` and is remembered in
- * `picked`, so filing can point it at the item by id.
- */
 
 interface FieldCommand extends PaletteOption {
   run: (field: HTMLInputElement, at: number) => void;
@@ -57,13 +50,7 @@ function pickLinkInto(field: HTMLInputElement, from: number, to: number): void {
 function pickDateInto(field: HTMLInputElement, from: number, to: number): void {
   pickDate({
     placeholder: "Date…",
-    write: (written) => {
-      const before = field.value.slice(0, from);
-      const after = field.value.slice(to);
-      const lead = before === "" || /[\s(\[]$/.test(before) ? "" : " ";
-      const trail = /^[\p{L}\p{N}]/u.test(after) ? " " : "";
-      write(field, from, to, lead + written + trail);
-    },
+    write: (written) => write(field, from, to, apartFromWords(written, field.value.slice(0, from), field.value.slice(to))),
   });
 }
 
