@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { choose, expectOutline, freshOutline, outlineText, row } from "./helpers";
+import { caret, choose, expectOutline, freshOutline, outlineText, row, storedValue } from "./helpers";
 
 const TEMPLATES = `
 Templates
@@ -249,4 +249,174 @@ test("?capture=Day&go opens a new page holding the template's children, one undo
   await expectOutline(page, "Day\n  Stretch\n  Review\nPlans\n  Today\n    Stretch\n    Review");
   await page.keyboard.press("ControlOrMeta+z");
   await expectOutline(page, "Day\n  Stretch\n  Review\nPlans");
+});
+
+const LINKING = "Meal | :capture: Food/Monday; :ask: food; :key: m\nFood\n  Oat flakes\n  Monday";
+const MEAL = "Meal | :capture: Food/Monday; :ask: kcal; :key: m\nFood\n  Monday\nNotes";
+const food = (page: Page) => page.locator('#capture-fields input[data-key="food"]');
+const kcal = (page: Page) => page.locator('#capture-fields input[data-key="kcal"]');
+const captureText = (page: Page) => page.locator("#capture-text");
+const palette = (page: Page) => page.locator("#palette");
+
+interface StoredItem {
+  text: string;
+  children: string[];
+  properties?: Record<string, string>;
+}
+
+async function storedItem(page: Page, text: string): Promise<(StoredItem & { id: string }) | undefined> {
+  const stored = await storedValue<{ items: Record<string, StoredItem> }>(page, "doc");
+  const found = Object.entries(stored?.items ?? {}).find(([, item]) => item.text === text);
+  return found && { id: found[0], ...found[1] };
+}
+
+async function openCaptureByKeys(page: Page) {
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("n");
+  await expect(captureText(page)).toBeFocused();
+}
+
+test.describe("links, dates and commands typed into the Capture form", () => {
+  test("[[ in an asked field links the picked item by id", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
+    await freshOutline(page, LINKING);
+    await openCaptureFromMenu(page, isMobile);
+    await captureText(page).fill("Breakfast");
+    await choose(food(page), isMobile);
+    await page.keyboard.type("[[");
+    await expect(palette(page)).toBeVisible();
+    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Link to…");
+    await page.keyboard.type("oat");
+    await page.keyboard.press("Enter");
+    await expect(food(page)).toBeFocused();
+    await expect(food(page)).toHaveValue("[[Oat flakes]]");
+    await choose(page.getByRole("button", { name: "Capture", exact: true }), isMobile);
+    await expect(page.locator("#capture-dialog")).toBeHidden();
+    const oatFlakes = (await storedItem(page, "Oat flakes"))!.id;
+    await expect.poll(async () => (await storedItem(page, "Breakfast"))?.properties?.food).toBe(`[[id:${oatFlakes}][Oat flakes]]`);
+  });
+
+  test("a second item with a label already picked is written by id at once", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, "Meal | :capture: Food/Monday\nFood\n  Oat flakes\n  Monday\nPantry\n  Oat flakes");
+    await openCaptureByKeys(page);
+    await page.keyboard.type("[[");
+    await page.keyboard.type("oat");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(" [[");
+    await page.keyboard.type("oat");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(captureText(page)).toHaveValue("[[Oat flakes]] [[id:i5][Oat flakes]]");
+  });
+
+  test("Esc in the link picker keeps the typed [[ and goes back to the field", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, LINKING);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("[[");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toBeHidden();
+    await expect(page.locator("#capture-dialog")).toBeVisible();
+    await expect(captureText(page)).toBeFocused();
+    await expect(captureText(page)).toHaveValue("[[");
+  });
+
+  test("[[ in Text writes the picked item's label after what was typed", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, LINKING);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("see [[");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.type("oat");
+    await page.keyboard.press("Enter");
+    await expect(captureText(page)).toHaveValue("see [[Oat flakes]]");
+  });
+
+  test("!! in Text writes the picked date", { tag: "@keys" }, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 11, 1, 12));
+    await freshOutline(page, LINKING);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("Breakfast !!");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(captureText(page)).toHaveValue("Breakfast 2026-12-01");
+  });
+
+  test("/ in Text opens the commands that write text", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
+    await freshOutline(page, LINKING);
+    await openCaptureFromMenu(page, isMobile);
+    await choose(captureText(page), isMobile);
+    await page.keyboard.type("Breakfast /");
+    await expect(palette(page)).toBeVisible();
+    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Command…");
+    await expect(page.locator("#palette .palette-text")).toHaveText(["Insert a date…", "Link to an item", "Bold", "Italic", "Code"]);
+    await choose(page.locator("#palette li", { hasText: "Bold" }), isMobile);
+    await expect(captureText(page)).toHaveValue("Breakfast ****");
+    await expect(captureText(page)).toBeFocused();
+    expect(await captureText(page).evaluate((field: HTMLInputElement) => field.selectionStart)).toBe(12);
+  });
+
+  test("/ in an asked field, or inside a word, stays a slash", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, LINKING);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("a/b");
+    await expect(captureText(page)).toHaveValue("a/b");
+    await food(page).click();
+    await page.keyboard.type("/b");
+    await expect(food(page)).toHaveValue("/b");
+    await expect(palette(page)).toBeHidden();
+  });
+});
+
+test.describe("Open in the Capture form", () => {
+  test("Open files the item and opens it with the caret after its text", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
+    await freshOutline(page, MEAL);
+    await openCaptureFromMenu(page, isMobile);
+    await captureText(page).fill("Oats");
+    await kcal(page).fill("300 kcal");
+    await choose(page.getByRole("button", { name: "Open", exact: true }), isMobile);
+    await expect(page.locator("#capture-dialog")).toBeHidden();
+    await expect(page.locator("#toast")).toBeHidden();
+    await expect(page.locator("#title")).toBeFocused();
+    await expect(page.locator("#title")).toHaveText("Oats");
+    expect(await caret(page)).toEqual({ text: "Oats", offset: 4 });
+    await expect(page.locator("#title-props .prop-chip")).toHaveText("kcal 300 kcal");
+  });
+
+  test("Ctrl-Enter in the form does the same as Open", { tag: "@keys" }, async ({ page }) => {
+    await freshOutline(page, MEAL);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("Oats");
+    await page.keyboard.press("Control+Enter");
+    await expect(page.locator("#capture-dialog")).toBeHidden();
+    await expect(page.locator("#title")).toHaveText("Oats");
+  });
+
+  test("⌘-Enter in the form does the same as Open", async ({ page }) => {
+    await freshOutline(page, MEAL);
+    await openCaptureByKeys(page);
+    await page.keyboard.type("Oats");
+    await page.keyboard.press("Meta+Enter");
+    await expect(page.locator("#capture-dialog")).toBeHidden();
+    await expect(page.locator("#title")).toHaveText("Oats");
+  });
+
+  test("Open with an empty Text files an untitled item and opens it", async ({ page }) => {
+    await freshOutline(page, MEAL);
+    await openCaptureByKeys(page);
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page.locator("#title")).toBeFocused();
+    await expect(page.locator("#title")).toHaveText("");
+    await expect.poll(async () => (await storedItem(page, "Monday"))?.children.length).toBe(1);
+  });
+
+  test("after Open, Back shows the page Capture was started from", async ({ page }) => {
+    await freshOutline(page, MEAL);
+    await page.evaluate(() => (location.hash = "#/i3"));
+    await expect(page.locator("#title")).toHaveText("Notes");
+    await openCaptureByKeys(page);
+    await page.keyboard.type("Oats");
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page.locator("#title")).toHaveText("Oats");
+    await page.goBack();
+    await expect(page.locator("#title")).toHaveText("Notes");
+  });
 });

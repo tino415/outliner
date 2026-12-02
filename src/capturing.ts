@@ -1,4 +1,5 @@
-import { INBOX, Template, capture, captureRequest, captureTemplates, goToTarget, templateOf } from "./capture";
+import { Captured, INBOX, Template, capture, captureRequest, captureTemplates, goToTarget, linksById, templateOf } from "./capture";
+import { bindCaptureTriggers } from "./captureTriggers";
 import { commitAndRender, doc } from "./app";
 import { escape, itemLabel } from "./inline";
 import { toast } from "./chrome";
@@ -20,6 +21,7 @@ const actions = element("capture-actions");
 let templates: Template[] = [];
 let chosen = 0;
 let going = false;
+const picked = new Map<string, ItemId>();
 
 export function bindCapture(): void {
   chooser.addEventListener("click", (event) => {
@@ -35,8 +37,15 @@ export function bindCapture(): void {
   selectDefaultsOnFocus();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    file();
+    captureAndStay();
   });
+  form.addEventListener("keydown", (event) => {
+    if (going || event.isComposing || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    captureAndOpen();
+  });
+  bindCaptureTriggers(form, picked);
+  element("capture-open").addEventListener("click", captureAndOpen);
   element("capture-go").addEventListener("click", () => visit(templates[chosen]));
   element("capture-close").addEventListener("click", () => dialog.close());
 }
@@ -57,6 +66,7 @@ function selectDefaultsOnFocus(): void {
 
 export function openCapture(templateName = "", prefill = ""): void {
   going = false;
+  picked.clear();
   templates = captureTemplates(doc());
   const named = indexNamed(templates, templateName);
   chosen = Math.max(named, 0);
@@ -163,13 +173,23 @@ function paint(): void {
   target.textContent = `Goes to ${template.target}${template.at === "top" ? ", at the top" : ""}`;
 }
 
-function file(): void {
+function captureAndStay(): void {
+  const result = file();
+  toast(`Captured to “${itemLabel(result.doc.items[result.target].text, 30)}”`, { label: "Go there", run: () => zoomTo(result.target) });
+}
+
+function captureAndOpen(): void {
+  const result = file();
+  zoomTo(result.id, { id: result.id, offset: result.doc.items[result.id].text.length });
+}
+
+function file(): Captured {
   const template = templates[chosen];
-  const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, input.value]));
-  const result = capture(doc(), template, text.value.trim(), properties, new Date());
+  const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, linksById(input.value, picked)]));
+  const result = capture(doc(), template, linksById(text.value.trim(), picked), properties, new Date());
   dialog.close();
   commitAndRender(result.doc, null);
-  toast(`Captured to “${itemLabel(result.doc.items[result.target].text, 30)}”`, { label: "Go there", run: () => zoomTo(result.target) });
+  return result;
 }
 
 function askedInputs(): NodeListOf<HTMLInputElement> {

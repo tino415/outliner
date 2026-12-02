@@ -98,3 +98,4 @@ file that says so.
 89. [A map places an item's branches around its title](0089-a-map-places-an-items-branches-around-its-title.md) (extends 82)
 90. [The storage warning counts the outliner's own bytes](0090-the-storage-warning-counts-the-outliners-own-bytes.md) (supersedes part of 48)
 91. [An attachment's size comes from the server and is shown read-only](0091-an-attachments-size-comes-from-the-server-and-is-shown-read-only.md) (extends 28 and 72)
+92. [The Capture form takes the editor's typed triggers and opens the item](0092-the-capture-form-takes-the-editors-typed-triggers.md) (extends 23)

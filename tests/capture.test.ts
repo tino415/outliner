@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT } from "../src/model";
 import { setNoteAsTyped as setNote } from "./typed";
 import { parseIndentedText } from "../src/transfer";
-import { INBOX, Template, capture, captureRequest, captureTemplates, defaultsOf, goToTarget } from "../src/capture";
+import { INBOX, Template, capture, captureRequest, captureTemplates, defaultsOf, goToTarget, linksById } from "../src/capture";
 import { subtreesAsText } from "../src/transfer";
 
 function idOf(doc: Doc, text: string): ItemId {
@@ -347,5 +347,17 @@ describe("a weekday in a target", () => {
     const doc = withTarget(WEEKDAY_TARGET);
     const result = capture(doc, captureTemplates(doc)[0], "Oats", {}, FRIDAY);
     expect(subtreesAsText(result.doc, [idOf(result.doc, "2026-W48")])).toBe("- 2026-W48\n  - Friday\n    - Oats");
+  });
+});
+
+describe("linksById", () => {
+  const picked = new Map([["Oat flakes", "a1"]]);
+
+  it("points a picked label at its item and leaves the others as typed", () => {
+    expect(linksById("see [[Oat flakes]] and [[Rice]]", picked)).toBe("see [[id:a1][Oat flakes]] and [[Rice]]");
+  });
+
+  it("leaves a link by id unchanged", () => {
+    expect(linksById("[[id:b2][Oat flakes]]", picked)).toBe("[[id:b2][Oat flakes]]");
   });
 });
