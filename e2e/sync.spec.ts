@@ -2,7 +2,7 @@ import { Browser, Page, expect, test } from "@playwright/test";
 import { clickEnd, editor, expectOutline, freshOutline, outlineText, row, removeStored, storedValue, storeValue } from "./helpers";
 import { RunningServer, startSyncServer } from "./sync-server";
 import { run } from "../cli/run";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -281,6 +281,21 @@ test("a file attached on one device shows on another and reaches the CLI", async
   const saved = join(mkdtempSync(join(tmpdir(), "outline-e2e-")), "copy.png");
   expect((await run(["file", hash, saved], env)).code).toBe(0);
   expect(readFileSync(saved)).toEqual(pixel);
+});
+
+test("an attachment child shows its file's size from the server after its title", async ({ browser }) => {
+  const env = { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token };
+  const mockup = join(mkdtempSync(join(tmpdir(), "outline-e2e-")), "mockup.html");
+  writeFileSync(mockup, "<html>".padEnd(14 * 1024, "x"));
+  expect((await run(["add", "Todo"], env)).code).toBe(0);
+  expect((await run(["attach", "Todo", mockup], env)).code).toBe(0);
+
+  const one = await device(browser, "x");
+  await connect(one);
+  const attachment = one.locator(".item.attachment");
+  await expect(attachment.locator(".att-label")).toHaveText("mockup.html");
+  await expect(attachment.locator(".att-size")).toHaveText("14 KB");
+  await expect(attachment.locator(".att-size")).not.toHaveAttribute("contenteditable");
 });
 
 test("a private item reaches the server sealed and opens only where its key is", async ({ browser }) => {

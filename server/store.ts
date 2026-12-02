@@ -8,6 +8,12 @@ import { contradictsKept } from "../src/model";
  * everything after the last sequence number they saw. Attached files are
  * kept by the SHA-256 of their content (doc/adr/0028).
  */
+export interface StoredFile {
+  hash: string;
+  size: number;
+  type: string;
+}
+
 export class Store {
   private db: DatabaseSync;
 
@@ -38,6 +44,10 @@ export class Store {
   file(hash: string): { type: string; bytes: Uint8Array } | null {
     const row = this.db.prepare("select type, bytes from files where hash = ?").get(hash) as { type: string; bytes: Uint8Array } | undefined;
     return row ?? null;
+  }
+
+  files(): StoredFile[] {
+    return this.db.prepare("select hash, length(bytes) as size, type from files order by hash").all() as unknown as StoredFile[];
   }
 
   deleteFile(hash: string): boolean {

@@ -168,6 +168,13 @@ describe("attachments", () => {
     expect((await fetch(`${base}/files/${hash}`, { headers: auth })).status).toBe(200);
   });
 
+  it("lists every file with its hash, size and type, with the token only", async () => {
+    await put(hash, bytes);
+    expect((await fetch(`${base}/files`)).status).toBe(401);
+    const listed = await fetch(`${base}/files`, { headers: auth });
+    expect(await listed.json()).toEqual({ files: [{ hash, size: bytes.length, type: "image/png" }] });
+  });
+
   it("refuses a file over the size limit", async () => {
     const big = new Uint8Array(MAX_FILE + 1);
     const response = await put(createHash("sha256").update(big).digest("hex"), big);

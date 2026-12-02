@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Doc, ItemId, insertChild } from "../src/model";
 import { setNoteAsTyped as setNote } from "./typed";
 import { parseIndentedText } from "../src/transfer";
-import { attachmentsToChildren, withoutAttachmentChildren } from "../src/attachmentLinks";
+import { attachmentsToChildren, sizeText, withoutAttachmentChildren } from "../src/attachmentLinks";
 
 const hash = "a".repeat(64);
 const other = "b".repeat(64);
@@ -53,5 +53,15 @@ describe("withoutAttachmentChildren", () => {
     const detached = withoutAttachmentChildren(mentioned, report, hash);
     expect(detached.items[report].children.map((child) => detached.items[child].text)).toEqual([`see [a](att:${hash}) for repro`]);
     expect(detached.items[report].note).toBe("see  now");
+  });
+});
+
+describe("sizeText", () => {
+  it("reads as bytes, kilobytes or megabytes, one decimal under ten", () => {
+    expect(sizeText(812)).toBe("812 B");
+    expect(sizeText(14 * 1024)).toBe("14 KB");
+    expect(sizeText(Math.round(1.4 * 1024 * 1024))).toBe("1.4 MB");
+    expect(sizeText(2 * 1024 * 1024)).toBe("2 MB");
+    expect(sizeText(1024 * 1024 - 1)).toBe("1 MB");
   });
 });

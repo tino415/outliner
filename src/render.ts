@@ -1,4 +1,6 @@
-import { attachmentTitle } from "./attachmentTitle";
+import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
+import { sizeText } from "./attachmentLinks";
+import { fileSizeOf } from "./fileSizes";
 import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
@@ -277,14 +279,15 @@ function renderItem(id: ItemId): HTMLLIElement {
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : "";
   const breaking = problemsOfItem(doc(), id);
   const rowProblem = problemInCheckRow(doc(), id);
-  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem}`;
+  const sizeLabel = mirror === null ? attachmentSizeLabel(attachment) : "";
+  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel}`;
 
   let rendered = renderedRows.get(id);
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
     const li = rendered?.li ?? createItemElement(id);
     li.querySelector(":scope > .row")?.remove();
     const toggleOpen = attachment?.image && !hasChildren ? !item.collapsed : expanded;
-    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
+    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
     if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
     li.prepend(row);
     rendered = { item, state: displayState, noteOpen, li };
@@ -328,6 +331,11 @@ function foldedCountLabel(item: Item, shown: ItemId[]): string {
   return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children);
 }
 
+function attachmentSizeLabel(attachment: AttachmentTitle | null): string {
+  const size = attachment ? fileSizeOf(attachment.hash) : undefined;
+  return size === undefined ? "" : sizeText(size);
+}
+
 function createItemElement(id: ItemId): HTMLLIElement {
   const li = document.createElement("li");
   li.className = "item";
@@ -336,7 +344,7 @@ function createItemElement(id: ItemId): HTMLLIElement {
   return li;
 }
 
-function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean): HTMLElement {
+function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string): HTMLElement {
   const row = document.createElement("div");
   row.className = "row";
   row.innerHTML =
@@ -344,6 +352,7 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${attachment ? `<span class="clip">📎</span>` : `<span class="dot"></span>`}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderItemText(item.text)}</div>` +
+    (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count" title="Direct children">${escape(foldedCount)}</span>`) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
     propertyChipsHtml(item, keysShownAsColumns(), results, breaking) +

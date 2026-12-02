@@ -14,6 +14,7 @@ export interface ServerOptions {
 
 const MAX_BODY = 10 * 1024 * 1024;
 export const MAX_FILE = 10 * 1024 * 1024;
+const FILE_LIST = "/files";
 const FILE_PATH = /^\/files\/([0-9a-f]{64})$/;
 
 class TooLarge extends Error {}
@@ -25,7 +26,7 @@ export function createSyncServer({ store, token, origins, appDir }: ServerOption
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
 
     if (request.method === "GET" && path === "/health") return send(response, 200, { ok: true });
-    if (appDir && request.method === "GET" && !FILE_PATH.test(path) && (await sendAppFile(response, appDir, path))) return;
+    if (appDir && request.method === "GET" && !FILE_PATH.test(path) && path !== FILE_LIST && (await sendAppFile(response, appDir, path))) return;
     if (!authorized(request, token)) return send(response, 401, { error: "missing or wrong token" });
 
     if (request.method === "POST" && path === "/sync") {
@@ -37,6 +38,8 @@ export function createSyncServer({ store, token, origins, appDir }: ServerOption
         return send(response, 400, { error: (error as Error).message });
       }
     }
+
+    if (request.method === "GET" && path === FILE_LIST) return send(response, 200, { files: store.files() });
 
     const fileHash = FILE_PATH.exec(path)?.[1];
     if (fileHash && request.method === "PUT") return saveFile(request, response, store, fileHash);

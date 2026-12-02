@@ -100,3 +100,14 @@ function liftFrom(doc: Doc, id: ItemId): Doc {
   const note = kept.join("\n");
   return note === doc.items[id].note ? next : setNote(next, id, note);
 }
+
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kilobytes = roundedForSize(bytes / 1024);
+  if (kilobytes < 1024) return `${kilobytes} KB`;
+  return `${roundedForSize(bytes / 1024 / 1024)} MB`;
+}
+
+function roundedForSize(value: number): number {
+  return value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+}
