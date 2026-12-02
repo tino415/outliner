@@ -45,13 +45,15 @@ write the old form. Or a command was run by hand once every pin was live
   A tab that finds a stored copy above its build stops saving, syncing and
   copying, and offers Reload.
 - Each device runs the migrations once over its own outline after its first
-  sync on a new schema, as an edit with its own clock and no undo step. That
-  covers the edits it had not sent and the private items the server cannot
-  read. It waits while an item is being typed in. A seal carries the schema
-  it was sealed at; opening an older one runs the migrations again on that
-  device.
+  sync on a new schema, as an edit with its own clock. It clears the undo
+  history, as a change from another device does, so no undo brings the old
+  form back. That covers the edits it had not sent and the private items the
+  server cannot read. It waits while an item is being typed in. A seal
+  carries the schema it was sealed at; opening an older one runs the
+  migrations again on that device. Until the run, the outline the device
+  stores names the schema it was last run for.
 - An outline that is not synced is migrated when it loads, a JSON export when
-  it is imported.
+  it is imported. A JSON export from a newer build is refused.
 - After migration 1, text is lifted only where it is written: leaving an
   editor, an import, a capture, a plugin's write, and the items a CLI command
   changed.
