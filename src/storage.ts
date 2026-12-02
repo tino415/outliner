@@ -22,7 +22,7 @@ export type AppearancePref = keyof Pick<Prefs, "theme" | "textSize">;
 
 const defaultPrefs: Prefs = { theme: "system", textSize: "medium", showCompleted: true, columnPages: {} };
 
-/** The outline as IndexedDB keeps it; `save` counts its writes, so a copy of unsaved items knows which outline it applies to (doc/adr/0087); `schema` is the one it is written in, 0 when missing (doc/adr/0093). */
+/** The outline as IndexedDB keeps it; `save` counts its writes, so a copy of unsaved items knows which outline it applies to (doc/adr/0087); `schema` is the one it is written in, 0 when missing (doc/adr/0094). */
 interface StoredOutline extends Doc {
   save?: number;
   schema?: number;
@@ -84,7 +84,7 @@ let writeDone: Promise<void> = Promise.resolve();
 
 let schemaOfDoc = SCHEMA;
 
-/** The schema the outline saved from now on is written in: a synced device's stays at the one it last ran the migrations for (doc/adr/0093). */
+/** The schema the outline saved from now on is written in: a synced device's stays at the one it last ran the migrations for (doc/adr/0094). */
 export function docIsAtSchema(schema: number): void {
   schemaOfDoc = schema;
 }

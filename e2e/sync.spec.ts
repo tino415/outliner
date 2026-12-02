@@ -455,7 +455,7 @@ test("a link to an item still on its way from the server opens it, and one to an
   expect(new URL(two.url()).hash).toBe("#/");
 });
 
-// ---- the outline's schema (doc/adr/0093) ------------------------------------------------------
+// ---- the outline's schema (doc/adr/0094) ------------------------------------------------------
 
 /** A stamp just after `clock`, as the device that wrote it would make next. */
 function later(clock: string): string {

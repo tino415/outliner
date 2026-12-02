@@ -39,7 +39,7 @@ interface Saved extends Endpoint {
   privateItems?: string[];
   /** Which tab wrote this last; a tab that finds another id when it writes merges that state in first. */
   writeId?: string;
-  /** The schema this device last ran the migrations for, 0 when missing (doc/adr/0093). */
+  /** The schema this device last ran the migrations for, 0 when missing (doc/adr/0094). */
   schema?: number;
 }
 

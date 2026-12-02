@@ -1,7 +1,7 @@
 import { Change, Field, PropertyField } from "./replica";
 import { propertyKey } from "../notes";
 
-/** What a client sends: its unsent changes, the last sequence number it has seen and the schema of its build, 0 when missing (doc/adr/0093). */
+/** What a client sends: its unsent changes, the last sequence number it has seen and the schema of its build, 0 when missing (doc/adr/0094). */
 export interface SyncRequest {
   since: number;
   changes: Change[];

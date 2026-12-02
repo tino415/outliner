@@ -537,7 +537,7 @@ services.outline-sync = {
 ## Migrations
 
 A change to how the outline is stored is a migration appended to
-`MIGRATIONS` in `src/migrations.ts` (doc/adr/0093). The outline's schema is
+`MIGRATIONS` in `src/migrations.ts` (doc/adr/0094). The outline's schema is
 the number of migrations it has had, and a build's schema is the length of
 the list. The server runs the new ones when it starts, keeping the fields as
 they were in `fields_before_migration`, and syncs only with builds of the

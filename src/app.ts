@@ -139,7 +139,7 @@ function renderIfTheDayChanged(): void {
 /**
  * Runs the migrations over this device's outline once it has synced on a newer
  * schema, catching what it had not sent and what only it can open
- * (doc/adr/0093). No undo step may take that back. Waits while an item is
+ * (doc/adr/0094). No undo step may take that back. Waits while an item is
  * being typed in.
  */
 function migrateThisDevice(from: number): boolean {

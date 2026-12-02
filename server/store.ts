@@ -8,7 +8,7 @@ import { MIGRATIONS, Migration, migrationChanges } from "../src/migrations";
  * sequence number that grows with every accepted write. Clients ask for
  * everything after the last sequence number they saw. Attached files are
  * kept by the SHA-256 of their content (doc/adr/0028). Opening it runs the
- * migrations the outline has not had yet (doc/adr/0093).
+ * migrations the outline has not had yet (doc/adr/0094).
  */
 export interface StoredFile {
   hash: string;

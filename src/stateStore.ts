@@ -136,7 +136,7 @@ function utf8Length(text: string): number {
 let outdated = false;
 let whenOutdated: () => void = () => undefined;
 
-/** Another tab of a newer build migrated the stored copy: this tab no longer saves, syncs or copies, so old-form text never replaces it (doc/adr/0093). */
+/** Another tab of a newer build migrated the stored copy: this tab no longer saves, syncs or copies, so old-form text never replaces it (doc/adr/0094). */
 export function isOutdatedTab(): boolean {
   return outdated;
 }

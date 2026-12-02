@@ -228,7 +228,7 @@ async function seal(root: ItemId, name: string, key: string, changes: Change[]):
   return `🔒private:1:${name}:${toBase64(concat(iv, new Uint8Array(encrypted)))}`;
 }
 
-/** What a seal holds: the fields inside, and the schema they were sealed at (doc/adr/0093). */
+/** What a seal holds: the fields inside, and the schema they were sealed at (doc/adr/0094). */
 interface Seal {
   schema: number;
   changes: Change[];

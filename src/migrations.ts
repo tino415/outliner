@@ -3,7 +3,7 @@ import { problemWith } from "./checks";
 import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica";
 
 /*
- * How the outline is stored changes only through a migration (doc/adr/0093):
+ * How the outline is stored changes only through a migration (doc/adr/0094):
  * a numbered function from an outline to an outline, appended to the list
  * and never edited once released. The schema of a build is the length of the
  * list. The sync server runs the migrations over its copy when it starts;

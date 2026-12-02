@@ -1,4 +1,4 @@
-# 93. The outline has a schema number and the server migrates it at start
+# 94. The outline has a schema number and the server migrates it at start
 
 - **Status:** accepted, 2026-12-02
 - **Applies to:** `src/migrations.ts`, `server/store.ts`, `server/app.ts`,
