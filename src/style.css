@@ -493,12 +493,14 @@ kbd {
 }
 
 .folded > .row .toggle svg,
-.picture-folded > .row .toggle svg {
+.picture-folded > .row .toggle svg,
+.code-folded > .row .toggle svg {
   transform: none;
 }
 
 .has-children > .row:hover .toggle,
-.image-child > .row:hover .toggle {
+.image-child > .row:hover .toggle,
+.code-node > .row:hover .toggle {
   opacity: 1;
 }
 
@@ -506,7 +508,7 @@ kbd {
   color: var(--fg);
 }
 
-.item:not(.has-children):not(.image-child) > .row .toggle {
+.item:not(.has-children):not(.image-child):not(.code-node) > .row .toggle {
   visibility: hidden;
 }
 
@@ -830,6 +832,10 @@ code {
 
 .picture-folded > .row .att-is-image .att-label {
   display: inline;
+}
+
+.code-folded > .row .code-wrap {
+  display: none;
 }
 
 .viewer {
@@ -1721,6 +1727,57 @@ body:has(.page.with-board) {
 
 .note:focus .code-block .md {
   font-family: var(--mono);
+}
+
+/* ---- a code node (doc/adr/0093) ---- */
+
+.code-mark {
+  color: var(--muted);
+  font: 700 0.7em / 1 var(--mono);
+  letter-spacing: -0.06em;
+}
+
+.code-node:not(.has-children) > .row:not(:hover) .toggle {
+  opacity: 0.55;
+}
+
+.code-wrap {
+  position: relative;
+}
+
+.code-wrap > .note.code {
+  display: block;
+  margin: 3px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--fg);
+  font: 0.92em / 1.5 var(--mono);
+  white-space: pre;
+  overflow-x: auto;
+  -webkit-line-clamp: unset;
+}
+
+.code-wrap > .note.code:focus {
+  white-space: pre-wrap;
+  box-shadow: inset 0 0 0 1.5px var(--accent-soft);
+}
+
+.code-language {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 1;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 500 11.5px / 1.7 var(--mono);
+  cursor: pointer;
+}
+
+.code-language:hover {
+  color: var(--fg);
 }
 
 .tree.with-columns .row {

@@ -153,6 +153,11 @@ export function renderNote(note: string): string {
   return html;
 }
 
+/** The code of a code node: no markers, no formatting, no tags (doc/adr/0093). */
+export function renderCode(code: string): string {
+  return escape(code);
+}
+
 /** The line that closes the fence opened at `start`, or the last line when it is never closed. */
 function closingFence(lines: string[], start: number): number {
   const close = lines.findIndex((line, index) => index > start && FENCE.test(line));

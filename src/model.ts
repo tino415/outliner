@@ -1,6 +1,7 @@
 import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, splitPropertyLines } from "./notes";
 import { tagsWritten, takeTags } from "./inline";
 import { attachmentTitle } from "./attachmentTitle";
+import { codeNodeOf } from "./codeNodes";
 
 export type ItemId = string;
 
@@ -670,9 +671,9 @@ export function setCollapsed(doc: Doc, id: ItemId, collapsed: boolean): Doc {
   });
 }
 
-/** Items that fold: those with children, and a picture attached as a child, which folds to its file name (doc/adr/0072). */
+/** Items that fold: those with children, a picture attached as a child, which folds to its file name (doc/adr/0072), and a code node (doc/adr/0093). */
 export function isFoldable(item: Item): boolean {
-  return item.children.length > 0 || attachmentTitle(item.text)?.image === true;
+  return item.children.length > 0 || attachmentTitle(item.text)?.image === true || codeNodeOf(item) !== null;
 }
 
 export function setCollapsedEverywhere(doc: Doc, top: ItemId, collapsed: boolean): Doc {

@@ -355,7 +355,7 @@ test("the menu does not say the outline is stored only in this browser while it 
 });
 
 test("inside a code block [[ and : are code, not a link picker or key completion", async ({ page }) => {
-  await freshOutline(page, "Garden\nsnippet | :kind: x; ```; ```");
+  await freshOutline(page, "Garden\nsnippet | :kind: x; The code:; ```; ```");
   await row(page, "snippet").locator(".note").click();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("ArrowUp");
@@ -366,7 +366,7 @@ test("inside a code block [[ and : are code, not a link picker or key completion
   await page.keyboard.type(":k");
   await expect(page.locator("#palette")).toBeHidden();
   await expect(page.locator(".completion")).toBeHidden();
-  await expect(row(page, "snippet").locator(".note")).toHaveText("```\na = [[1]]\n:k\n```");
+  await expect(row(page, "snippet").locator(".note")).toHaveText("The code:\n```\na = [[1]]\n:k\n```");
 });
 
 test("jumping by typing an item's first word and Enter opens the item, not a command of that name", async ({ page }) => {
@@ -435,32 +435,21 @@ test("capture asks for properties afresh each time", async ({ page }) => {
   await expect(page.locator("#capture-fields input")).toHaveValue("");
 });
 
-test("Ctrl-Shift-E in the middle of a note line keeps the rest of the line visible", async ({ page }) => {
-  await freshOutline(page, "item | abcdef");
-  await editor(page, "item").click();
-  await page.keyboard.press("Shift+Enter");
-  await page.keyboard.press("Home");
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Control+Shift+e");
-  await page.keyboard.type("x");
-  await page.keyboard.press("Escape");
-  await expect(row(page, "item").locator(".note")).toHaveText("abc\n```\nx\n```\ndef");
-});
-
 test("Shift-Tab inside a code block takes back an indentation instead of outdenting the item", async ({ page }) => {
-  await freshOutline(page, "parent\n  child | ```;   x; ```");
+  await freshOutline(page, "parent\n  child | Indented:; ```;   x; ```");
   await editor(page, "child").click();
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.press("Control+Home");
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("Shift+Tab");
   await expectOutline(page, "parent\n  child");
-  await expect(row(page, "child").locator(".note")).toHaveText("```\n x\n```");
+  await expect(row(page, "child").locator(".note")).toHaveText("Indented:\n```\n x\n```");
 });
 
 test("Tab inside a code block in the zoomed page's note indents", async ({ page }) => {
-  await freshOutline(page, "Page | ```; x; ```\nother");
+  await freshOutline(page, "Page | Code:; ```; x; ```\nother");
   await editor(page, "Page").click();
   await page.keyboard.press("Control+]");
   await expect(page.locator("#title")).toHaveText("Page");
@@ -473,8 +462,8 @@ test("Tab inside a code block in the zoomed page's note indents", async ({ page 
     let node: Node | null;
     while ((node = walker.nextNode())) {
       const length = node.textContent!.length;
-      if (offset + length >= 5) {
-        range.setStart(node, 5 - offset);
+      if (offset + length >= 11) {
+        range.setStart(node, 11 - offset);
         break;
       }
       offset += length;
@@ -483,7 +472,7 @@ test("Tab inside a code block in the zoomed page's note indents", async ({ page 
     getSelection()!.addRange(range);
   });
   await page.keyboard.press("Tab");
-  await expect.poll(() => page.evaluate(() => document.getElementById("title-note")!.textContent)).toBe("```\nx  \n```");
+  await expect.poll(() => page.evaluate(() => document.getElementById("title-note")!.textContent)).toBe("Code:\n```\nx  \n```");
 });
 
 test("on a Mac Ctrl-A and Ctrl-E in a note go to the start and end of the line", async ({ page }) => {

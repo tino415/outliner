@@ -67,6 +67,8 @@ commands:
                            subtree with one add - --under ITEM. A note is a
                            short paragraph with no list lines or headings;
                            code fences and attachment links are fine.
+                           An item whose note is one code fence is a code
+                           node; its title is the caption.
   edit ITEM TEXT           replace an item's text (TEXT "-" reads it from
                            stdin, which must not be empty)
   note ITEM TEXT           replace an item's note ("" removes it, "-" reads

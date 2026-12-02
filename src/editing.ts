@@ -1,6 +1,7 @@
 import { queryViewShown } from "./queryView";
 import {
   Doc,
+  Item,
   ItemId,
   ROOT,
   descendantCount,
@@ -47,7 +48,9 @@ import { pickDate } from "./datePicker";
 import { pickLink } from "./linkPicker";
 import { openSlashCommands } from "./slashCommands";
 import { isKindName, kindOf, kindPrefixLength, kindsIn, withKind } from "./kinds";
-import { itemLabel, plainText, renderItemText, renderNote, shortLabel } from "./inline";
+import { itemLabel, plainText, renderCode, renderItemText, renderNote, shortLabel } from "./inline";
+import { NO_LANGUAGE, codeNodeOf, emptyCodeNote, hasCodeBlock, languagesIn, moveCodeBlocksToChildren, noteOfCode, typedFenceLanguage, withLanguage } from "./codeNodes";
+import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
 import { isInCode } from "./notes";
 import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
@@ -62,7 +65,7 @@ import { Focus, commitAndRender, commitShownEdit, doc, filter, state, ui } from 
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { clearSelection, focusAfterRemoving, paintSelection, rowsAround, selectWholePage, startSelection } from "./selection";
 import { setQuery, zoomTo } from "./navigation";
-import { END, editorFor, focusCaret, itemElementFor, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
+import { END, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
 import { boardShown, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
@@ -109,7 +112,10 @@ export function bindEditorEvents(): void {
     const id = editor.dataset.id!;
     const value = editor.textContent ?? "";
     if (isReadOnlyEditor(editor)) return void putBackReadOnly(editor, caretBeforeInput);
-    if (isNoteEditor(editor)) {
+    if (isCodeEditor(editor)) {
+      commitShownEdit(setNote(doc(), id, noteWritten(doc().items[id], value)), id, caretBeforeInput, `${id}:note`);
+      if (!codeNodeOf(doc().items[id])) return void showAsNote(editor);
+    } else if (isNoteEditor(editor)) {
       notesEdited.add(id);
       commitShownEdit(setNote(doc(), id, value), id, caretBeforeInput, `${id}:note`);
     } else {
@@ -120,6 +126,7 @@ export function bindEditorEvents(): void {
     }
     const context = editorContext(editor);
     const before = value.slice(0, context.start);
+    if (isCodeEditor(editor)) return;
     if ((event as InputEvent).data === "[" && before.endsWith("[[") && !(context.inNote && isInCode(before))) pickReference(context, 2);
     if ((event as InputEvent).data === "!" && before.endsWith("!!") && !(context.inNote && isInCode(before))) pickDateAt(context, 2);
     if ((event as InputEvent).data === "/" && !context.inNote && before.endsWith("/") && startsAWord(before.slice(0, -1)) && !inInlineCode(before)) openSlashCommands(context);
@@ -131,6 +138,7 @@ export function bindEditorEvents(): void {
       clearFocusedRow();
     }
     const editor = editorOf(event.target);
+    if (editor && isCodeEditor(editor)) return void leaveCodeEditor(editor);
     if (editor && isNoteEditor(editor)) {
       dropTrailingBlankLines(editor.dataset.id!);
       liftTypedProperties(editor.dataset.id!);
@@ -139,6 +147,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedTags(editor.dataset.id!);
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
+    if (isNoteEditor(editor) && codeNodeOf(item)) return void render(null);
     editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
     if (isNoteEditor(editor)) refreshAfterNoteEdit();
     if (isNoteEditor(editor) && item.note === "") {
@@ -196,6 +205,8 @@ export function bindEditorEvents(): void {
     const target = event.target as HTMLElement;
     const editor = editorOf(target);
     if (state.selection) return;
+    const codeWithLanguage = target.closest(".code-language")?.parentElement?.querySelector<HTMLElement>(".note[data-id]");
+    if (codeWithLanguage) return pickCodeLanguage(codeWithLanguage.dataset.id!);
     if (editor && isMirrorText(editor)) return openMirrored(editor.dataset.id!);
     if (!editor || document.activeElement === editor) return;
     const link = target.closest<HTMLAnchorElement>("a.link");
@@ -261,7 +272,7 @@ interface NoteSpot {
 }
 
 function noteSpotOf(editor: HTMLElement | null): NoteSpot | undefined {
-  if (!editor || !isNoteEditor(editor)) return undefined;
+  if (!editor || !isNoteEditor(editor) || isCodeEditor(editor)) return undefined;
   return { id: editor.dataset.id!, offset: selectionIn(editor)?.start ?? (editor.textContent ?? "").length };
 }
 
@@ -417,13 +428,42 @@ function isNoteEditor(editor: HTMLElement): boolean {
   return editor.classList.contains("note");
 }
 
+function isCodeEditor(editor: HTMLElement): boolean {
+  return editor.classList.contains("code");
+}
+
+/** The note an editor's text stands for: a code editor shows the code alone, and its fences go back around it. */
+function noteWritten(item: Item, editorText: string): string {
+  const code = codeNodeOf(item);
+  return code ? noteOfCode(code.openingLine, editorText) : editorText;
+}
+
+/** The text of a note editor: an ordinary one shows the note, a code editor its code. */
+function noteFrom(editor: HTMLElement, editorText: string): string {
+  return isCodeEditor(editor) ? noteWritten(doc().items[editor.dataset.id!], editorText) : editorText;
+}
+
+/** A line typed as ``` closed the block, so the note is an ordinary one again, the caret where it was in the code. */
+function showAsNote(editor: HTMLElement): void {
+  const item = doc().items[editor.dataset.id!];
+  const opening = item.note.split("\n")[0];
+  render({ id: item.id, offset: opening.length + 1 + (selectionIn(editor)?.start ?? 0), inNote: true });
+}
+
+function leaveCodeEditor(editor: HTMLElement): void {
+  const item = doc().items[editor.dataset.id!];
+  const code = item && codeNodeOf(item);
+  if (!code) return void render(null);
+  if (editor.textContent !== shownNote(item)) editor.innerHTML = renderCode(code.code);
+}
+
 function isReadOnlyEditor(editor: HTMLElement): boolean {
   return isReadOnly(editor.dataset.id!, isNoteEditor(editor) ? "note" : "title");
 }
 
 function putBackReadOnly(editor: HTMLElement, caret: Caret | null): void {
   const item = doc().items[editor.dataset.id!];
-  editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
+  editor.innerHTML = isCodeEditor(editor) ? renderCode(shownNote(item)) : isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
   if (caret) focusCaret(caret);
   toast(readOnlyNotice(item.id));
 }
@@ -531,7 +571,7 @@ export const actions = {
   enter(c: EditorContext): void {
     if (c.inNote) {
       const before = (c.editor.textContent ?? "").slice(0, c.start);
-      const indentation = isInCode(before) ? /[ \t]*/.exec(before.slice(before.lastIndexOf("\n") + 1))![0] : "";
+      const indentation = inCodeBlock(c) ? /[ \t]*/.exec(before.slice(before.lastIndexOf("\n") + 1))![0] : "";
       insertText("\n" + indentation);
       return;
     }
@@ -543,6 +583,8 @@ export const actions = {
       commitAndRender(created.doc, startOf(created.id));
       return;
     }
+    const fenced = typedFenceLanguage(doc().items[c.id]);
+    if (fenced !== null) return turnIntoCodeNode(c.id, fenced);
     let current = doc();
     if (c.end > c.start && refusedAsReadOnly([c.id], "title")) return;
     if (c.end > c.start) {
@@ -689,16 +731,26 @@ export const actions = {
   },
 
   codeBlock(c: EditorContext): void {
-    if (!c.inNote) actions.toggleNote(c);
-    const note = editorFor(c.id, "note");
-    if (!note) return;
-    const text = note.textContent ?? "";
-    const at = c.inNote ? c.end : text.length;
-    const lead = at === 0 || text[at - 1] === "\n" ? "" : "\n";
-    const trail = at === text.length || text[at] === "\n" ? "" : "\n";
-    select(note, at);
-    insertText(`${lead}\`\`\`\n\n\`\`\`${trail}`);
-    select(note, at + lead.length + 4);
+    const item = doc().items[c.id];
+    if (codeNodeOf(item)) {
+      if (!isCodeEditor(c.editor)) focusCaret({ id: c.id, offset: END, inNote: true });
+      return;
+    }
+    if (c.id !== ROOT && item.text === "" && item.note === "" && item.children.length === 0) return turnIntoCodeNode(c.id, "");
+    if (refusedAsReadOnly([c.id], "children")) return;
+    const created = insertChild(setCollapsed(doc(), c.id, false), c.id, newChildIndex(doc(), c.id));
+    commitAndRender(setNote(created.doc, created.id, emptyCodeNote("")), { id: created.id, offset: 0, inNote: true });
+  },
+
+  codeLanguage(c: EditorContext): void {
+    if (!codeNodeOf(doc().items[c.id])) return void toast("This item is not a code block");
+    pickCodeLanguage(c.id);
+  },
+
+  codeToChildren(c: EditorContext): void {
+    if (!hasCodeBlock(doc().items[c.id].note)) return void toast("This note has no code block");
+    if (refusedAsReadOnly([c.id], "note") || refusedAsReadOnly([c.id], "children")) return;
+    commitAndRender(moveCodeBlocksToChildren(doc(), c.id), { id: c.id, offset: END });
   },
 
   moveUp: inPlace((c) => commitAndRender(moveUp(doc(), c.id, filter()), keepCaret(c))),
@@ -1056,8 +1108,37 @@ function privateLinkExplained(holder: ItemId): void {
   });
 }
 
+function turnIntoCodeNode(id: ItemId, language: string): void {
+  if (refusedAsReadOnly([id], "note")) return;
+  commitAndRender(setNote(setText(doc(), id, ""), id, emptyCodeNote(language)), { id, offset: 0, inNote: true });
+}
+
+interface LanguageChoice extends PaletteOption {
+  language: string;
+}
+
+export function pickCodeLanguage(id: ItemId): void {
+  openPalette({
+    placeholder: "Language…",
+    hint: "↑ ↓ or Ctrl N / P to choose · Enter to set",
+    candidates: (query) => languageChoices(query),
+    choose: (choice: LanguageChoice) => {
+      const note = doc().items[id]?.note;
+      if (note !== undefined && codeNodeOf(doc().items[id])) commitAndRender(setNote(doc(), id, withLanguage(note, choice.language)), caretNow());
+    },
+  });
+}
+
+function languageChoices(query: string): LanguageChoice[] {
+  const wanted = query.trim().toLowerCase();
+  const known = [...languagesIn(doc()).filter((language) => language !== NO_LANGUAGE), NO_LANGUAGE];
+  const matching = known.filter((language) => language.toLowerCase().includes(wanted));
+  const typed = /^[^\s`]+$/.test(wanted) && !known.some((language) => language.toLowerCase() === wanted) ? [query.trim()] : [];
+  return [...typed, ...matching].map((language) => ({ text: language, path: [], language }));
+}
+
 function inCodeBlock(c: EditorContext): boolean {
-  return c.inNote && isInCode((c.editor.textContent ?? "").slice(0, c.start));
+  return c.inNote && (isCodeEditor(c.editor) || isInCode((c.editor.textContent ?? "").slice(0, c.start)));
 }
 
 /** The line the caret is on: in a note one line of it, in item text the whole text. */
@@ -1093,7 +1174,7 @@ function wrapSelection(c: EditorContext, marker: string): void {
   if (refusedAsReadOnly([c.id], c.inNote ? "note" : "title")) return;
   const text = c.editor.textContent ?? "";
   const next = text.slice(0, c.start) + marker + text.slice(c.start, c.end) + marker + text.slice(c.end);
-  commitShownEdit(c.inNote ? setNote(doc(), c.id, next) : setText(doc(), c.id, next), c.id, caretNow());
+  commitShownEdit(c.inNote ? setNote(doc(), c.id, noteFrom(c.editor, next)) : setText(doc(), c.id, next), c.id, caretNow());
   c.editor.textContent = next;
   select(c.editor, c.start + marker.length, c.end + marker.length);
 }

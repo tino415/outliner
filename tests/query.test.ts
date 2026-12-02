@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { byDate, byParent, groupingOf, parseQuery, queryMatches, queryOf } from "../src/query";
-import { Doc, ROOT, setFlags, setItemProperty, titleWithTags } from "../src/model";
+import { Doc, ROOT, setFlags, setItemProperty, setNote, titleWithTags } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 
 const MONDAY = "2026-10-19";
@@ -64,6 +64,11 @@ describe("the query language", () => {
   it("finds items with a property set", () => {
     const doc = outline(OUTLINE, (doc, idOf) => setItemProperty(doc, idOf("Call mum"), "effort", "15m"));
     expect(found(doc, "has:effort")).toEqual(["Call mum"]);
+  });
+
+  it("finds code nodes, not items whose note mixes a sentence and a block", () => {
+    const doc = outline(OUTLINE, (doc, idOf) => setNote(setNote(doc, idOf("Call mum"), "```sh\ncall mum\n```"), idOf("Draft #feature"), "The draft:\n```\ntext\n```"));
+    expect(found(doc, "is:code")).toEqual(["Call mum"]);
   });
 
   it("does not look into what the Show completed switch hides", () => {

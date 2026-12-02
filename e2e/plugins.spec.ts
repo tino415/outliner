@@ -183,3 +183,27 @@ test("a handler's own change, undo and redo fire no event", async ({ page }) => 
   await page.waitForTimeout(500);
   await expect(row(page, "tasks").locator(".prop-chip")).toHaveText(["seen 1"]);
 });
+
+const SHOUT = 'outline.command("Shout", async (item) => outline.setText(item.id, item.text.toUpperCase()))';
+
+test("a plugin with its code in a code child runs once approved", async ({ page }) => {
+  await freshOutline(page, `Tools | :plugin: tools\n  code | \`\`\`js; ${SHOUT}; \`\`\`\nhello`);
+  await approveAll(page);
+  await runCommand(page, "hello", "shout");
+  await expectOutline(page, "Tools\n  code\nHELLO");
+});
+
+test("an approved plugin still runs after its block is moved out, with no new approval", async ({ page }) => {
+  await freshOutline(page, `Tools | :plugin: tools; Shouts.; \`\`\`js; ${SHOUT}; \`\`\`\nhello\nbye`);
+  await approveAll(page);
+  await runCommand(page, "hello", "shout");
+  await expectOutline(page, "Tools\nHELLO\nbye");
+
+  await runCommand(page, "Tools", "move code blocks to children");
+  await expectOutline(page, "Tools\n  \nHELLO\nbye");
+  await runCommand(page, "bye", "shout");
+  await expectOutline(page, "Tools\n  \nHELLO\nBYE");
+  await page.locator("#menu-button").click();
+  await page.getByRole("button", { name: "Plugins…" }).click();
+  await expect(page.locator("#plugins-dialog")).toContainText("Approved, running here");
+});
