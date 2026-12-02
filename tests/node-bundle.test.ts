@@ -47,6 +47,10 @@ describe("the node bundles", () => {
     expect(await runAlone("outline.mjs", ["help"], {})).toContain("outline");
   });
 
+  it("run the CLI from outline.mjs with nothing on stderr", async () => {
+    expect(await runAlone("outline.mjs", ["help"], {}, errorOutput)).toBe("");
+  });
+
   it("pipe all of a long CLI output before exiting", async () => {
     const token = "bundle-test-token-0123456789";
     const store = new Store(":memory:");
@@ -74,11 +78,11 @@ function allOutput(child: ChildProcess) {
   });
 }
 
-async function runAlone(bundle: string, args: string[], env: Record<string, string>) {
+async function runAlone(bundle: string, args: string[], env: Record<string, string>, read = firstOutput) {
   const dir = mkdtempSync(join(tmpdir(), "bundle-"));
   copyFileSync(join("dist-node", bundle), join(dir, bundle));
   try {
-    return await firstOutput(spawn("node", [join(dir, bundle), ...args], { env: { PATH: process.env.PATH, ...env } }));
+    return await read(spawn("node", [join(dir, bundle), ...args], { env: { PATH: process.env.PATH, ...env } }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -107,5 +111,15 @@ function firstOutput(child: ReturnType<typeof spawn>) {
     });
     child.stderr?.on("data", (data) => (output += data));
     child.on("exit", finish);
+  });
+}
+
+function errorOutput(child: ChildProcess) {
+  return new Promise<string>((resolve) => {
+    let output = "";
+    child.stdin?.end();
+    child.stdout?.resume();
+    child.stderr?.on("data", (data) => (output += data));
+    child.on("close", () => resolve(output));
   });
 }

@@ -1,5 +1,5 @@
-import { Doc, Item, ROOT, withoutKeptAbouts } from "./model";
-import { propertyKey } from "./notes";
+import { Doc, ROOT, withoutKeptAbouts } from "./model";
+import { normalizeDoc, normalizeItem } from "./parsedDoc";
 import { loaded } from "./loaded";
 import { announceStored, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
 import { FoundCopy, UnsavedItems, hasOwnCopy, removeCopies, removeOwnCopy, writeOwnCopy } from "./unsavedCopy";
@@ -72,24 +72,6 @@ function withCopiedItems(doc: Doc | null, copied: UnsavedItems["items"]): Doc | 
     else delete items[id];
   }
   return items[ROOT] ? { items } : doc;
-}
-
-export function parseDoc(raw: string): Doc {
-  return normalizeDoc(JSON.parse(raw) as Doc);
-}
-
-function normalizeDoc(parsed: Doc): Doc {
-  if (!parsed?.items?.[ROOT]) throw new Error("not an outline: no root item");
-  return { items: Object.fromEntries(Object.entries(parsed.items).map(([id, item]) => [id, normalizeItem(item)])) };
-}
-
-function normalizeItem(item: Item): Item {
-  return { ...item, properties: syncableProperties(item.properties ?? {}) };
-}
-
-/** Keys as the sync server takes them, in lower case; one it would refuse is left out. */
-function syncableProperties(properties: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => (propertyKey(key) && typeof value === "string" ? [[propertyKey(key)!, value]] : [])));
 }
 
 let unsavedDoc: Doc | null = null;
