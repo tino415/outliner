@@ -106,6 +106,14 @@ export function capture(doc: Doc, template: Template, text: string, properties: 
   return { doc: filled, id: created.id, target: parent };
 }
 
+/** Links picked in the form show as `[[label]]`; filed, those whose label was picked point at the picked item by id. */
+export function linksById(text: string, picked: Map<string, ItemId>): string {
+  return text.replace(/\[\[([^[\]\n]+)\]\]/g, (link, label: string) => {
+    const id = picked.get(label);
+    return id ? `[[id:${id}][${label}]]` : link;
+  });
+}
+
 /** The item at a path of texts from the top ("Projects/Garden"), or an item id; steps that do not exist yet are added. */
 function indexFor(doc: Doc, parent: ItemId, template: Template): number {
   if (template.at === "top") return 0;

@@ -44,6 +44,7 @@ import { keepFiles } from "./attachments";
 import { choosePrivacy } from "./privateItems";
 import { chooseProperty } from "./propertyPicker";
 import { pickDate } from "./datePicker";
+import { pickLink } from "./linkPicker";
 import { openSlashCommands } from "./slashCommands";
 import { isKindName, kindOf, kindPrefixLength, kindsIn, withKind } from "./kinds";
 import { itemLabel, plainText, renderItemText, renderNote, shortLabel } from "./inline";
@@ -900,16 +901,14 @@ export const actions = {
 /** Picks an item and writes a reference to it at the caret, over the `typed` characters before it (the "[[" that asked). */
 function pickReference(c: EditorContext, typed: number): void {
   const { editor, start, end } = c;
-  openPalette({
-    placeholder: "Link to…",
-    hint: "The link keeps working when the item is renamed",
-    candidates: (query) => findItems(doc(), query, 40, (id) => id === c.id),
-    choose: (target) => {
+  pickLink(
+    (id) => id === c.id,
+    (target) => {
       editor.focus();
       select(editor, start - typed, end);
       insertText(referenceTo(target.id, plainText(target.text)));
     },
-  });
+  );
 }
 
 interface ListPick extends PaletteOption {
@@ -976,11 +975,11 @@ export function editInsertListsOfPage(): void {
   zoomTo(lists.id);
 }
 
-function startsAWord(before: string): boolean {
+export function startsAWord(before: string): boolean {
   return before === "" || /\s$/.test(before);
 }
 
-function inInlineCode(before: string): boolean {
+export function inInlineCode(before: string): boolean {
   return (before.match(/`/g)?.length ?? 0) % 2 === 1;
 }
 

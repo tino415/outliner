@@ -150,6 +150,7 @@ let caretToRestore: { editor: HTMLElement; start: number; end: number } | null =
 
 function caretInFocusedEditor(): typeof caretToRestore {
   const editor = document.activeElement;
+  if (editor instanceof HTMLInputElement && editor !== input && editor.selectionStart !== null) return { editor, start: editor.selectionStart, end: editor.selectionEnd ?? editor.selectionStart };
   if (!(editor instanceof HTMLElement) || !editor.isContentEditable) return null;
   const selection = selectionIn(editor);
   return selection && { editor, ...selection };
@@ -160,7 +161,8 @@ function restoreCaret(): void {
   caretToRestore = null;
   if (!saved || !saved.editor.isConnected) return;
   saved.editor.focus({ preventScroll: true });
-  select(saved.editor, saved.start, saved.end);
+  if (saved.editor instanceof HTMLInputElement) saved.editor.setSelectionRange(saved.start, saved.end);
+  else select(saved.editor, saved.start, saved.end);
 }
 
 /** The close event comes a task later; when a choice opened the palette again for a next step, the caret stays put. */

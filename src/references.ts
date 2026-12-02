@@ -10,8 +10,11 @@ import { withoutCode } from "./notes";
 const REFERENCE = /\[\[([^[\]\n]+)\](?:\[([^[\]\n]+)\])?\]/g;
 
 export function referenceTo(id: ItemId, text: string): string {
-  const label = text.replace(/[[\]\n]/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
-  return `[[id:${id}][${label}]]`;
+  return `[[id:${id}][${linkLabel(text)}]]`;
+}
+
+export function linkLabel(text: string): string {
+  return text.replace(/[[\]\n]/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
 }
 
 export interface Reference {

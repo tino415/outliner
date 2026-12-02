@@ -463,6 +463,13 @@ key. Without templates, items go to
 `Inbox`. Settings / Capture templates is the home of templates, with an About
 item that explains them (doc/adr/0070); Settings also holds Bookmarks.
 
+The form's fields take the editor's typed triggers (doc/adr/0092): `[[`
+links an item, shown as `[[Oat flakes]]` and filed by id, `!!` writes a date,
+and `/` in Text opens Insert a date…, Link to an item, Bold, Italic and Code.
+Open files the item and opens it with the caret after its text, for what the
+form cannot do, such as tags; Ctrl-Enter (⌘-Enter) does the same from the
+keyboard.
+
 Straight into capture: long-press the installed app's icon → Capture, or
 share a page or text to the app on Android. Any device can open
 `<app>/?capture`, `?capture=Meal` or `?capture&text=…` (an iOS Shortcut, a
