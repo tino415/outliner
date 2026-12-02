@@ -33,6 +33,8 @@ export const COMMAND_NAMES = [
   "italic",
   "code",
   "code-block",
+  "code-language",
+  "code-to-children",
   "tag",
   "property",
   "kind",

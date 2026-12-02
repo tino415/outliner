@@ -3,6 +3,8 @@ import { setNoteAsTyped as setNote } from "./typed";
 import { parseIndentedText } from "../src/transfer";
 import { approvalOf, codeOf, isApproved, listenedEvents, pluginsIn } from "../src/plugins";
 import { newKey } from "../src/sync/privacy";
+import { appendChild } from "../src/model";
+import { moveCodeBlocksToChildren } from "../src/codeNodes";
 
 const CODE = 'outline.command("Shout", async (item) => outline.setText(item.id, item.text.toUpperCase()));\n';
 
@@ -17,6 +19,7 @@ describe("plugins", () => {
     expect(plugin).toMatchObject({ name: "shout", code: CODE, approval: null });
     expect(pluginsIn(withPlugin(":plugin: shout\nno code"))).toEqual([]);
     expect(codeOf("```javascript\nx()\n```")).toBe("x()\n");
+    expect(codeOf("``` js title\nx()\n```")).toBe("x()\n");
   });
 
   it("run only with an approval made by a trusted device for exactly this code", async () => {
@@ -28,6 +31,24 @@ describe("plugins", () => {
     expect(await isApproved(approved, newKey())).toBe(false);
     const [changed] = pluginsIn(withPlugin(`:plugin: shout\n:approved: ${approval}\n\`\`\`js\n${CODE}fetch("x")\n\`\`\``));
     expect(await isApproved(changed, trust)).toBe(false);
+  });
+
+  it("read their code from a js code child when their own note has none", () => {
+    const doc = withPlugin(":plugin: shout\nShouts the title.");
+    const shout = doc.items.root.children[0];
+    const added = appendChild(appendChild(doc, shout, "notes").doc, shout, "");
+    const [plugin] = pluginsIn(setNote(added.doc, added.id, `\`\`\`js\n${CODE}\`\`\``));
+    expect(plugin).toMatchObject({ id: shout, name: "shout", code: CODE });
+  });
+
+  it("keep their approval when their block is moved out into a code child", async () => {
+    const trust = newKey();
+    const doc = withPlugin(`:plugin: shout\nShouts the title.\n\`\`\`js\n${CODE}\`\`\``);
+    const shout = doc.items.root.children[0];
+    const [before] = pluginsIn(doc);
+    const [after] = pluginsIn(moveCodeBlocksToChildren(doc, shout));
+    expect(after.code).toBe(before.code);
+    expect(await approvalOf(after.code, trust)).toBe(await approvalOf(before.code, trust));
   });
 
   it("show which events they listen to, read from the code before it runs", () => {

@@ -7,7 +7,7 @@ Settings
 task
 `;
 
-function helpRow(page: import("@playwright/test").Page, label: string) {
+function helpRow(page: import("@playwright/test").Page, label: string | RegExp) {
   return page.locator("#help-grid .help-label").filter({ hasText: label });
 }
 
@@ -38,9 +38,9 @@ test("the help shows command names, the keys set, the keys taken and the setting
   const duplicate = helpRow(page, "Duplicate item");
   await expect(duplicate.locator(".help-name")).toHaveText("duplicate");
   await expect(duplicate.locator("+ .help-keys")).toHaveText("CtrlJ G");
-  await expect(helpRow(page, "Code block in the note")).toContainText("now runs bold");
+  await expect(helpRow(page, /^Code block/)).toContainText("now runs bold");
   await expect(helpRow(page, "Agenda")).toContainText("now runs duplicate");
-  await expect(helpRow(page, "Code block in the note").locator("+ .help-keys")).toHaveText("none");
+  await expect(helpRow(page, /^Code block/).locator("+ .help-keys")).toHaveText("none");
   const refused = page.locator("#help .help-refused");
   await expect(refused).toContainText("tag: g types a character");
   await expect(refused).toContainText("zoom-inn: Ctrl+] no command has this name");

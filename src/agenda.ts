@@ -2,8 +2,8 @@ import { doc, filter, state, ui } from "./app";
 import { ItemId } from "./model";
 import { AGENDA_DAYS, AgendaGroup, AgendaSection, agendaGroups } from "./agendaItems";
 import { Day, addDays, dayLabel, fullDayLabel, today } from "./dates";
-import { escape, plainText, renderItemText, renderNote } from "./inline";
-import { isSealed } from "./notes";
+import { escape, plainText, renderItemText } from "./inline";
+import { noteEditorHtml } from "./noteEditor";
 import { propertyChipsHtml } from "./propertyChips";
 import { ownFormulaResults, render } from "./render";
 import { pathOf } from "./search";
@@ -77,7 +77,7 @@ export function agendaRowHtml(id: ItemId, showPath = true): string {
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderItemText(item.text)}</div>` +
     propertyChipsHtml(item, undefined, ownFormulaResults(id)) +
-    `<div class="note" contenteditable="${isSealed(item.note) ? "false" : "plaintext-only"}" spellcheck="true" data-id="${escape(id)}"${noteOpen ? "" : " hidden"}>${renderNote(item.note)}</div>` +
+    noteEditorHtml(item, noteOpen) +
     (showPath && path.length ? `<a class="agenda-path" href="#/${encodeURIComponent(item.parent!)}">${escape(path.map(plainText).join(" / "))}</a>` : "") +
     `</div></div></li>`
   );

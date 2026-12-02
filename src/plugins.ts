@@ -1,8 +1,9 @@
-import { Doc, ItemId } from "./model";
+import { Doc, Item, ItemId } from "./model";
+import { codeNodeOf } from "./codeNodes";
 
 /*
  * Plugins (doc/adr/0030): an item with a `plugin` property and a ```js block
- * in its note. A plugin runs only where its code is approved: `approved`
+ * in its note, or in a js code child (doc/adr/0093). A plugin runs only where its code is approved: `approved`
  * holds an HMAC of the code made with the key named "trust", which only
  * trusted devices have. Changing the code, from anywhere, stops it
  * everywhere until a trusted device approves it again.
@@ -20,14 +21,25 @@ export interface Plugin {
 export function pluginsIn(doc: Doc): Plugin[] {
   return Object.values(doc.items).flatMap((item) => {
     const name = item.properties.plugin;
-    const code = name ? codeOf(item.note) : null;
+    const code = name ? pluginCodeOf(doc, item) : null;
     return name && code !== null ? [{ id: item.id, name, code, approval: item.properties.approved ?? null }] : [];
   });
 }
 
+function pluginCodeOf(doc: Doc, item: Item): string | null {
+  const own = codeOf(item.note);
+  if (own !== null) return own;
+  const child = item.children.map((id) => doc.items[id]).find((each) => isJavaScript(codeNodeOf(each)?.language));
+  return child ? codeOf(child.note) : null;
+}
+
+function isJavaScript(language: string | undefined): boolean {
+  return language === "js" || language === "javascript";
+}
+
 /** The first ```js or ```javascript block of a note. */
 export function codeOf(note: string): string | null {
-  const match = /^[ \t]*```(?:js|javascript)[ \t]*\n([\s\S]*?)^[ \t]*```/m.exec(note);
+  const match = /^[ \t]*```[ \t]*(?:js|javascript)(?:[ \t][^`\n]*)?\n([\s\S]*?)^[ \t]*```/m.exec(note);
   return match ? match[1] : null;
 }
 

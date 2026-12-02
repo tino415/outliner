@@ -1,5 +1,6 @@
 import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isShown, tagsOf } from "./model";
 import { Day, dateFilter, datesOf, today } from "./dates";
+import { codeNodeOf } from "./codeNodes";
 
 /*
  * Query views (doc/adr/0044): `#feature is:open OR under:"Projects/Outliner" -draft`.
@@ -112,6 +113,7 @@ function operatorTest(operator: string, value: string): Matcher | null {
   const lower = value.toLowerCase();
   if (operator === "is" && lower === "open") return (doc, id) => !doc.items[id].completed;
   if (operator === "is" && (lower === "done" || lower === "completed")) return (doc, id) => doc.items[id].completed;
+  if (operator === "is" && lower === "code") return (doc, id) => codeNodeOf(doc.items[id]) !== null;
   if (operator === "has") return (doc, id) => (doc.items[id].properties[lower] ?? "").trim() !== "";
   if (operator === "under") return underPath(lower.split("/").map((part) => part.trim()).filter(Boolean));
   return null;

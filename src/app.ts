@@ -32,6 +32,7 @@ export const ui = {
   title: $("title"),
   titleProps: $("title-props"),
   titleNote: $("title-note"),
+  titleLanguage: $<HTMLButtonElement>("title-code-language"),
   tree: $<HTMLUListElement>("tree"),
   board: $("board"),
   agenda: $("agenda"),

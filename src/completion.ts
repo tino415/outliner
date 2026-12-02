@@ -54,6 +54,7 @@ export function bindCompletion(doc: () => Doc): void {
 }
 
 export function offerCompletion(target: HTMLElement, current: Doc): void {
+  if (target.classList.contains("code")) return closeCompletion();
   const caret = selectionIn(target);
   const text = target.textContent ?? "";
   const before = text.slice(0, caret?.start ?? 0);

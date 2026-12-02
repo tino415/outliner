@@ -1,11 +1,11 @@
 import { caretNow } from "./editing";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
 import { ItemId, ROOT, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
-import { isSealed } from "./notes";
 import { countLabel } from "./counts";
-import { escape, renderItemText, renderNote } from "./inline";
+import { escape, renderItemText } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
-import { inResults, ownFormulaResults } from "./render";
+import { bulletMark, inResults, ownFormulaResults } from "./render";
+import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { agendaShown } from "./agenda";
@@ -66,6 +66,10 @@ function isPictureOnCard(id: ItemId): boolean {
   return Boolean(parent) && isCard(parent!) && shownAttachment(id)?.image === true;
 }
 
+function isCodeNode(id: ItemId): boolean {
+  return codeShownFor(doc().items[id]) !== null;
+}
+
 function shownAttachment(id: ItemId): AttachmentTitle | null {
   return isMirror(doc(), id) ? null : attachmentTitle(doc().items[id].text);
 }
@@ -73,7 +77,7 @@ function shownAttachment(id: ItemId): AttachmentTitle | null {
 function attachmentClasses(id: ItemId): (string | false)[] {
   const attachment = shownAttachment(id);
   const picture = attachment?.image === true;
-  return [attachment !== null && "attachment", picture && "image-child", picture && doc().items[id].collapsed && "picture-folded"];
+  return [attachment !== null && "attachment", picture && "image-child", picture && doc().items[id].collapsed && "picture-folded", isCodeNode(id) && "code-node"];
 }
 
 /** Joining two items on a board keeps to two cards of one column, so no card hides inside another column's title or card. */
@@ -171,14 +175,13 @@ function insideLink(id: ItemId, inside: number): string {
 }
 
 function noteEditor(id: ItemId): string {
-  const note = doc().items[id].note;
-  const open = note !== "" || state.openNotes.has(id);
-  return `<div class="note" contenteditable="${isSealed(note) ? "false" : "plaintext-only"}" spellcheck="true" data-id="${escape(id)}"${open ? "" : " hidden"}>${renderNote(note)}</div>`;
+  const item = doc().items[id];
+  return noteEditorHtml(item, item.note !== "" || state.openNotes.has(id));
 }
 
 function bullet(id: ItemId): string {
   const title = isMirror(doc(), id) ? mirrorBulletTitle(doc(), id) : "Open · drag to move";
-  const mark = !isColumn(id) && shownAttachment(id) ? `<span class="clip">📎</span>` : `<span class="dot"></span>`;
+  const mark = bulletMark(!isColumn(id) && shownAttachment(id) !== null, !isColumn(id) && isCodeNode(id));
   return `<button class="bullet" type="button" tabindex="-1" aria-label="Open" title="${escape(title)}">${mark}</button>`;
 }
 

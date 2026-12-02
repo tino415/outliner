@@ -30,7 +30,7 @@ export function enableRowSwipes(tree: HTMLElement): void {
     if (event.clientX < SCREEN_EDGE || event.clientX > window.innerWidth - SCREEN_EDGE) return;
     const target = event.target as Element;
     const row = target.closest<HTMLElement>(".row");
-    if (!row || target.closest(".bullet, .toggle") || columnsScrollUnder(target)) return;
+    if (!row || target.closest(".bullet, .toggle, .code-wrap, .code-block") || columnsScrollUnder(target)) return;
     followSwipe(event, row);
   });
 }
