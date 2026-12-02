@@ -3,6 +3,9 @@ import { clickEnd, editor, expectOutline, freshOutline, outlineText, row, remove
 import { RunningServer, startSyncServer } from "./sync-server";
 import { run } from "../cli/run";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { SCHEMA } from "../src/migrations";
+import { keyFromText } from "../src/sync/privacy";
+import { Change } from "../src/sync/replica";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -310,7 +313,7 @@ test("a private item reaches the server sealed and opens only where its key is",
   await one.keyboard.press("Enter");
   await synced(one);
 
-  const everything = await (await fetch(`${server.url}/sync`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ since: 0, changes: [] }) })).text();
+  const everything = await (await fetch(`${server.url}/sync`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ since: 0, changes: [], schema: SCHEMA }) })).text();
   expect(everything).not.toContain("secret one");
   expect(everything).toContain("🔒private:1:personal:");
   const env = { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token };
@@ -351,11 +354,12 @@ test("a wrong token is reported and nothing is lost", async ({ browser }) => {
   expect(await outlineText(one)).toBe("keep me");
 });
 
-test("properties lifted once back online leave the note being typed in alone", async ({ browser }) => {
+test("the migrations a device runs after its first sync on a new schema leave the note being typed in alone", async ({ browser }) => {
   const one = await device(browser, "Soup");
   await connect(one);
   await synced(one);
   await one.context().setOffline(true);
+  await storeValue(one, "sync", { ...(await storedValue(one, "sync")), schema: 0 }, { announce: false });
   await one.reload();
   await clickEnd(one, "Soup");
   await one.keyboard.press("Shift+Enter");
@@ -450,3 +454,155 @@ test("a link to an item still on its way from the server opens it, and one to an
   await expect(two.locator("#title")).toHaveText("Test");
   expect(new URL(two.url()).hash).toBe("#/");
 });
+
+// ---- the outline's schema (doc/adr/0094) ------------------------------------------------------
+
+/** A stamp just after `clock`, as the device that wrote it would make next. */
+function later(clock: string): string {
+  const counter = parseInt(clock.slice(12, 17), 36) + 1;
+  return `${clock.slice(0, 12)}${counter.toString(36).padStart(5, "0")}${clock.slice(17)}`;
+}
+
+function textItem(sync: { replica: Record<string, { text?: { value: unknown } }> }, text: string): string {
+  return Object.keys(sync.replica).find((id) => sync.replica[id].text?.value === text)!;
+}
+
+async function onServer(target: RunningServer, changes: Change[] = [], schema = SCHEMA): Promise<{ changes: Change[] }> {
+  const response = await fetch(`${target.url}/sync`, { method: "POST", headers: { Authorization: `Bearer ${target.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ since: 0, changes, schema }) });
+  return response.json();
+}
+
+/** A device whose stored copy is at schema 0, holding a title with a #tag it has not sent yet, reloaded and synced; `offline` runs before it goes back online. */
+async function afterFirstSyncOnNewSchema(browser: Browser, offline: (page: Page) => Promise<void> = async () => undefined): Promise<Page> {
+  const one = await device(browser, "Soup\nBread");
+  await connect(one);
+  await synced(one);
+  await one.context().setOffline(true);
+  const sync = (await storedValue(one, "sync"))!;
+  const soup = textItem(sync, "Soup");
+  const edit = { item: soup, field: "text", value: "Soup #hot", clock: later(sync.replica[soup].text.clock) };
+  sync.replica[soup].text = { value: edit.value, clock: edit.clock };
+  sync.pending.push(edit);
+  await storeValue(one, "sync", { ...sync, schema: 0 }, { announce: false });
+  await one.reload();
+  await expectOutline(one, "Soup #hot\nBread");
+  await offline(one);
+  await one.context().setOffline(false);
+  await syncNow(one);
+  await synced(one);
+  return one;
+}
+
+test("an unsent title holding a #tag from a stored copy at schema 0 has the tag as a property after the first sync", async ({ browser }) => {
+  const one = await afterFirstSyncOnNewSchema(browser);
+  await expect(row(one, "Soup").locator(".props .tag-chip")).toHaveText("#hot");
+  await expect.poll(async () => (await storedValue(one, "sync"))!.schema).toBe(SCHEMA);
+  await syncNow(one);
+  await synced(one);
+  const shown = JSON.parse((await run(["show", "--json"], { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token })).output);
+  expect(shown.children[0]).toMatchObject({ text: "Soup", properties: { tags: "hot" } });
+});
+
+test("undo after a device's migration run does not bring the #tag back into the title", async ({ browser }) => {
+  const one = await afterFirstSyncOnNewSchema(browser, async (page) => {
+    await clickEnd(page, "Bread");
+    await page.keyboard.type(" rolls");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  });
+  await expect(row(one, "Soup").locator(".props .tag-chip")).toHaveText("#hot");
+  await one.keyboard.press("ControlOrMeta+z");
+  await expectOutline(one, "Soup #hot\nBread rolls");
+  await expect(row(one, "Soup").locator(".props .tag-chip")).toHaveText("#hot");
+});
+
+test("a private item sealed at schema 0 with a #tag in a title inside has it as a property once opened", async ({ browser }) => {
+  const one = await device(browser, "Journal\n  secret one\nShopping");
+  await connect(one);
+  await synced(one);
+  await editor(one, "Journal").click();
+  await one.keyboard.press("ControlOrMeta+j");
+  await one.keyboard.press("x");
+  await one.keyboard.type("personal");
+  await one.keyboard.press("Enter");
+  await synced(one);
+  await one.locator("#menu-button").click();
+  await one.getByRole("button", { name: "Private keys…" }).click();
+  const keyLine = await one.locator("#key-list input").inputValue();
+  await one.context().close();
+
+  const sealedNote = (await onServer(server)).changes.find((change) => change.field === "note" && String(change.value).startsWith("🔒private:1:personal:"))!;
+  const { key } = keyFromText(keyLine)!;
+  const inside = (await openedSeal(sealedNote.item, key, String(sealedNote.value))).changes.map((change) => (change.field === "text" && change.value === "secret one" ? { ...change, value: "secret one #diary" } : change));
+  await onServer(server, [{ ...sealedNote, value: await sealedAsBareList(sealedNote.item, "personal", key, inside), clock: later(sealedNote.clock) }]);
+
+  const two = await device(browser, "x");
+  await connect(two);
+  await expectOutline(two, "Journal\nShopping");
+  await two.locator("#menu-button").click();
+  await two.getByRole("button", { name: "Private keys…" }).click();
+  await two.locator("#key-add-text").fill(keyLine);
+  await two.getByRole("button", { name: "Add", exact: true }).click();
+  await two.keyboard.press("Escape");
+  await syncNow(two);
+  await expectOutline(two, "Journal\n  secret one #diary\nShopping");
+  await expect(row(two, "secret one").locator(".props .tag-chip")).toHaveText("#diary");
+});
+
+test("an app older than the outline says so in the Sync dialog and sends nothing", { tag: "@phone" }, async ({ page }, info) => {
+  await freshOutline(page, "Soup");
+  await connect(page);
+  await synced(page);
+  await page.context().setOffline(true);
+  await clickEnd(page, "Soup");
+  await page.keyboard.type(" and bread");
+  await expect.poll(async () => (await storedValue(page, "sync"))!.pending.length).toBeGreaterThan(0);
+  const ahead = await startSyncServer({ migrationsAhead: 1 });
+  try {
+    await storeValue(page, "sync", { ...(await storedValue(page, "sync")), server: ahead.url, token: ahead.token }, { announce: false });
+    await page.reload();
+    await page.context().setOffline(false);
+    await syncNow(page);
+    await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "outdated");
+    await page.locator("#menu-button").click();
+    await page.getByRole("button", { name: "Sync…" }).click();
+    await expect(page.locator("#sync-state")).toHaveText("This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.");
+    await page.screenshot({ path: info.outputPath("outdated-sync-dialog.png") });
+    expect((await onServer(ahead, [], SCHEMA + 1)).changes).toEqual([]);
+    expect((await storedValue(page, "sync"))!.pending.length).toBeGreaterThan(0);
+  } finally {
+    await ahead.stop();
+  }
+});
+
+test("a tab older than the outline another tab stored says so and stops saving", async ({ page }, info) => {
+  await freshOutline(page, "Soup");
+  const stored = (await storedValue(page, "doc"))!;
+  await storeValue(page, "doc", { ...stored, schema: SCHEMA + 1 });
+  await expect(page.locator("#toast")).toContainText("This tab runs an older version and no longer saves");
+  await expect(page.locator("#toast").getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("older-tab-toast.png") });
+  await clickEnd(page, "Soup");
+  await page.keyboard.type(" and bread");
+  await expectOutline(page, "Soup and bread");
+  await page.waitForTimeout(500);
+  const texts = Object.values((await storedValue<{ items: Record<string, { text: string }> }>(page, "doc"))!.items).map((item) => item.text);
+  expect(texts).toContain("Soup");
+  expect(texts).not.toContain("Soup and bread");
+});
+
+/** A seal opened the way the app opens one: decrypted with the key, then gunzipped. */
+async function openedSeal(root: string, key: string, sealed: string): Promise<{ schema: number; changes: Change[] }> {
+  const bytes = Uint8Array.from(atob(sealed.split(":").at(-1)!), (char) => char.charCodeAt(0));
+  const imported = await crypto.subtle.importKey("raw", Uint8Array.from(atob(key), (char) => char.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(root) }, imported, bytes.slice(12));
+  return JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+}
+
+/** A seal as builds before schemas wrote it: the changes themselves, gzipped and encrypted. */
+async function sealedAsBareList(root: string, name: string, key: string, changes: Change[]): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const packed = new Uint8Array(await new Response(new Blob([JSON.stringify(changes)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  const imported = await crypto.subtle.importKey("raw", Uint8Array.from(atob(key), (char) => char.charCodeAt(0)), "AES-GCM", false, ["encrypt"]);
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(root) }, imported, packed));
+  return `🔒private:1:${name}:${btoa(String.fromCharCode(...iv, ...encrypted))}`;
+}

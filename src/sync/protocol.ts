@@ -1,17 +1,23 @@
 import { Change, Field, PropertyField } from "./replica";
 import { propertyKey } from "../notes";
 
-/** What a client sends: its unsent changes and the last sequence number it has seen. */
+/** What a client sends: its unsent changes, the last sequence number it has seen and the schema of its build, 0 when missing (doc/adr/0094). */
 export interface SyncRequest {
   since: number;
   changes: Change[];
+  schema?: number;
 }
 
-/** What the server answers: every field written after `since`, and the sequence number to ask from next time. */
+/** What the server answers: every field written after `since`, the sequence number to ask from next time and the outline's schema. */
 export interface SyncResponse {
   seq: number;
   changes: Change[];
+  schema: number;
 }
+
+export const APP_OLDER_THAN_OUTLINE = "This app is older than the outline. Reload it to sync again.";
+export const APP_NEWER_THAN_OUTLINE = "This app is newer than the outline. It syncs again once the server is updated.";
+export const SERVER_OLDER_THAN_APP = "The server is older than this app and cannot sync with it";
 
 const FIELDS: Record<Exclude<Field, PropertyField>, "string" | "boolean" | "string or null"> = {
   text: "string",
@@ -34,6 +40,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
   const request = body as Partial<SyncRequest> | null;
   if (!request || typeof request !== "object") throw new Error("expected a JSON object");
   if (!Number.isInteger(request.since) || request.since! < 0) throw new Error("since must be a non-negative integer");
+  if (request.schema !== undefined && (!Number.isInteger(request.schema) || request.schema < 0)) throw new Error("schema must be a non-negative integer");
   if (!Array.isArray(request.changes)) throw new Error("changes must be an array");
   request.changes.forEach((change, index) => {
     const problem = changeProblem(change);

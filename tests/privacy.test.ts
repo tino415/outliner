@@ -4,6 +4,7 @@ import { setNoteAsTyped as setNote } from "./typed";
 import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, diff, materialize, merge } from "../src/sync/replica";
 import { keyFromText, keyText, mergeIncoming, newKey, openIncoming, sealOutgoing, sealedIn } from "../src/sync/privacy";
+import { SCHEMA } from "../src/migrations";
 
 function idOf(doc: Doc, text: string) {
   return Object.values(doc.items).find((item) => item.text === text)!.id;
@@ -343,4 +344,28 @@ describe("private items at the sync boundary", () => {
 
 function allOf(replica: Replica): Change[] {
   return Object.entries(replica).flatMap(([item, fields]) => Object.entries(fields).map(([field, written]) => ({ item, field, ...written }) as Change));
+}
+
+describe("the schema of a seal", () => {
+  it("is SCHEMA for a new seal, and 0 for a seal holding a bare list", async () => {
+    const phone = device("phone", journal());
+    const journalId = idOf(phone.doc(), "Journal");
+    const { changes } = await sealOutgoing(allOf(phone.replica), phone.replica, keyring, phone.stamp);
+    expect((await mergeIncoming(device("mac").replica, changes, keyring)).schema).toBe(SCHEMA);
+
+    const inside = allOf(phone.replica).filter((change) => change.item.startsWith(`${journalId}~`) || (change.item === journalId && change.field === "note"));
+    const bare: Change = { item: journalId, field: "note", value: await sealedAsBareList(journalId, "personal", keyring.personal, inside), clock: phone.stamp() };
+    const opened = await mergeIncoming(device("old").replica, [bare], keyring);
+    expect(opened.opened).toEqual([journalId]);
+    expect(opened.schema).toBe(0);
+  });
+});
+
+/** A seal as builds before schemas wrote it: the changes themselves, gzipped and encrypted. */
+async function sealedAsBareList(root: string, name: string, key: string, changes: Change[]): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const packed = new Uint8Array(await new Response(new Blob([JSON.stringify(changes)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  const imported = await crypto.subtle.importKey("raw", Uint8Array.from(atob(key), (char) => char.charCodeAt(0)), "AES-GCM", false, ["encrypt"]);
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(root) }, imported, packed));
+  return `🔒private:1:${name}:${btoa(String.fromCharCode(...iv, ...encrypted))}`;
 }

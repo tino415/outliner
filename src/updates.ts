@@ -16,11 +16,18 @@ export function keepUpToDate(): void {
   else window.addEventListener("load", register);
 }
 
+let registration: ServiceWorkerRegistration | null = null;
+
+/** Asks for a new version now rather than when the app is next opened; the usual toast offers it once it takes over. */
+export function lookForNewVersion(): void {
+  registration?.update().catch(() => undefined);
+}
+
 /** Startup waits for stored data, so the page may have loaded before this runs. */
 async function register(): Promise<void> {
   try {
-    const registration = await navigator.serviceWorker.register("./sw.js");
-    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && registration.update().catch(() => undefined));
+    registration = await navigator.serviceWorker.register("./sw.js");
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && lookForNewVersion());
   } catch (error) {
     console.error("service worker failed", error);
   }

@@ -6,6 +6,8 @@
  * storage event.
  */
 
+import { SCHEMA } from "./migrations";
+
 export type StoredKey = "doc" | "sync";
 
 export const REMOVE = Symbol("remove");
@@ -16,29 +18,41 @@ const FAILURE_SHOWN_EVERY_MS = 30_000;
 
 export async function readStored(key: StoredKey): Promise<unknown> {
   const database = await opened();
-  return requested(database.transaction(STORE).objectStore(STORE).get(key));
+  const value = await requested(database.transaction(STORE).objectStore(STORE).get(key));
+  noticeNewerBuild(value);
+  return value;
 }
 
 export async function writeStored(key: StoredKey, value: unknown): Promise<void> {
   await updateStored(key, () => value);
 }
 
-/** Reads, changes and writes one value in a single transaction, so no other tab writes in between. */
+/** Reads, changes and writes one value in a single transaction, so no other tab writes in between; refused in a tab older than the stored value. */
 export async function updateStored(key: StoredKey, change: (current: unknown) => unknown): Promise<void> {
   const database = await opened();
   await new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(STORE, "readwrite");
     const store = transaction.objectStore(STORE);
     const reading = store.get(key);
+    let refused = false;
     reading.onsuccess = () => {
+      refused = noticeNewerBuild(reading.result);
+      if (refused) return;
       const next = change(reading.result);
       if (next === REMOVE) store.delete(key);
       else store.put(next, key);
     };
-    transaction.oncomplete = () => resolve();
+    transaction.oncomplete = () => (refused ? reject(new OutdatedTabError()) : resolve());
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error ?? new DOMException("transaction aborted", "AbortError"));
   });
+}
+
+/** What a write in a tab older than the stored value fails with: nothing was written, so whatever the caller keeps for it stays. */
+export class OutdatedTabError extends Error {
+  constructor() {
+    super("this tab is older than what is stored and writes nothing");
+  }
 }
 
 let database: Promise<IDBDatabase> | null = null;
@@ -89,6 +103,7 @@ export function onSaveFailed(handler: (what: Stored) => void): void {
 }
 
 export function reportSaveFailure(what: Stored, error: unknown): void {
+  if (error instanceof OutdatedTabError) return;
   console.error(`could not save ${what}`, error);
   if (Date.now() - (failureShownAt.get(what) ?? 0) < FAILURE_SHOWN_EVERY_MS) return;
   failureShownAt.set(what, Date.now());
@@ -114,4 +129,28 @@ async function storedStateBytes(): Promise<number> {
 
 function utf8Length(text: string): number {
   return new Blob([text]).size;
+}
+
+// ---- a tab older than what another tab stored ------------------------------------------------
+
+let outdated = false;
+let whenOutdated: () => void = () => undefined;
+
+/** Another tab of a newer build migrated the stored copy: this tab no longer saves, syncs or copies, so old-form text never replaces it (doc/adr/0094). */
+export function isOutdatedTab(): boolean {
+  return outdated;
+}
+
+export function onOutdatedTab(handler: () => void): void {
+  whenOutdated = handler;
+  if (outdated) handler();
+}
+
+function noticeNewerBuild(stored: unknown): boolean {
+  const schema = (stored as { schema?: unknown } | null | undefined)?.schema;
+  if (!outdated && typeof schema === "number" && schema > SCHEMA) {
+    outdated = true;
+    whenOutdated();
+  }
+  return outdated;
 }

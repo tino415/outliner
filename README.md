@@ -534,6 +534,30 @@ services.outline-sync = {
 };
 ```
 
+## Migrations
+
+A change to how the outline is stored is a migration appended to
+`MIGRATIONS` in `src/migrations.ts` (doc/adr/0094). The outline's schema is
+the number of migrations it has had, and a build's schema is the length of
+the list. The server runs the new ones when it starts, keeping the fields as
+they were in `fields_before_migration`, and syncs only with builds of the
+outline's schema. Each device runs them again over its own outline after its
+first sync on the new schema.
+
+A migration:
+
+- is a function from an outline to an outline, with no clock and no random id;
+- changes nothing when run on an outline already in the new form;
+- gives an item it creates an id derived from the item it came from and its
+  place there, so a second run adds no twin;
+- leaves a sealed note as it is;
+- is never edited once released: a correction is the next migration.
+
+Going back past a migration loses what devices had not sent. On the server,
+stop the service, put `fields_before_migration` back as `fields`, set the
+`schema` row of `meta` back and pin the commit before. On each device, clear
+the site data and connect again.
+
 ## CLI
 
 ```sh

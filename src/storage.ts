@@ -1,7 +1,8 @@
 import { Doc, ROOT, withoutKeptAbouts } from "./model";
 import { normalizeDoc, normalizeItem } from "./parsedDoc";
 import { loaded } from "./loaded";
-import { announceStored, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
+import { announceStored, isOutdatedTab, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
+import { SCHEMA, migratedDoc } from "./migrations";
 import { FoundCopy, UnsavedItems, hasOwnCopy, removeCopies, removeOwnCopy, writeOwnCopy } from "./unsavedCopy";
 
 const PREFS_KEY = "outliner-lab:prefs:v1";
@@ -21,9 +22,10 @@ export type AppearancePref = keyof Pick<Prefs, "theme" | "textSize">;
 
 const defaultPrefs: Prefs = { theme: "system", textSize: "medium", showCompleted: true, columnPages: {} };
 
-/** The outline as IndexedDB keeps it; `save` counts its writes, so a copy of unsaved items knows which outline it applies to (doc/adr/0087). */
+/** The outline as IndexedDB keeps it; `save` counts its writes, so a copy of unsaved items knows which outline it applies to (doc/adr/0087); `schema` is the one it is written in, 0 when missing (doc/adr/0094). */
 interface StoredOutline extends Doc {
   save?: number;
+  schema?: number;
 }
 
 interface Save {
@@ -47,7 +49,8 @@ export function storedDoc(): Doc | null {
   const newest = newestCopyOn(save);
   removeCopies(loaded.copies.filter((found) => found !== newest));
   adoptedCopies = newest ? [newest] : [];
-  return newest ? withCopiedItems(doc, (newest.copy as UnsavedItems).items) : doc;
+  const outline = newest ? withCopiedItems(doc, (newest.copy as UnsavedItems).items) : doc;
+  return outline && migratedDoc(outline, (loaded.doc as StoredOutline | null)?.schema ?? 0);
 }
 
 function newestCopyOn(save: number): FoundCopy | undefined {
@@ -78,6 +81,13 @@ let unsavedDoc: Doc | null = null;
 /** The write under way; its number is known once it has read the stored one, and only then can it commit. */
 let writing: { doc: Doc; save: number | null } | null = null;
 let writeDone: Promise<void> = Promise.resolve();
+
+let schemaOfDoc = SCHEMA;
+
+/** The schema the outline saved from now on is written in: a synced device's stays at the one it last ran the migrations for (doc/adr/0094). */
+export function docIsAtSchema(schema: number): void {
+  schemaOfDoc = schema;
+}
 
 /** Starts writing at once, since a write begun while the page unloads may be dropped; edits made during a write are written together after it. */
 export function saveDocSoon(doc: Doc): void {
@@ -116,7 +126,7 @@ async function saveDoc(doc: Doc): Promise<void> {
 async function storeOutline(write: { doc: Doc; save: number | null }): Promise<void> {
   await updateStored("doc", (current) => {
     write.save = ((current as StoredOutline | null)?.save ?? 0) + 1;
-    return { ...withoutKeptAbouts(write.doc), save: write.save } satisfies StoredOutline;
+    return { ...withoutKeptAbouts(write.doc), save: write.save, schema: schemaOfDoc } satisfies StoredOutline;
   });
 }
 
@@ -147,7 +157,7 @@ export function onDocChangedInAnotherTab(apply: (doc: Doc) => void, unless: () =
     if (unless()) return;
     try {
       const value = (await readStored("doc")) as StoredOutline | undefined;
-      if (!value || unless()) return;
+      if (!value || unless() || isOutdatedTab()) return;
       const incoming = normalizeDoc(value);
       discardPendingSave();
       stored = { doc: incoming, save: value.save ?? 0 };

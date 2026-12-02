@@ -1,6 +1,6 @@
 import { IncomingMessage, Server, ServerResponse, createServer } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { parseSyncRequest } from "../src/sync/protocol";
+import { APP_NEWER_THAN_OUTLINE, APP_OLDER_THAN_OUTLINE, parseSyncRequest } from "../src/sync/protocol";
 import { Store } from "./store";
 import { sendAppFile } from "./app-files";
 
@@ -32,8 +32,11 @@ export function createSyncServer({ store, token, origins, appDir }: ServerOption
     if (request.method === "POST" && path === "/sync") {
       try {
         const sync = parseSyncRequest(JSON.parse((await readBody(request, MAX_BODY)).toString("utf8")));
+        const schema = store.schema();
+        const asked = sync.schema ?? 0;
+        if (asked !== schema) return send(response, 409, { error: asked < schema ? APP_OLDER_THAN_OUTLINE : APP_NEWER_THAN_OUTLINE, schema });
         store.write(sync.changes);
-        return send(response, 200, { seq: store.latestSeq(), changes: store.changesAfter(sync.since) });
+        return send(response, 200, { seq: store.latestSeq(), changes: store.changesAfter(sync.since), schema });
       } catch (error) {
         return send(response, 400, { error: (error as Error).message });
       }

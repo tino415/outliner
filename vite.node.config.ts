@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 
-const entries: Record<string, string> = { server: "server/main.ts", outline: "cli/main.ts" };
+const entries: Record<string, string> = { server: "server/main.ts", outline: "cli/main.ts", "test-server": "server/testMain.ts" };
 
 /** Bundles the sync server and the CLI each into a single file Node runs directly; `--mode` picks which. */
 export default defineConfig(({ mode }) => ({

@@ -1,20 +1,20 @@
 import { bindAttachments, storedFileBytes } from "./attachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
-import { Doc, ItemId, ROOT, ViewFilter, isDescendant, isKept, liftNoteProperties, liftTags, withSettingsItems, withPrivateIds } from "./model";
+import { Doc, ItemId, ROOT, ViewFilter, isDescendant, isKept, withSettingsItems, withPrivateIds } from "./model";
 import { Caret, History } from "./store";
-import { onSaveFailed, warnWhenNearlyFull } from "./stateStore";
+import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
 import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, storedDoc } from "./storage";
 import { SearchResult } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
 import { sidewaysDrops, sidewaysShown } from "./sideways";
 import { mapDrops, mapShown } from "./mapView";
-import { bindEditorEvents, caretNow } from "./editing";
+import { bindEditorEvents, caretNow, editorOf } from "./editing";
 import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
-import { problemWith } from "./checks";
 import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isSyncing, startSync, syncEndpoint, syncedDoc } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, startSync, syncEndpoint, syncedDoc } from "./syncing";
+import { migratedDoc } from "./migrations";
 import { enableRowSwipes } from "./gestures";
 import { enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
@@ -96,14 +96,14 @@ export function start(): void {
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && renderIfTheDayChanged());
   window.addEventListener("focus", renderIfTheDayChanged);
   onSaveFailed((what) => toast(`Could not save the ${what}: browser storage is full. Export a backup from the menu.`));
+  onOutdatedTab(() => toast("This tab runs an older version and no longer saves", { label: "Reload", run: () => location.reload() }, { stays: true }));
   void warnWhenNearlyFull(storedFileBytes, () => toast("Browser storage is over 80% full. Export a backup from the menu and free some space.", undefined, { stays: true }));
   render(null);
   saveDocSoon(doc());
   navigator.storage?.persist?.().catch(() => undefined);
+  migrateAfterSync(migrateThisDevice);
   startSync();
   keepBookmarksItem();
-  afterFirstSync(liftPropertiesWrittenInNotes);
-  afterFirstSync(liftTagsWrittenInText);
   afterFirstSync(leaveLinkToMissingItem);
   bindAttachments(syncEndpoint);
   onChangeHere(pluginsMayHaveChanged);
@@ -136,20 +136,22 @@ function renderIfTheDayChanged(): void {
   render(caretNow());
 }
 
-/** Properties written as `:key: value` note lines, before they had a field of their own or by an older build, become properties (doc/adr/0032). */
-function liftPropertiesWrittenInNotes(): void {
-  const focused = document.activeElement;
-  const typingIn = focused instanceof HTMLElement && focused.classList.contains("note") ? focused.dataset.id : undefined;
-  const lifted = liftNoteProperties(doc(), Object.keys(doc().items).filter((id) => id !== typingIn), (id, key, value) => problemWith(doc(), id, key, value) !== null);
-  if (lifted !== doc()) commitAndRender(lifted, null);
-}
-
-/** Tags written in titles and notes, before they had a property or by an older build, become the `tags` property. */
-function liftTagsWrittenInText(): void {
-  const focused = document.activeElement;
-  const typingIn = focused instanceof HTMLElement && focused.dataset.id ? focused.dataset.id : undefined;
-  const lifted = liftTags(doc(), Object.keys(doc().items).filter((id) => id !== typingIn));
-  if (lifted !== doc()) commitAndRender(lifted, null);
+/**
+ * Runs the migrations over this device's outline once it has synced on a newer
+ * schema, catching what it had not sent and what only it can open
+ * (doc/adr/0094). No undo step may take that back. Waits while an item is
+ * being typed in.
+ */
+function migrateThisDevice(from: number): boolean {
+  if (editorOf(document.activeElement)) return false;
+  const before = doc();
+  const migrated = migratedDoc(before, from);
+  if (migrated === before) return true;
+  state.history.reset(migrated);
+  saveDocSoon(migrated);
+  changedHere(before, migrated, "migration");
+  render(caretNow());
+  return true;
 }
 
 // ---- changing the document ------------------------------------------------
@@ -201,7 +203,7 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
   return renamed;
 }
 
-export type ChangeOrigin = "edit" | "history" | "event handler";
+export type ChangeOrigin = "edit" | "history" | "event handler" | "migration";
 type ChangeListener = (before: Doc, after: Doc, origin: ChangeOrigin) => void;
 const listeners: ChangeListener[] = [];
 

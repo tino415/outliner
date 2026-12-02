@@ -1,6 +1,7 @@
 import { Item, ItemId } from "./model";
 import { Change } from "./sync/replica";
 import { newDeviceId } from "./sync/clock";
+import { isOutdatedTab } from "./stateStore";
 
 /*
  * What this tab has not stored in IndexedDB yet, copied to localStorage when
@@ -36,6 +37,7 @@ const OWN_KEY = PREFIX + newDeviceId();
 
 /** A copy too big for localStorage is skipped and the one before it kept; the edits since may then be lost, as before. */
 export function writeOwnCopy(copy: UnsavedCopy): void {
+  if (isOutdatedTab()) return;
   try {
     localStorage.setItem(OWN_KEY, JSON.stringify(copy));
   } catch (error) {

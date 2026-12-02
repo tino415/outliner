@@ -1,21 +1,23 @@
 import { BOOKMARKS, Doc, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, privateKeyOf, withoutKeptAbouts } from "./model";
 import { Clock, newDeviceId } from "./sync/clock";
-import { Endpoint, SyncError, exchange } from "./sync/client";
+import { Endpoint, SyncError, exchange, isOlderThanOutline } from "./sync/client";
 import { MAX_TEXT, isPropertyField } from "./sync/protocol";
 import { Change, Field, Replica, allChanges, diff, materialize, merge } from "./sync/replica";
 import { $, commitAndRender, doc, onChangeHere, state } from "./app";
 import { caretNow } from "./editing";
 import { zoomFromHash, zoomTo } from "./navigation";
 import { render } from "./render";
-import { flushSave, saveDocSoon } from "./storage";
+import { docIsAtSchema, flushSave, saveDocSoon } from "./storage";
 import { toast } from "./chrome";
 import { uploadPendingFiles } from "./attachments";
 import { learnedNewFileSizes } from "./fileSizes";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
-import { REMOVE, announceStored, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
+import { REMOVE, announceStored, isOutdatedTab, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
 import { FoundCopy, UnsentChanges, removeCopies, removeOwnCopy, writeOwnCopy } from "./unsavedCopy";
+import { SCHEMA } from "./migrations";
+import { lookForNewVersion } from "./updates";
 
 /*
  * The app's side of sync (doc/adr/0011, 0012). Every change made here is
@@ -37,9 +39,11 @@ interface Saved extends Endpoint {
   privateItems?: string[];
   /** Which tab wrote this last; a tab that finds another id when it writes merges that state in first. */
   writeId?: string;
+  /** The schema this device last ran the migrations for, 0 when missing (doc/adr/0094). */
+  schema?: number;
 }
 
-type Status = "off" | "synced" | "pending" | "offline" | "refused" | "rejected";
+type Status = "off" | "synced" | "pending" | "offline" | "refused" | "rejected" | "outdated";
 
 const TAB = newDeviceId();
 
@@ -57,6 +61,7 @@ let pushTimer: number | undefined;
 export function syncedDoc(): Doc | null {
   saved = restore(loaded.sync);
   if (!saved) return null;
+  docIsAtSchema(saved.schema ?? 0);
   const server = saved.server;
   const applies = ({ copy }: FoundCopy) => copy.kind === "sync" && copy.server === server;
   removeCopies(loaded.copies.filter((found) => !applies(found)));
@@ -118,9 +123,24 @@ export function afterFirstSync(change: () => void): void {
   else waitingForFirstRound.push(change);
 }
 
+let migrate: (from: number) => boolean = () => false;
+
+/** `run` migrates this device's outline from the schema it was last run for, after a round on a newer one; it returns false to be asked again after the next round. */
+export function migrateAfterSync(run: (from: number) => boolean): void {
+  migrate = run;
+}
+
+function migrateIfBehind(state: Saved): void {
+  const from = state.schema ?? 0;
+  if (from >= SCHEMA || !migrate(from) || saved !== state) return;
+  state.schema = SCHEMA;
+  docIsAtSchema(SCHEMA);
+  write();
+}
+
 /** Sends what is queued and merges what came back; overlapping calls fold into one more round. */
 export function syncNow(): Promise<void> {
-  if (!saved) return Promise.resolve();
+  if (!saved || isOutdatedTab()) return Promise.resolve();
   if (inFlight) {
     again = true;
     return inFlight;
@@ -154,6 +174,7 @@ async function roundTrip(): Promise<void> {
     write();
     if (merged.accepted.length > 0) showRemoteChanges();
     publishStranded(merged.stranded);
+    migrateIfBehind(current);
     firstRoundDone = true;
     for (const change of waitingForFirstRound.splice(0)) change();
     lastSynced = new Date();
@@ -161,7 +182,10 @@ async function roundTrip(): Promise<void> {
     void showFileSizes(current);
     showQueueStatus(outgoing, merged.unreadable);
   } catch (error) {
-    if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
+    if (isOlderThanOutline(error)) {
+      if (status !== "outdated") lookForNewVersion();
+      setStatus("outdated");
+    } else if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
     else if (error.status === 401) setStatus("refused");
     else setStatus("rejected", error.message);
   }
@@ -210,6 +234,10 @@ export function forgetPrivate(item: string): void {
 /** Keeps track of what is private here: opened items join; one whose plain note arrived was made public elsewhere. */
 function afterMerging(state: Saved, merged: Merged): void {
   rememberPrivate(state, merged.opened);
+  if (merged.schema < (state.schema ?? 0)) {
+    state.schema = merged.schema;
+    docIsAtSchema(merged.schema);
+  }
   const madePublic = merged.accepted.filter((change) => change.field === "prop:private" && change.value === null);
   if (madePublic.length > 0) state.privateItems = (state.privateItems ?? []).filter((item) => !madePublic.some((change) => change.item === item));
   queueReseal(state, merged.reseal);
@@ -275,6 +303,7 @@ function sameChange(a: Change, b: Change): boolean {
 
 async function followOtherTab(): Promise<void> {
   const stored = await loadSaved();
+  if (isOutdatedTab()) return;
   if (!writing) knownWriteId = stored?.writeId;
   if (!stored) {
     saved = null;
@@ -311,7 +340,7 @@ type Connected = { outcome: "uploaded" } | { outcome: "joined"; replaced: Doc };
  */
 async function connect(endpoint: Endpoint): Promise<Connected> {
   const response = await exchange(endpoint, { since: 0, changes: [] });
-  const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [] };
+  const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA };
   const newClock = clockFor(fresh);
   for (const change of response.changes) newClock.observe(change.clock);
   afterMerging(fresh, await mergeIncoming(fresh.replica, response.changes, keys()));
@@ -428,6 +457,7 @@ const STATUS_TEXT: Record<Status, string> = {
   offline: "Offline: changes are kept here and sent when the server is reachable",
   refused: "The server refused the token",
   rejected: "The server rejected some changes; they are kept here",
+  outdated: "This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.",
 };
 
 function setStatus(next: Status, detail = ""): void {

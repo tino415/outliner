@@ -53,6 +53,8 @@ is gitignored.
   on phones.
 - The commit shows at the bottom of the ⋯ menu (`buildCommit`), which is
   how to check what a device runs.
+- A change to how the outline is stored is a migration appended to
+  `src/migrations.ts`, never a rewrite on start or a run-once command.
 
 ## Tests
 

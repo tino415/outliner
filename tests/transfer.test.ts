@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROOT, setFlags } from "../src/model";
-import { exportMarkdown, exportOpml, graft, noteListsToChildren, parseIndentedText, subtreesAsText } from "../src/transfer";
+import { exportJson, exportMarkdown, exportOpml, graft, importText, noteListsToChildren, parseIndentedText, subtreesAsText } from "../src/transfer";
+import { SCHEMA } from "../src/migrations";
 import { renderInline, renderItemText, renderNote, tagsWritten } from "../src/inline";
 
 describe("export", () => {
@@ -241,5 +242,24 @@ describe("noteListsToChildren", () => {
     const note = "```\n- not a child\n# nor this\n```";
     const { doc, id } = withNote(note);
     expect(noteListsToChildren(doc, id)).toBe(doc);
+  });
+});
+
+describe("JSON backups", () => {
+  it("name the schema of the outline they hold", () => {
+    expect(JSON.parse(exportJson(parseIndentedText("a"))).schema).toBe(SCHEMA);
+  });
+
+  it("are migrated on import from the schema they name, 0 when they name none", () => {
+    const old = JSON.stringify({ format: "outliner-lab", version: 1, doc: parseIndentedText("Buy milk") }).replace("Buy milk", "Buy milk #errand");
+    const imported = importText(old);
+    const item = Object.values(imported.items).find((each) => each.text.startsWith("Buy milk"))!;
+    expect(item.text).toBe("Buy milk");
+    expect(item.properties.tags).toBe("errand");
+  });
+
+  it("from a newer build are refused", () => {
+    const newer = JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA + 1, doc: parseIndentedText("a") });
+    expect(() => importText(newer)).toThrow("the file was exported by a newer version of the app; reload it to import the file");
   });
 });
