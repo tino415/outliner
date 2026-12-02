@@ -6,6 +6,8 @@
  * storage event.
  */
 
+import { SCHEMA } from "./migrations";
+
 export type StoredKey = "doc" | "sync";
 
 export const REMOVE = Symbol("remove");
@@ -16,7 +18,9 @@ const FAILURE_SHOWN_EVERY_MS = 30_000;
 
 export async function readStored(key: StoredKey): Promise<unknown> {
   const database = await opened();
-  return requested(database.transaction(STORE).objectStore(STORE).get(key));
+  const value = await requested(database.transaction(STORE).objectStore(STORE).get(key));
+  noticeNewerBuild(value);
+  return value;
 }
 
 export async function writeStored(key: StoredKey, value: unknown): Promise<void> {
@@ -31,6 +35,7 @@ export async function updateStored(key: StoredKey, change: (current: unknown) =>
     const store = transaction.objectStore(STORE);
     const reading = store.get(key);
     reading.onsuccess = () => {
+      if (noticeNewerBuild(reading.result)) return;
       const next = change(reading.result);
       if (next === REMOVE) store.delete(key);
       else store.put(next, key);
@@ -114,4 +119,28 @@ async function storedStateBytes(): Promise<number> {
 
 function utf8Length(text: string): number {
   return new Blob([text]).size;
+}
+
+// ---- a tab older than what another tab stored ------------------------------------------------
+
+let outdated = false;
+let whenOutdated: () => void = () => undefined;
+
+/** Another tab of a newer build migrated the stored copy: this tab no longer saves, syncs or copies, so old-form text never replaces it (doc/adr/0093). */
+export function isOutdatedTab(): boolean {
+  return outdated;
+}
+
+export function onOutdatedTab(handler: () => void): void {
+  whenOutdated = handler;
+  if (outdated) handler();
+}
+
+function noticeNewerBuild(stored: unknown): boolean {
+  const schema = (stored as { schema?: unknown } | null | undefined)?.schema;
+  if (!outdated && typeof schema === "number" && schema > SCHEMA) {
+    outdated = true;
+    whenOutdated();
+  }
+  return outdated;
 }

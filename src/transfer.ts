@@ -4,9 +4,10 @@ import { linksAsLabels } from "./references";
 import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./notes";
 import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
+import { SCHEMA, migratedDoc } from "./migrations";
 
 export function exportJson(doc: Doc): string {
-  return JSON.stringify({ format: "outliner-lab", version: 1, doc }, null, 2);
+  return JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA, doc }, null, 2);
 }
 
 export function exportOpml(doc: Doc, top: ItemId): string {
@@ -73,7 +74,7 @@ export function importText(text: string): Doc {
   const trimmed = text.trimStart();
   if (trimmed.startsWith("{")) {
     const parsed = JSON.parse(trimmed);
-    return parseDoc(JSON.stringify(parsed.doc ?? parsed));
+    return migratedDoc(parseDoc(JSON.stringify(parsed.doc ?? parsed)), typeof parsed.schema === "number" ? parsed.schema : 0);
   }
   if (trimmed.startsWith("<")) return importOpml(trimmed);
   return parseIndentedText(text);

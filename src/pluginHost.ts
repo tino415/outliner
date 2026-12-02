@@ -1,5 +1,6 @@
 import { $, ChangeOrigin, commitAndRender, commitFromEventHandler, doc, onChangeHere, state } from "./app";
 import { problemWith } from "./checks";
+import { liftWhatChanged } from "./migrations";
 import { Doc, ItemId, insertChild, isDescendant, newChildIndex, setFlags, setItemProperty, setNote, setText } from "./model";
 import { propertiesOf, propertyKey } from "./notes";
 import { Plugin, TRUST_KEY, approvalOf, isApproved, listenedEvents, pluginsIn } from "./plugins";
@@ -163,8 +164,9 @@ function perform(call: Call, plugin: Plugin): unknown {
   };
   const readable = (id: unknown): ItemId => (scope && typeof id === "string" && active!.readable.includes(id) && doc().items[id] ? id : reachable(id));
   const change = (next: Doc) => {
-    if (active?.joining) active.joining.version = commitFromEventHandler(next, active.joining.version);
-    else commitAndRender(next, null);
+    const lifted = liftWhatChanged(doc(), next);
+    if (active?.joining) active.joining.version = commitFromEventHandler(lifted, active.joining.version);
+    else commitAndRender(lifted, null);
   };
   const text = (value: unknown) => String(value ?? "").slice(0, 10_000);
   switch (call.method) {

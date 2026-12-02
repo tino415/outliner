@@ -16,8 +16,6 @@ import {
   childrenInOrder,
   indexInParent,
   insertChild,
-  liftNoteProperties,
-  liftTags,
   titleWithTags,
   isDescendant,
   moveTo,
@@ -41,7 +39,8 @@ import { Template, capture, captureTemplates, defaultsOf } from "../src/capture"
 import { Cell, columnCells, declaredColumns, inferredColumns } from "../src/properties";
 import { isSealed, propertyKey, propertyLines, sealedKeyOf } from "../src/notes";
 import { Clock, newDeviceId } from "../src/sync/clock";
-import { Endpoint, exchange } from "../src/sync/client";
+import { Endpoint, exchange, isOlderThanOutline } from "../src/sync/client";
+import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
@@ -175,6 +174,7 @@ export async function run(argv: string[], env: Record<string, string | undefined
     const output = await perform(command, args, options, outline, stdin);
     return { output, code: 0 };
   } catch (error) {
+    if (isOlderThanOutline(error)) return fail(`this outline CLI is older than the outline (CLI schema ${SCHEMA}, outline schema ${error.schema}). Update it.`);
     return fail((error as Error).message);
   }
 }
@@ -562,7 +562,7 @@ class Outline {
   }
 
   async save(next: Doc): Promise<void> {
-    const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(liftTags(liftNoteProperties(next))), this.replica, () => this.clock.tick());
+    const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(liftWhatChanged(this.doc, next)), this.replica, () => this.clock.tick());
     if (changes.length > 0) await exchange(this.endpoint, { since: Number.MAX_SAFE_INTEGER, changes });
   }
 }

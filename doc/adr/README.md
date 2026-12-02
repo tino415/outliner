@@ -100,3 +100,4 @@ file that says so.
 91. [An attachment's size comes from the server and is shown read-only](0091-an-attachments-size-comes-from-the-server-and-is-shown-read-only.md) (extends 28 and 72)
 92. [The Capture form takes the editor's typed triggers and opens the item](0092-the-capture-form-takes-the-editors-typed-triggers.md) (extends 23)
 93. [A code node is an item whose note is one fenced block](0093-a-code-node-is-an-item-whose-note-is-one-fenced-block.md) (extends 21, amends 30, supersedes part of 21)
+94. [The outline has a schema number and the server migrates it at start](0093-the-outline-has-a-schema-number-and-the-server-migrates-it-at-start.md) (supersedes parts of 32, 67 and 72)

@@ -6,6 +6,7 @@ import { toast } from "./chrome";
 import { zoomTo } from "./navigation";
 import { Command } from "./keys";
 import { ItemId } from "./model";
+import { liftWhatChanged } from "./migrations";
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const dialog = element<HTMLDialogElement>("capture-dialog");
@@ -188,8 +189,9 @@ function file(): Captured {
   const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, linksById(input.value, picked)]));
   const result = capture(doc(), template, linksById(text.value.trim(), picked), properties, new Date());
   dialog.close();
-  commitAndRender(result.doc, null);
-  return result;
+  const lifted = { ...result, doc: liftWhatChanged(doc(), result.doc) };
+  commitAndRender(lifted.doc, null);
+  return lifted;
 }
 
 function askedInputs(): NodeListOf<HTMLInputElement> {

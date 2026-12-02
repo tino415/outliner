@@ -420,3 +420,15 @@ test.describe("Open in the Capture form", () => {
     await expect(page.locator("#title")).toHaveText("Notes");
   });
 });
+
+test("a capture whose text holds a #tag has it as a property at once", async ({ page }) => {
+  await freshOutline(page, TEMPLATES);
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("n");
+  await page.keyboard.press("i");
+  await page.keyboard.type("Paint the fence #garden");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#capture-dialog")).toBeHidden();
+  await expect(row(page, "Paint the fence").locator(".props .tag-chip")).toHaveText("#garden");
+  await expectOutline(page, "Templates\n  Meal\n  Idea\nFood\n  Monday\nIdeas\n  Paint the fence #garden\n  older idea");
+});

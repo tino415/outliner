@@ -1,6 +1,7 @@
 import { ItemId, ROOT } from "../model";
 import { SEALED_NOTE, isSealed, privateKeyInNote } from "../notes";
 import { Change, Field, Replica, allChanges, merge } from "./replica";
+import { SCHEMA } from "../migrations";
 
 /*
  * Private items at the sync boundary (doc/adr/0029). The local replica holds
@@ -74,11 +75,13 @@ export interface Merged {
   unreadable: ItemId[];
   /** Items this device made public that arrived with items inside, still private elsewhere: to publish. */
   stranded: ItemId[];
+  /** The lowest schema among the seals opened, SCHEMA when none was older: what is inside an older one is migrated again. */
+  schema: number;
 }
 
 /** Merges changes from the server, opening each sealed note this device has the key for. */
 export async function mergeIncoming(replica: Replica, changes: Change[], keyring: Keyring, known: ReadonlySet<ItemId> = new Set()): Promise<Merged> {
-  const merged: Merged = { accepted: [], reseal: [], opened: [], unreadable: [], stranded: [] };
+  const merged: Merged = { accepted: [], reseal: [], opened: [], unreadable: [], stranded: [], schema: SCHEMA };
   for (const change of changes) {
     const sealed = change.field === "note" && typeof change.value === "string" ? SEALED_NOTE.exec(change.value) : null;
     const key = sealed && keyring[sealed[1]];
@@ -86,11 +89,13 @@ export async function mergeIncoming(replica: Replica, changes: Change[], keyring
       merged.accepted.push(...merge(replica, [change]));
       continue;
     }
-    const inside = await open(change.item, key, sealed[2]).catch(() => null);
-    if (!inside) {
+    const seal = await open(change.item, key, sealed[2]).catch(() => null);
+    if (!seal) {
       merged.unreadable.push(change.item);
       continue;
     }
+    const inside = seal.changes;
+    merged.schema = Math.min(merged.schema, seal.schema);
     const current = replica[change.item]?.note;
     if (current && typeof current.value === "string" && isSealed(current.value)) delete replica[change.item].note;
     merged.accepted.push(...merge(replica, inside));
@@ -116,7 +121,7 @@ export function sealedIn(replica: Replica): Change[] {
 async function opened(change: Change, keyring: Keyring): Promise<Change[] | null> {
   const sealed = change.field === "note" && typeof change.value === "string" ? SEALED_NOTE.exec(change.value) : null;
   const key = sealed && keyring[sealed[1]];
-  return key ? open(change.item, key, sealed[2]).catch(() => null) : null;
+  return key ? open(change.item, key, sealed[2]).then((seal) => seal.changes, () => null) : null;
 }
 
 function hasNewerThan(mine: Change[], theirs: Change[]): boolean {
@@ -218,15 +223,23 @@ class Privacy {
 
 async function seal(root: ItemId, name: string, key: string, changes: Change[]): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const packed = await squeeze(new TextEncoder().encode(JSON.stringify(changes)));
+  const packed = await squeeze(new TextEncoder().encode(JSON.stringify({ schema: SCHEMA, changes } satisfies Seal)));
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(root) }, await importKey(key), packed);
   return `🔒private:1:${name}:${toBase64(concat(iv, new Uint8Array(encrypted)))}`;
 }
 
-async function open(root: ItemId, key: string, sealed: string): Promise<Change[]> {
+/** What a seal holds: the fields inside, and the schema they were sealed at (doc/adr/0093). */
+interface Seal {
+  schema: number;
+  changes: Change[];
+}
+
+/** A seal from before schemas holds the bare list of changes, at schema 0. */
+async function open(root: ItemId, key: string, sealed: string): Promise<Seal> {
   const bytes = fromBase64(sealed);
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: new TextEncoder().encode(root) }, await importKey(key), bytes.slice(12));
-  return JSON.parse(new TextDecoder().decode(await unsqueeze(new Uint8Array(plain))));
+  const parsed = JSON.parse(new TextDecoder().decode(await unsqueeze(new Uint8Array(plain)))) as Seal | Change[];
+  return Array.isArray(parsed) ? { schema: 0, changes: parsed } : parsed;
 }
 
 function importKey(key: string): Promise<CryptoKey> {

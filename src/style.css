@@ -1904,7 +1904,8 @@ body:has(.page.with-board) {
 }
 
 .sync-status[data-status="refused"] span,
-.sync-status[data-status="rejected"] span {
+.sync-status[data-status="rejected"] span,
+.sync-status[data-status="outdated"] span {
   background: light-dark(#c4362b, #ff8a80);
 }
 

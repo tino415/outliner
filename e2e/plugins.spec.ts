@@ -207,3 +207,12 @@ test("an approved plugin still runs after its block is moved out, with no new ap
   await page.getByRole("button", { name: "Plugins…" }).click();
   await expect(page.locator("#plugins-dialog")).toContainText("Approved, running here");
 });
+
+test("a plugin's setText with a #tag leaves the tag as a property", async ({ page }) => {
+  const tagger = ["Tagger | :plugin: tagger", "```js", 'outline.command("Mark done", async (item) => outline.setText(item.id, item.text + " #done"))', "```"].join("; ");
+  await freshOutline(page, `${tagger}\nhello`);
+  await approveAll(page);
+  await runCommand(page, "hello", "tagger: mark done");
+  await expect(row(page, "hello").locator(".props .tag-chip")).toHaveText("#done");
+  await expectOutline(page, "Tagger\nhello #done");
+});

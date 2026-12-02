@@ -4,6 +4,7 @@ import { Server } from "node:http";
 import { createSyncServer } from "../server/app";
 import { Store } from "../server/store";
 import { run } from "../cli/run";
+import { MIGRATIONS } from "../src/migrations";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -790,5 +791,30 @@ describe("outline CLI", () => {
     await vi.waitFor(() => expect(lines.map((line) => JSON.parse(line).id)).toEqual([plain]), { timeout: 3000 });
     stop.abort();
     await watching;
+  });
+});
+
+describe("outline CLI and the outline's schema", () => {
+  it("exits 1 when the outline is at a schema above the CLI's", async () => {
+    const ahead = new Store(":memory:", [...MIGRATIONS, (doc) => doc]);
+    const aheadServer = createSyncServer({ store: ahead, token, origins: ["*"] });
+    await new Promise<void>((resolve) => aheadServer.listen(0, "127.0.0.1", resolve));
+    const result = await run(["show"], { OUTLINE_SERVER: `http://127.0.0.1:${(aheadServer.address() as AddressInfo).port}`, OUTLINE_TOKEN: token });
+    await new Promise((resolve) => aheadServer.close(resolve));
+    ahead.close();
+    expect(result).toEqual({ output: "outline: this outline CLI is older than the outline (CLI schema 1, outline schema 2). Update it.", code: 1 });
+  });
+
+  it("lifts the tags of the item it adds and leaves a tag another item still writes in its title", async () => {
+    store.write([
+      { item: "old", field: "text", value: "Old #b", clock: "0" },
+      { item: "old", field: "parent", value: "root", clock: "0" },
+      { item: "old", field: "position", value: "a", clock: "0" },
+    ]);
+    const added = (await outline('add "New #a"')).trim().split(/\s+/)[0];
+    const fields = (item: string) => Object.fromEntries(store.changesAfter(0).filter((each) => each.item === item).map((each) => [each.field, each.value]));
+    expect(fields(added)).toMatchObject({ text: "New", "prop:tags": "a" });
+    expect(fields("old").text).toBe("Old #b");
+    expect(fields("old")["prop:tags"]).toBeUndefined();
   });
 });

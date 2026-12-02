@@ -6,6 +6,11 @@ import { createHash } from "node:crypto";
 import { MAX_FILE, createSyncServer } from "../server/app";
 import { Store } from "../server/store";
 import { Change } from "../src/sync/replica";
+import { MIGRATIONS, Migration, SCHEMA } from "../src/migrations";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync } from "node:fs";
 
 const token = "test-token-0123456789";
 let server: Server;
@@ -25,7 +30,7 @@ afterEach(async () => {
 });
 
 function sync(body: unknown, headers: Record<string, string> = { Authorization: `Bearer ${token}` }) {
-  return fetch(`${base}/sync`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  return fetch(`${base}/sync`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ schema: SCHEMA, ...(body as object) }) });
 }
 
 const change = (item: string, value: string, clock: string): Change => ({ item, field: "text", value, clock });
@@ -37,10 +42,10 @@ describe("sync server", () => {
     expect(first.changes.map((c: Change) => c.value)).toEqual(["one", "two"]);
 
     const second = await (await sync({ since: 2, changes: [change("a", "uno", "2")] })).json();
-    expect(second).toEqual({ seq: 3, changes: [change("a", "uno", "2")] });
+    expect(second).toEqual({ seq: 3, changes: [change("a", "uno", "2")], schema: SCHEMA });
 
     const nothingNew = await (await sync({ since: 3, changes: [] })).json();
-    expect(nothingNew).toEqual({ seq: 3, changes: [] });
+    expect(nothingNew).toEqual({ seq: 3, changes: [], schema: SCHEMA });
   });
 
   it("answers 200 to a push that renames Bookmarks, drops that field and keeps the rest", async () => {
@@ -113,6 +118,98 @@ describe("sync server", () => {
     expect(second.changesAfter(0)).toEqual([change("a", "kept", "1")]);
     second.close();
     rmSync(file);
+  });
+});
+
+describe("the outline's schema", () => {
+  it("refuses a request without a schema with 409 and writes none of its changes", async () => {
+    const response = await sync({ since: 0, changes: [change("a", "sent by an older app", "1")], schema: undefined });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This app is older than the outline. Reload it to sync again.", schema: SCHEMA });
+    expect(store.latestSeq()).toBe(0);
+  });
+
+  it("refuses a request above the outline's schema with 409", async () => {
+    const response = await sync({ since: 0, changes: [change("a", "sent by a newer app", "1")], schema: SCHEMA + 1 });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This app is newer than the outline. It syncs again once the server is updated.", schema: SCHEMA });
+    expect(store.latestSeq()).toBe(0);
+  });
+
+  it("names the outline's schema in every answer", async () => {
+    expect((await (await sync({ since: 0, changes: [] })).json()).schema).toBe(SCHEMA);
+  });
+});
+
+describe("migrating at start", () => {
+  let directory: string;
+  let file: string;
+  const titled = (item: string, text: string, clock: string): Change[] => [change(item, text, clock), { item, field: "parent", value: "root", clock }, { item, field: "position", value: "a", clock }];
+  const atSchemaZero = (changes: Change[]) => {
+    const old = new Store(file, []);
+    old.write(changes);
+    old.close();
+  };
+  const rows = (table: string) => {
+    const db = new DatabaseSync(file);
+    const found = db.prepare(`select item, field, value, clock from ${table} order by item, field`).all();
+    db.close();
+    return found;
+  };
+  const storedSchema = () => {
+    const db = new DatabaseSync(file);
+    const row = db.prepare("select value from meta where key = 'schema'").get() as { value: string } | undefined;
+    db.close();
+    return row?.value;
+  };
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "outline-migrate-"));
+    file = join(directory, "outline.db");
+  });
+  afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+  it("lifts the #tag in a title of a database at schema 0 and ends at SCHEMA", () => {
+    atSchemaZero(titled("a", "Buy milk #errand", "1"));
+    const migrated = new Store(file);
+    expect(migrated.schema()).toBe(SCHEMA);
+    const fields = Object.fromEntries(migrated.changesAfter(0).filter((each) => each.item === "a").map((each) => [each.field, each.value]));
+    migrated.close();
+    expect(fields.text).toBe("Buy milk");
+    expect(fields["prop:tags"]).toBe("errand");
+  });
+
+  it("keeps the fields as they were in fields_before_migration", () => {
+    atSchemaZero(titled("a", "Buy milk #errand", "1"));
+    const before = rows("fields");
+    new Store(file).close();
+    expect(rows("fields_before_migration")).toEqual(before);
+  });
+
+  it("leaves the fields and the schema as they were when a migration throws", () => {
+    atSchemaZero(titled("a", "Buy milk #errand", "1"));
+    const before = rows("fields");
+    const throws: Migration = () => {
+      throw new Error("broken migration");
+    };
+    expect(() => new Store(file, [...MIGRATIONS, throws])).toThrow("broken migration");
+    expect(rows("fields")).toEqual(before);
+    expect(storedSchema()).toBeUndefined();
+  });
+
+  it("refuses to open a database at a schema above its migrations", () => {
+    new Store(file, [...MIGRATIONS, (doc) => doc]).close();
+    expect(() => new Store(file, MIGRATIONS)).toThrow("the outline is at schema 2, this server writes schema 1");
+  });
+
+  it("leaves latestSeq as it was on a second open", () => {
+    atSchemaZero(titled("a", "Buy milk #errand", "1"));
+    const first = new Store(file);
+    const seq = first.latestSeq();
+    first.close();
+    const second = new Store(file);
+    expect(second.latestSeq()).toBe(seq);
+    second.close();
   });
 });
 
