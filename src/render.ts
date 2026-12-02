@@ -7,8 +7,8 @@ import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
 import { isSettingsItem } from "./insertLists";
 import { escape, itemLabel, renderCode, renderItemText, renderNote, shortLabel } from "./inline";
-import { CodeNode, codeNodeOf, lineCountLabel, shownLanguage } from "./codeNodes";
-import { noteEditorHtml, shownNote } from "./noteEditor";
+import { CodeNode, lineCountLabel, shownLanguage } from "./codeNodes";
+import { codeShownFor, noteEditorHtml, shownNote } from "./noteEditor";
 import { isSealed } from "./notes";
 import { countLabel } from "./counts";
 import { pluginsMayHaveChanged } from "./pluginHost";
@@ -94,7 +94,7 @@ function renderHead(): void {
   ui.title.classList.toggle("empty", item.text === "");
   ui.titleProps.dataset.id = item.id;
   ui.titleProps.innerHTML = propertyChipsHtml(item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
-  const code = codeNodeOf(item);
+  const code = codeShownFor(item);
   renderTitleNoteAs(code);
   ui.titleNote.contentEditable = isSealed(item.note) ? "false" : "plaintext-only";
   if (document.activeElement !== ui.titleNote || ui.titleNote.textContent !== shownNote(item)) ui.titleNote.innerHTML = code ? renderCode(code.code) : renderNote(item.note);
@@ -291,7 +291,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   const cells = cellsOf(id);
   const results = ownFormulaResults(id);
   const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + mirroredChildrenHtml(doc(), id, filter()) : null;
-  const code = mirror === null ? codeNodeOf(item) : null;
+  const code = mirror === null ? codeShownFor(item) : null;
   const foldedCode = code !== null && item.collapsed;
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);

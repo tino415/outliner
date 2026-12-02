@@ -5,8 +5,7 @@ import { countLabel } from "./counts";
 import { escape, renderItemText } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
 import { bulletMark, inResults, ownFormulaResults } from "./render";
-import { noteEditorHtml } from "./noteEditor";
-import { codeNodeOf } from "./codeNodes";
+import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { agendaShown } from "./agenda";
@@ -68,7 +67,7 @@ function isPictureOnCard(id: ItemId): boolean {
 }
 
 function isCodeNode(id: ItemId): boolean {
-  return codeNodeOf(doc().items[id]) !== null;
+  return codeShownFor(doc().items[id]) !== null;
 }
 
 function shownAttachment(id: ItemId): AttachmentTitle | null {

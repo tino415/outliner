@@ -39,7 +39,7 @@ function isJavaScript(language: string | undefined): boolean {
 
 /** The first ```js or ```javascript block of a note. */
 export function codeOf(note: string): string | null {
-  const match = /^[ \t]*```(?:js|javascript)[ \t]*\n([\s\S]*?)^[ \t]*```/m.exec(note);
+  const match = /^[ \t]*```[ \t]*(?:js|javascript)(?:[ \t][^`\n]*)?\n([\s\S]*?)^[ \t]*```/m.exec(note);
   return match ? match[1] : null;
 }
 

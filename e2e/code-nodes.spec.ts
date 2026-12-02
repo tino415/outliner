@@ -137,3 +137,13 @@ test("Move code blocks to children moves two blocks in order, and one undo bring
   await expectOutline(page, "errors");
   await expect.poll(() => storedNote(page, "i0")).toBe(note);
 });
+
+test("Backspace in empty code makes the item an ordinary one, the caret in its title", async ({ page }) => {
+  await freshOutline(page, "snippet | ```js; ```\nnext");
+  await code(page, "snippet").click();
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".item.code-node")).toHaveCount(0);
+  await expect.poll(() => storedNote(page, "i0")).toBe("");
+  await page.keyboard.type("!");
+  await expectOutline(page, "snippet!\nnext");
+});

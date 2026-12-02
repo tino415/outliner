@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftNoteProperties, liftTags, setItemProperty, setNote } from "../src/model";
-import { codeNodeOf, languagesIn, moveCodeBlocksToChildren, noteOfCode, withLanguage } from "../src/codeNodes";
+import { codeNodeOf, languagesIn, lineCountLabel, moveCodeBlocksToChildren, noteOfCode, withLanguage } from "../src/codeNodes";
 
 function itemWithNote(note: string): { doc: Doc; id: ItemId } {
   const added = appendChild(emptyDoc(), ROOT, "snippet");
@@ -44,6 +44,16 @@ describe("a code node", () => {
     expect(withLanguage("```\nx\n```", "nix")).toBe("```nix\nx\n```");
     expect(withLanguage("```js\nx\n```", "text")).toBe("```\nx\n```");
     expect(withLanguage("```js\nx\n```", "")).toBe("```\nx\n```");
+  });
+
+  it("keeps the indentation and the rest of the opening line when it takes a language", () => {
+    expect(withLanguage("  ```js title=demo\n  x\n  ```", "ts")).toBe("  ```ts title=demo\n  x\n  ```");
+    expect(withLanguage("  ```js title=demo\n  x\n  ```", "text")).toBe("  ```\n  x\n  ```");
+  });
+
+  it("counts no lines in empty code", () => {
+    expect(lineCountLabel(codeNodeOfNote("```js\n```")!)).toBe("js · 0 lines");
+    expect(lineCountLabel(codeNodeOfNote("```js\na\n```")!)).toBe("js · 1 line");
   });
 });
 

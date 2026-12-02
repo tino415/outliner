@@ -39,12 +39,13 @@ export function noteOfCode(openingLine: string, code: string): string {
 
 export function withLanguage(note: string, language: string): string {
   const named = language.trim() === NO_LANGUAGE ? "" : language.trim();
-  const [, ...rest] = note.split("\n");
-  return ["```" + named, ...rest].join("\n");
+  const [opening, ...rest] = note.split("\n");
+  const [, fence, info] = /^([ \t]*```)[ \t]*[^\s`]*(.*)$/.exec(opening)!;
+  return [fence + named + (named === "" ? "" : info), ...rest].join("\n");
 }
 
 export function lineCountLabel(node: CodeNode): string {
-  const lines = node.code.split("\n").length;
+  const lines = node.code === "" ? 0 : node.code.split("\n").length;
   return `${shownLanguage(node)} · ${lines} ${lines === 1 ? "line" : "lines"}`;
 }
 

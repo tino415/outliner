@@ -147,7 +147,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedTags(editor.dataset.id!);
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
-    if (isNoteEditor(editor) && codeNodeOf(item)) return void render(null);
+    if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
     editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
     if (isNoteEditor(editor)) refreshAfterNoteEdit();
     if (isNoteEditor(editor) && item.note === "") {
@@ -432,13 +432,11 @@ function isCodeEditor(editor: HTMLElement): boolean {
   return editor.classList.contains("code");
 }
 
-/** The note an editor's text stands for: a code editor shows the code alone, and its fences go back around it. */
 function noteWritten(item: Item, editorText: string): string {
   const code = codeNodeOf(item);
   return code ? noteOfCode(code.openingLine, editorText) : editorText;
 }
 
-/** The text of a note editor: an ordinary one shows the note, a code editor its code. */
 function noteFrom(editor: HTMLElement, editorText: string): string {
   return isCodeEditor(editor) ? noteWritten(doc().items[editor.dataset.id!], editorText) : editorText;
 }
@@ -453,8 +451,12 @@ function showAsNote(editor: HTMLElement): void {
 function leaveCodeEditor(editor: HTMLElement): void {
   const item = doc().items[editor.dataset.id!];
   const code = item && codeNodeOf(item);
-  if (!code) return void render(null);
+  if (!code) return renderAfterThisEvent();
   if (editor.textContent !== shownNote(item)) editor.innerHTML = renderCode(code.code);
+}
+
+function renderAfterThisEvent(): void {
+  queueMicrotask(() => render(null));
 }
 
 function isReadOnlyEditor(editor: HTMLElement): boolean {
@@ -620,6 +622,7 @@ export const actions = {
   backspace(c: EditorContext): boolean | void {
     if (!c.atStart || c.isTitle) return false;
     if (c.inNote) {
+      if (isCodeEditor(c.editor) && c.length === 0) return dropEmptyCode(c.id);
       if (doc().items[c.id].note !== "") return false;
       actions.toggleNote(c);
       return;
@@ -737,6 +740,7 @@ export const actions = {
       return;
     }
     if (c.id !== ROOT && item.text === "" && item.note === "" && item.children.length === 0) return turnIntoCodeNode(c.id, "");
+    if (c.inAgenda) return;
     if (refusedAsReadOnly([c.id], "children")) return;
     const created = insertChild(setCollapsed(doc(), c.id, false), c.id, newChildIndex(doc(), c.id));
     commitAndRender(setNote(created.doc, created.id, emptyCodeNote("")), { id: created.id, offset: 0, inNote: true });
@@ -866,7 +870,7 @@ export const actions = {
   makePrivate: onItem((c) => choosePrivacy(c.id)),
 
   attachFile: onItem((c) => {
-    const spot = c.inNote ? { id: c.id, offset: c.start } : undefined;
+    const spot = c.inNote && !isCodeEditor(c.editor) ? { id: c.id, offset: c.start } : undefined;
     void pickFiles().then((files) => (files.length > 0 ? attachFilesTo(c.id, files, spot) : undefined));
   }),
 
@@ -1113,11 +1117,17 @@ function turnIntoCodeNode(id: ItemId, language: string): void {
   commitAndRender(setNote(setText(doc(), id, ""), id, emptyCodeNote(language)), { id, offset: 0, inNote: true });
 }
 
+function dropEmptyCode(id: ItemId): void {
+  if (refusedAsReadOnly([id], "note")) return;
+  commitAndRender(setNote(doc(), id, ""), { id, offset: END });
+}
+
 interface LanguageChoice extends PaletteOption {
   language: string;
 }
 
 export function pickCodeLanguage(id: ItemId): void {
+  if (refusedAsReadOnly([id], "note")) return;
   openPalette({
     placeholder: "Language…",
     hint: "↑ ↓ or Ctrl N / P to choose · Enter to set",

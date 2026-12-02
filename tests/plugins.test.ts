@@ -19,6 +19,7 @@ describe("plugins", () => {
     expect(plugin).toMatchObject({ name: "shout", code: CODE, approval: null });
     expect(pluginsIn(withPlugin(":plugin: shout\nno code"))).toEqual([]);
     expect(codeOf("```javascript\nx()\n```")).toBe("x()\n");
+    expect(codeOf("``` js title\nx()\n```")).toBe("x()\n");
   });
 
   it("run only with an approval made by a trusted device for exactly this code", async () => {
