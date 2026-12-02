@@ -13,11 +13,11 @@ export interface RunningServer {
 const graceBeforeKilling = 3000;
 const startupTimeout = 15000;
 
-/** A sync server of its own for one test: the bundled build, a fresh database, a port the system picks; `migrationsAhead` puts its schema above the build's. */
+/** A sync server of its own for one test: the bundled build, a fresh database, a port the system picks; `migrationsAhead` runs the test-only build with its schema that many above the build's. */
 export async function startSyncServer({ migrationsAhead = 0 } = {}): Promise<RunningServer> {
   const directory = mkdtempSync(join(tmpdir(), "outline-sync-"));
   const token = `e2e-token-${randomUUID()}`;
-  const child: ChildProcess = spawn("node", ["dist-node/server.mjs"], {
+  const child: ChildProcess = spawn("node", [migrationsAhead > 0 ? "dist-node/test-server.mjs" : "dist-node/server.mjs"], {
     env: { ...process.env, PORT: "0", HOST: "127.0.0.1", OUTLINE_TOKEN: token, OUTLINE_DB: join(directory, "outline.db"), OUTLINE_TEST_EXTRA_MIGRATIONS: String(migrationsAhead) },
     stdio: ["ignore", "pipe", "inherit"],
   });
