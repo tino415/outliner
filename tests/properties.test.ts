@@ -11,7 +11,7 @@ import {
   parseColumns,
 } from "../src/properties";
 import { propertiesOf, splitPropertyLines } from "../src/notes";
-import { parseDoc } from "../src/storage";
+import { parseDoc } from "../src/parsedDoc";
 import { parseSyncRequest } from "../src/sync/protocol";
 
 function idOf(doc: Doc, text: string): ItemId {

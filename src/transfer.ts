@@ -2,7 +2,7 @@ import { Doc, Item, ItemId, ROOT, appendChild, buildDoc, emptyDoc, insertChild, 
 import { escape } from "./inline";
 import { linksAsLabels } from "./references";
 import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./notes";
-import { parseDoc } from "./storage";
+import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
 
 export function exportJson(doc: Doc): string {
