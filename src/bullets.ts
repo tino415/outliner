@@ -6,6 +6,7 @@ interface DragHost {
   zoomInto: (id: ItemId) => void;
   move: (next: Doc, id: ItemId) => void;
   openMenu: (id: ItemId, anchor: HTMLElement, byTouch: boolean) => void;
+  shiftSelect: (rowEditor: HTMLElement) => void;
 }
 
 export interface Drop {
@@ -26,14 +27,15 @@ const LONG_PRESS_MS = 450;
 
 /**
  * Bullets are handles: a press that does not move is a click that zooms in,
- * a press that moves drags the item, and a long touch or a right click opens
- * the item's menu.
+ * a press that moves drags the item, a Shift press selects as Shift-click on
+ * the row does, and a long touch or a right click opens the item's menu.
  */
 export function enableBulletHandles(outline: HTMLElement, host: DragHost, places: DropPlaces): void {
   outline.addEventListener("pointerdown", (event) => {
     const bullet = (event.target as HTMLElement).closest<HTMLElement>(".bullet");
     if (!bullet || event.button !== 0) return;
     event.preventDefault();
+    if (event.shiftKey) return shiftSelectRowOf(bullet, host);
     const source = bullet.closest<HTMLElement>(".item")!;
     trackPointer(event, bullet, source, places, host);
   });
@@ -46,6 +48,11 @@ export function enableBulletHandles(outline: HTMLElement, host: DragHost, places
     if (buttonStillDown) window.addEventListener("pointerup", () => setTimeout(open), { once: true });
     else open();
   });
+}
+
+function shiftSelectRowOf(bullet: HTMLElement, host: DragHost) {
+  const rowEditor = bullet.closest(".row")?.querySelector<HTMLElement>(".text[data-id]");
+  if (rowEditor) host.shiftSelect(rowEditor);
 }
 
 function trackPointer(start: PointerEvent, bullet: HTMLElement, source: HTMLElement, places: DropPlaces, host: DragHost) {

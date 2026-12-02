@@ -254,6 +254,36 @@ test("on a board Shift-click selects the cards between two cards and no text", {
   await expect(text("draft")).toHaveCount(0);
 });
 
+test("Shift-click on a bullet selects the rows and does not zoom", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "a\nb\nc\nd");
+  await clickEnd(page, "a");
+  const address = page.url();
+  await row(page, "c").locator(".bullet").click({ modifiers: ["Shift"] });
+  await expect(page.locator(".item.selected")).toHaveCount(3);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+  await expect(row(page, "d")).toBeVisible();
+  expect(page.url()).toBe(address);
+});
+
+test("with a selection, Shift-click on a bullet extends it", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "a\nb\nc\nd");
+  await clickEnd(page, "a");
+  await page.keyboard.press("Shift+ArrowDown");
+  const address = page.url();
+  await row(page, "d").locator(".bullet").click({ modifiers: ["Shift"] });
+  await expect(page.locator(".item.selected")).toHaveCount(4);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+  expect(page.url()).toBe(address);
+});
+
+test("Shift-click on the bullet of the item being edited selects that item", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "a\nb\nc");
+  await clickEnd(page, "b");
+  await row(page, "b").locator(".bullet").click({ modifiers: ["Shift"] });
+  await expect(page.locator(".item.selected")).toHaveCount(1);
+  await expect(row(page, "b").locator("xpath=..")).toHaveClass(/selected/);
+});
+
 test("copying a selection without the clipboard API keeps the selection", async ({ page }) => {
   await freshOutline(page, "a\nb\nc");
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
