@@ -37,11 +37,11 @@ export function liftWhatIsWrittenInText(doc: Doc): Doc {
   return liftWrittenText(doc, Object.keys(doc.items));
 }
 
-/** Lifts the items `after` changed or added since `before`, as leaving an editor does. */
-export function liftWhatChanged(before: Doc, after: Doc): Doc {
+/** Lifts the items `after` changed or added since `before`, as leaving an editor does; the one still being typed in is lifted when its editor is left. */
+export function liftWhatChanged(before: Doc, after: Doc, typingIn?: ItemId): Doc {
   return liftWrittenText(
     after,
-    Object.keys(after.items).filter((id) => before.items[id] !== after.items[id]),
+    Object.keys(after.items).filter((id) => id !== typingIn && before.items[id] !== after.items[id]),
   );
 }
 

@@ -82,6 +82,13 @@ let unsavedDoc: Doc | null = null;
 let writing: { doc: Doc; save: number | null } | null = null;
 let writeDone: Promise<void> = Promise.resolve();
 
+let schemaOfDoc = SCHEMA;
+
+/** The schema the outline saved from now on is written in: a synced device's stays at the one it last ran the migrations for (doc/adr/0093). */
+export function docIsAtSchema(schema: number): void {
+  schemaOfDoc = schema;
+}
+
 /** Starts writing at once, since a write begun while the page unloads may be dropped; edits made during a write are written together after it. */
 export function saveDocSoon(doc: Doc): void {
   unsavedDoc = doc;
@@ -119,7 +126,7 @@ async function saveDoc(doc: Doc): Promise<void> {
 async function storeOutline(write: { doc: Doc; save: number | null }): Promise<void> {
   await updateStored("doc", (current) => {
     write.save = ((current as StoredOutline | null)?.save ?? 0) + 1;
-    return { ...withoutKeptAbouts(write.doc), save: write.save, schema: SCHEMA } satisfies StoredOutline;
+    return { ...withoutKeptAbouts(write.doc), save: write.save, schema: schemaOfDoc } satisfies StoredOutline;
   });
 }
 

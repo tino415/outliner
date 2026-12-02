@@ -472,9 +472,9 @@ async function onServer(target: RunningServer, changes: Change[] = [], schema = 
   return response.json();
 }
 
-/** A device whose stored copy is at schema 0, holding a title with a #tag it has not sent yet, reloaded and synced. */
-async function afterFirstSyncOnNewSchema(browser: Browser): Promise<Page> {
-  const one = await device(browser, "Soup");
+/** A device whose stored copy is at schema 0, holding a title with a #tag it has not sent yet, reloaded and synced; `offline` runs before it goes back online. */
+async function afterFirstSyncOnNewSchema(browser: Browser, offline: (page: Page) => Promise<void> = async () => undefined): Promise<Page> {
+  const one = await device(browser, "Soup\nBread");
   await connect(one);
   await synced(one);
   await one.context().setOffline(true);
@@ -485,7 +485,8 @@ async function afterFirstSyncOnNewSchema(browser: Browser): Promise<Page> {
   sync.pending.push(edit);
   await storeValue(one, "sync", { ...sync, schema: 0 }, { announce: false });
   await one.reload();
-  await expectOutline(one, "Soup #hot");
+  await expectOutline(one, "Soup #hot\nBread");
+  await offline(one);
   await one.context().setOffline(false);
   await syncNow(one);
   await synced(one);
@@ -503,8 +504,14 @@ test("an unsent title holding a #tag from a stored copy at schema 0 has the tag 
 });
 
 test("undo after a device's migration run does not bring the #tag back into the title", async ({ browser }) => {
-  const one = await afterFirstSyncOnNewSchema(browser);
+  const one = await afterFirstSyncOnNewSchema(browser, async (page) => {
+    await clickEnd(page, "Bread");
+    await page.keyboard.type(" rolls");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  });
+  await expect(row(one, "Soup").locator(".props .tag-chip")).toHaveText("#hot");
   await one.keyboard.press("ControlOrMeta+z");
+  await expectOutline(one, "Soup #hot\nBread rolls");
   await expect(row(one, "Soup").locator(".props .tag-chip")).toHaveText("#hot");
 });
 

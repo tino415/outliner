@@ -147,7 +147,7 @@ function migrateThisDevice(from: number): boolean {
   const before = doc();
   const migrated = migratedDoc(before, from);
   if (migrated === before) return true;
-  state.history.keep(migrated);
+  state.history.reset(migrated);
   saveDocSoon(migrated);
   changedHere(before, migrated, "migration");
   render(caretNow());

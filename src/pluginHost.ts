@@ -1,4 +1,5 @@
 import { $, ChangeOrigin, commitAndRender, commitFromEventHandler, doc, onChangeHere, state } from "./app";
+import { editorOf } from "./editing";
 import { problemWith } from "./checks";
 import { liftWhatChanged } from "./migrations";
 import { Doc, ItemId, insertChild, isDescendant, newChildIndex, setFlags, setItemProperty, setNote, setText } from "./model";
@@ -164,7 +165,7 @@ function perform(call: Call, plugin: Plugin): unknown {
   };
   const readable = (id: unknown): ItemId => (scope && typeof id === "string" && active!.readable.includes(id) && doc().items[id] ? id : reachable(id));
   const change = (next: Doc) => {
-    const lifted = liftWhatChanged(doc(), next);
+    const lifted = liftWhatChanged(doc(), next, editorOf(document.activeElement)?.dataset.id);
     if (active?.joining) active.joining.version = commitFromEventHandler(lifted, active.joining.version);
     else commitAndRender(lifted, null);
   };

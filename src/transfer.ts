@@ -74,7 +74,9 @@ export function importText(text: string): Doc {
   const trimmed = text.trimStart();
   if (trimmed.startsWith("{")) {
     const parsed = JSON.parse(trimmed);
-    return migratedDoc(parseDoc(JSON.stringify(parsed.doc ?? parsed)), typeof parsed.schema === "number" ? parsed.schema : 0);
+    const schema = typeof parsed.schema === "number" ? parsed.schema : 0;
+    if (schema > SCHEMA) throw new Error("the file was exported by a newer version of the app; reload it to import the file");
+    return migratedDoc(parseDoc(JSON.stringify(parsed.doc ?? parsed)), schema);
   }
   if (trimmed.startsWith("<")) return importOpml(trimmed);
   return parseIndentedText(text);

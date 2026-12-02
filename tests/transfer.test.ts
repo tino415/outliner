@@ -257,4 +257,9 @@ describe("JSON backups", () => {
     expect(item.text).toBe("Buy milk");
     expect(item.properties.tags).toBe("errand");
   });
+
+  it("from a newer build are refused", () => {
+    const newer = JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA + 1, doc: parseIndentedText("a") });
+    expect(() => importText(newer)).toThrow("the file was exported by a newer version of the app; reload it to import the file");
+  });
 });

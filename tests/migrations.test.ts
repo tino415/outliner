@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT } from "../src/model";
-import { MIGRATIONS, Migration, SCHEMA, liftWhatIsWrittenInText, migrationChanges } from "../src/migrations";
+import { MIGRATIONS, Migration, SCHEMA, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges } from "../src/migrations";
 import { Clock } from "../src/sync/clock";
 import { Change, Replica, materialize, merge } from "../src/sync/replica";
 
@@ -100,6 +100,16 @@ describe("migration 1", () => {
     expect(liftWhatIsWrittenInText(once)).toBe(once);
     expect(once.items.p.text).toBe("Diary #private");
     expect(once.items.p.note).toBe(sealedNote);
+  });
+});
+
+describe("liftWhatChanged", () => {
+  it("lifts the items a write changed, leaving the one being typed in and the unchanged ones as they are", () => {
+    const before = materialize(replicaOf(itemFields("a", { text: "Old #a" }, source), itemFields("b", { text: "Typing" }, source), itemFields("c", { text: "Plain", position: "c" }, source)));
+    const written = { items: { ...before.items, b: { ...before.items.b, text: "Typing #b" }, c: { ...before.items.c, text: "Plain #c" } } };
+    const lifted = liftWhatChanged(before, written, "b").items;
+    expect([lifted.a.text, lifted.b.text, lifted.c.text]).toEqual(["Old #a", "Typing #b", "Plain"]);
+    expect(lifted.c.properties).toEqual({ tags: "c" });
   });
 });
 

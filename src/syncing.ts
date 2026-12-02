@@ -7,7 +7,7 @@ import { $, commitAndRender, doc, onChangeHere, state } from "./app";
 import { caretNow } from "./editing";
 import { zoomFromHash, zoomTo } from "./navigation";
 import { render } from "./render";
-import { flushSave, saveDocSoon } from "./storage";
+import { docIsAtSchema, flushSave, saveDocSoon } from "./storage";
 import { toast } from "./chrome";
 import { uploadPendingFiles } from "./attachments";
 import { learnedNewFileSizes } from "./fileSizes";
@@ -61,6 +61,7 @@ let pushTimer: number | undefined;
 export function syncedDoc(): Doc | null {
   saved = restore(loaded.sync);
   if (!saved) return null;
+  docIsAtSchema(saved.schema ?? 0);
   const server = saved.server;
   const applies = ({ copy }: FoundCopy) => copy.kind === "sync" && copy.server === server;
   removeCopies(loaded.copies.filter((found) => !applies(found)));
@@ -133,6 +134,7 @@ function migrateIfBehind(state: Saved): void {
   const from = state.schema ?? 0;
   if (from >= SCHEMA || !migrate(from) || saved !== state) return;
   state.schema = SCHEMA;
+  docIsAtSchema(SCHEMA);
   write();
 }
 
@@ -232,7 +234,10 @@ export function forgetPrivate(item: string): void {
 /** Keeps track of what is private here: opened items join; one whose plain note arrived was made public elsewhere. */
 function afterMerging(state: Saved, merged: Merged): void {
   rememberPrivate(state, merged.opened);
-  if (merged.schema < (state.schema ?? 0)) state.schema = merged.schema;
+  if (merged.schema < (state.schema ?? 0)) {
+    state.schema = merged.schema;
+    docIsAtSchema(merged.schema);
+  }
   const madePublic = merged.accepted.filter((change) => change.field === "prop:private" && change.value === null);
   if (madePublic.length > 0) state.privateItems = (state.privateItems ?? []).filter((item) => !madePublic.some((change) => change.item === item));
   queueReseal(state, merged.reseal);
