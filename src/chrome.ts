@@ -402,8 +402,11 @@ function bindMenu(): void {
   });
 }
 
-/** The indent buttons press Tab and Shift-Tab, so on a board they move the card between columns. */
-const toolbarKeys: Record<string, string> = { indent: "Tab", outdent: "Shift+Tab" };
+/** The indent buttons move a card between columns on a board and indent or outdent everywhere else, column view included. */
+const toolbarMoves: Record<string, (c: EditorContext) => void> = {
+  indent: (c) => (shownView() === "board" ? actions.toColumn(c, 1) : actions.indent(c)),
+  outdent: (c) => (shownView() === "board" ? actions.toColumn(c, -1) : actions.outdent(c)),
+};
 
 const toolbarActions: Record<string, Exclude<keyof typeof actions, "toColumn">> = {
   "move-up": "moveUp",
@@ -421,7 +424,7 @@ function bindToolbar(): void {
     const editor = editorOf(document.activeElement);
     if (!action || !editor) return;
     if (action === "undo") undo();
-    else if (toolbarKeys[action]) bindingForKeys(toolbarKeys[action], "editor")?.run(editorContext(editor));
+    else if (toolbarMoves[action]) toolbarMoves[action](editorContext(editor));
     else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
   });
   keepToolbarAboveKeyboard();

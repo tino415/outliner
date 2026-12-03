@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/editing", () => ({ actions: {} }));
 vi.mock("../src/selection", () => ({ selectionActions: {} }));
 vi.mock("../src/chrome", () => ({ globalActions: {} }));
-const view = vi.hoisted(() => ({ shown: "tree" }));
+const view = vi.hoisted(() => ({ shown: "tree", withColumns: false }));
 
 vi.mock("../src/board", () => ({ shownView: () => view.shown, toggleBoard: () => {} }));
 vi.mock("../src/agenda", () => ({ openAgenda: () => {} }));
@@ -12,6 +12,8 @@ vi.mock("../src/mapView", () => ({ toggleMap: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
 vi.mock("../src/bookmarking", () => ({ openBookmark: () => {}, openBookmarkList: () => {}, bookmarkThisPage: () => {} }));
 vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
+vi.mock("../src/render", () => ({ treeWithColumnsShown: () => view.withColumns }));
+vi.mock("../src/columns", () => ({ walkFromText: () => {}, walkBackFromText: () => {} }));
 
 const { bindingFor, bindingForKeys, describeKeys, extendSequence, isPrefix, keyCommands, keyString, sequenceContinues } = await import("../src/keys");
 
@@ -167,6 +169,7 @@ describe("the view shown", () => {
 
   afterEach(() => {
     view.shown = "tree";
+    view.withColumns = false;
   });
 
   it("makes Tab indent in the outline and move a card to the next column on a board", () => {
@@ -227,5 +230,26 @@ describe("the view shown", () => {
     expect(labels()).not.toContain("Show / hide columns");
     expect(labels()).toContain("Show this page as a tree");
     expect(labels()).toContain("Show this page as a board");
+  });
+
+  it("makes Tab walk the cells in column view and leaves indenting to Mod-J Tab", () => {
+    expect(bindingFor(tab, "editor", "other")?.label).toBe("Indent");
+    expect(bindingForKeys("Mod+j Tab", "editor")?.label).toBe("Indent");
+    view.withColumns = true;
+    expect(bindingFor(tab, "editor", "other")?.label).toBe("Next cell");
+    expect(bindingFor(shiftTab, "editor", "other")?.label).toBe("Previous cell");
+    expect(bindingForKeys("Mod+j Tab", "editor")?.label).toBe("Indent");
+    expect(bindingForKeys("Mod+j Shift+Tab", "editor")?.label).toBe("Outdent");
+    expect(bindingForKeys("Tab", "selection")).not.toBeNull();
+    expect(bindingForKeys("Mod+j c", "global")?.label).toBe("Show / hide columns");
+  });
+
+  it("lists Next cell on Tab and Indent on Mod-J Tab in the help of column view", () => {
+    view.withColumns = true;
+    const rows = describeKeys().split(`<div class="help-label">`);
+    const indent = rows.find((each) => each.startsWith("Indent"))!;
+    expect(rows.find((each) => each.startsWith("Next cell"))).toContain("<kbd>Tab</kbd>");
+    expect(indent).toContain(`<kbd>Ctrl</kbd><kbd>J</kbd> <kbd>Tab</kbd>`);
+    expect(indent).not.toMatch(/help-keys"><kbd>Tab<\/kbd>/);
   });
 });
