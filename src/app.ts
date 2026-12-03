@@ -9,7 +9,7 @@ import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
 import { sidewaysDrops, sidewaysShown } from "./sideways";
 import { mapDrops, mapShown } from "./mapView";
-import { bindEditorEvents, caretNow, editorOf } from "./editing";
+import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
@@ -23,6 +23,7 @@ import { today } from "./dates";
 import { liveMirrorTarget } from "./mirrors";
 import { boardDrops } from "./board";
 import { keepBookmarksItem, refusedAsKept } from "./bookmarking";
+import { startSelection } from "./selection";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -80,6 +81,7 @@ export function start(): void {
       flashRow(id);
     },
     openMenu: openItemMenu,
+    shiftSelect: (rowEditor: HTMLElement) => shiftClickRow(rowEditor) || startSelection(rowEditor.dataset.id!, rowEditor.dataset.id!),
   };
   enableBulletHandles(ui.tree, bullets, dropsOfShownView(treeDrops(ui.tree)));
   enableBulletHandles(ui.board, bullets, boardDrops);

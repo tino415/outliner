@@ -173,28 +173,8 @@ export function bindEditorEvents(): void {
   document.addEventListener("mousedown", (event) => {
     const target = event.target as HTMLElement;
     const editor = editorOf(target);
-    const inSelectableRows = (element: HTMLElement) => ui.tree.contains(element) || ui.board.contains(element);
     const clickedRow = editor && inSelectableRows(editor) && !isNoteEditor(editor) ? editor : null;
-    if (event.shiftKey && clickedRow) {
-      const focused = editorOf(document.activeElement);
-      if (state.selection) {
-        event.preventDefault();
-        state.selection = { ...state.selection, head: clickedRow.dataset.id! };
-        paintSelection();
-        return;
-      }
-      if (!focused) {
-        event.preventDefault();
-        (document.activeElement as HTMLElement | null)?.blur();
-        startSelection(clickedRow.dataset.id!, clickedRow.dataset.id!);
-        return;
-      }
-      if (inSelectableRows(focused) && focused !== clickedRow) {
-        event.preventDefault();
-        startSelection(focused.dataset.id!, clickedRow.dataset.id!);
-        return;
-      }
-    }
+    if (event.shiftKey && clickedRow && shiftClickRow(clickedRow)) return event.preventDefault();
     if (!target.closest("#toolbar, #toast")) clearSelection();
     if (!editor || document.activeElement === editor) return;
     if (target.closest("a.link, .tag, .kind, .ref, .date")) event.preventDefault();
@@ -417,6 +397,29 @@ export function insertText(text: string): void {
   } finally {
     insertingText = false;
   }
+}
+
+export function shiftClickRow(row: HTMLElement): boolean {
+  const focused = editorOf(document.activeElement);
+  if (state.selection) {
+    state.selection = { ...state.selection, head: row.dataset.id! };
+    paintSelection();
+    return true;
+  }
+  if (!focused) {
+    (document.activeElement as HTMLElement | null)?.blur();
+    startSelection(row.dataset.id!, row.dataset.id!);
+    return true;
+  }
+  if (inSelectableRows(focused) && focused !== row) {
+    startSelection(focused.dataset.id!, row.dataset.id!);
+    return true;
+  }
+  return false;
+}
+
+function inSelectableRows(element: HTMLElement): boolean {
+  return ui.tree.contains(element) || ui.board.contains(element);
 }
 
 export function editorOf(target: EventTarget | null): HTMLElement | null {
