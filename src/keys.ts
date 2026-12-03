@@ -11,6 +11,8 @@ import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
 import { Doc } from "./model";
+import { treeWithColumnsShown } from "./render";
+import { walkBackFromText, walkFromText } from "./columns";
 import { CommandName, LostKeys, PREFIX, Refusal, applyShortcuts, chooseShortcuts, shortcutSettingsIn } from "./shortcuts";
 
 /** Where a global shortcut applies, judged by what has focus. */
@@ -23,7 +25,7 @@ interface Shortcut {
   hidden?: boolean;
   /** Text typed in an item that does the same, shown in the palettes in place of the keys. */
   typed?: string;
-  where: View[] | "any";
+  where: Place[] | "any";
 }
 
 interface EditorBinding extends Shortcut {
@@ -99,16 +101,25 @@ const global = (name: CommandName | undefined, keys: string[], label: string, re
   where: "any",
 });
 
-const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways", "map"] });
-const inOutline = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree"] });
+/** Where a binding applies: a view of the page, or the page's tree with its property columns shown. */
+type Place = View | "columns";
+
+const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map"] });
+const whereTabIndents = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways", "map"] });
+const inOutline = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns"] });
+const inColumns = <B extends Binding>(binding: B): B => ({ ...binding, where: ["columns"] });
 const onBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["board"] });
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 const defaultBindings: Binding[] = [
   typing(["Enter"], "New item, or split at the caret", (c) => actions.enter(c)),
-  whereRowsNest(fixed(["Tab"], "Indent", (c) => actions.indent(c))),
-  whereRowsNest(fixed(["Shift+Tab"], "Outdent", (c) => actions.outdent(c))),
+  whereTabIndents(fixed(["Tab"], "Indent", (c) => actions.indent(c))),
+  whereTabIndents(fixed(["Shift+Tab"], "Outdent", (c) => actions.outdent(c))),
+  inColumns(fixed(["Tab"], "Next cell", (c) => (c.inNote ? actions.indent(c) : walkFromText(c)))),
+  inColumns(fixed(["Shift+Tab"], "Previous cell", (c) => (c.inNote ? actions.outdent(c) : walkBackFromText(c)))),
+  whereRowsNest(fixed(["Mod+j Tab"], "Indent", (c) => actions.indent(c))),
+  whereRowsNest(fixed(["Mod+j Shift+Tab"], "Outdent", (c) => actions.outdent(c))),
   onBoard(fixed(["Tab"], "To the column on the right", (c) => actions.toColumn(c, 1))),
   onBoard(fixed(["Shift+Tab"], "To the column on the left", (c) => actions.toColumn(c, -1))),
   typing(["Backspace"], "At the start: join with the item above", (c) => actions.backspace(c)),
@@ -235,8 +246,12 @@ function keysOfUnnamedCommands(): string[] {
 
 /** The bindings that mean something in the view shown: the outline's structure keys are not offered on a board, nor the board's in the outline. */
 function bindingsHere(): Binding[] {
-  const view = shownView();
-  return bindings.filter((binding) => binding.where === "any" || binding.where.includes(view));
+  const place = placeShown();
+  return bindings.filter((binding) => binding.where === "any" || binding.where.includes(place));
+}
+
+function placeShown(): Place {
+  return treeWithColumnsShown() ? "columns" : shownView();
 }
 
 /**

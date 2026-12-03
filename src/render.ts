@@ -137,6 +137,11 @@ export function columnViewShown(): boolean {
   return state.prefs.columnPages[state.zoom] ?? declared !== null;
 }
 
+/** The page's own tree is shown with at least one property column, not a board, a listing or a drawing. */
+export function treeWithColumnsShown(): boolean {
+  return Boolean(columns?.columns.length) && shownOutline() === ui.tree;
+}
+
 function columnView(): ColumnView | null {
   if (!columnViewShown()) return null;
   const chosen = declaredColumns(doc(), state.zoom) ?? inferredColumns(doc(), state.zoom);

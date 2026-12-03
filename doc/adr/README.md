@@ -101,3 +101,4 @@ file that says so.
 92. [The Capture form takes the editor's typed triggers and opens the item](0092-the-capture-form-takes-the-editors-typed-triggers.md) (extends 23)
 93. [A code node is an item whose note is one fenced block](0093-a-code-node-is-an-item-whose-note-is-one-fenced-block.md) (extends 21, amends 30, supersedes part of 21)
 94. [The outline has a schema number and the server migrates it at start](0094-the-outline-has-a-schema-number-and-the-server-migrates-it-at-start.md) (supersedes parts of 32, 67 and 72)
+95. [In column view Tab moves between cells](0095-in-column-view-tab-moves-between-cells.md) (extends 17 and 51)
