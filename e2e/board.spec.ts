@@ -115,6 +115,20 @@ test("a short board reaches the bottom of the window, so its scrollbar is there,
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeLessThanOrEqual(height + 1);
 });
 
+test("on a desktop a board scrolled left from its end stays where the wheel left it", { tag: "@keys" }, async ({ page }) => {
+  await openBoard(page, "Project\n  One\n    a\n  Two\n    b\n  Three\n    c\n  Four\n    d\n  Five\n    e\n  Six\n    f");
+  await expectBoard(page, "One: a\nTwo: b\nThree: c\nFour: d\nFive: e\nSix: f");
+  const board = page.locator("#board");
+  const end = await board.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth - element.clientWidth;
+    return element.scrollLeft;
+  });
+  await card(page, "f").hover();
+  await page.mouse.wheel(-60, 0);
+  await page.waitForTimeout(500);
+  expect(await board.evaluate((element) => element.scrollLeft)).toBe(end - 60);
+});
+
 test("the line between two columns adds an empty column there and puts the caret in its name", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
   await openProject(page);
   const line = page.locator(".board-gap").nth(1);
