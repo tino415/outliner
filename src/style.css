@@ -1427,12 +1427,12 @@ code {
   --board-inset: max(28px, calc(50vw - 360px));
   padding: 4px var(--board-inset) 24px;
   overflow-x: auto;
+  scroll-padding-inline: var(--board-inset);
 }
 
 @media (pointer: coarse) {
   .board {
     scroll-snap-type: x proximity;
-    scroll-padding-inline: var(--board-inset);
   }
 }
 
