@@ -6,6 +6,8 @@ import {
   CAPTURE_TEMPLATES_ABOUT,
   PLUGINS,
   PLUGINS_ABOUT,
+  SHORTCUTS,
+  SHORTCUTS_ABOUT,
   Doc,
   ROOT,
   SETTINGS_ITEM,
@@ -48,7 +50,7 @@ function withBookmarksAtTopLevel(doc: Doc): Doc {
 describe("Settings", () => {
   it("is made with Bookmarks first and Capture templates after it, each with its About", () => {
     const doc = withSettingsItems(plainOutline().doc);
-    expect(doc.items[SETTINGS_ITEM]).toMatchObject({ text: "Settings", parent: ROOT, children: [BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS] });
+    expect(doc.items[SETTINGS_ITEM]).toMatchObject({ text: "Settings", parent: ROOT, children: [BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS] });
     expect(doc.items[BOOKMARKS]).toMatchObject({ parent: SETTINGS_ITEM, children: [BOOKMARKS_ABOUT] });
     expect(doc.items[CAPTURE_TEMPLATES]).toMatchObject({ text: "Capture templates", parent: SETTINGS_ITEM, children: [CAPTURE_TEMPLATES_ABOUT] });
     expect(doc.items[CAPTURE_TEMPLATES].properties.columns).toBe("capture key");
@@ -60,7 +62,7 @@ describe("Settings", () => {
     const old = withBookmarksAtTopLevel(plainOutline().doc);
     const doc = withSettingsItems(old);
     expect(doc.items[ROOT].children).toEqual([expect.any(String), SETTINGS_ITEM]);
-    expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS]);
+    expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS]);
     expect(doc.items[BOOKMARKS].parent).toBe(SETTINGS_ITEM);
     expect(doc.items[BOOKMARKS].properties.columns).toBe("key");
   });
@@ -75,8 +77,8 @@ describe("Settings", () => {
   it("keeps the kept headings first, in their order, whatever is done to the order", () => {
     const doc = withSettingsItems(plainOutline().doc);
     const added = appendChild(doc, SETTINGS_ITEM, "Mine");
-    const reordered = { items: { ...added.doc.items, [SETTINGS_ITEM]: { ...added.doc.items[SETTINGS_ITEM], children: [added.id, PLUGINS, CAPTURE_TEMPLATES, BOOKMARKS] } } };
-    expect(withKeptParts(reordered).items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, added.id]);
+    const reordered = { items: { ...added.doc.items, [SETTINGS_ITEM]: { ...added.doc.items[SETTINGS_ITEM], children: [added.id, SHORTCUTS, PLUGINS, CAPTURE_TEMPLATES, BOOKMARKS] } } };
+    expect(withKeptParts(reordered).items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS, added.id]);
   });
 
   it("may be folded and moved among the top items", () => {
@@ -134,7 +136,7 @@ describe("Capture templates", () => {
 describe("Plugins", () => {
   it("is made third under Settings, with plugin as its columns and About Plugins first", () => {
     const doc = withSettingsItems(plainOutline().doc);
-    expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS]);
+    expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS]);
     expect(doc.items[PLUGINS]).toMatchObject({ text: "Plugins", parent: SETTINGS_ITEM, children: [PLUGINS_ABOUT] });
     expect(doc.items[PLUGINS].properties.columns).toBe("plugin");
     expect(doc.items[PLUGINS_ABOUT]).toMatchObject({ text: "About Plugins", collapsed: true });
@@ -143,9 +145,9 @@ describe("Plugins", () => {
   it("is made in an outline whose Settings already holds the others, after them", () => {
     const base = withSettingsItems(plainOutline().doc);
     const mine = appendChild(withoutKeptAbouts(base), SETTINGS_ITEM, "Mine");
-    const items = { ...mine.doc.items, [SETTINGS_ITEM]: { ...mine.doc.items[SETTINGS_ITEM], children: [BOOKMARKS, CAPTURE_TEMPLATES, mine.id] } };
+    const items = { ...mine.doc.items, [SETTINGS_ITEM]: { ...mine.doc.items[SETTINGS_ITEM], children: [BOOKMARKS, CAPTURE_TEMPLATES, SHORTCUTS, mine.id] } };
     delete items[PLUGINS];
-    expect(withSettingsItems({ items }).items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, mine.id]);
+    expect(withSettingsItems({ items }).items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS, mine.id]);
   });
 
   it("is refused deletion and leaving Settings, and put back when renamed or completed", () => {
@@ -167,6 +169,27 @@ describe("Plugins", () => {
     const saved = withoutKeptAbouts(doc);
     expect(saved.items[PLUGINS_ABOUT]).toBeUndefined();
     expect(saved.items[PLUGINS].children).toEqual([]);
+  });
+});
+
+describe("Shortcuts", () => {
+  it("is made fourth under Settings, with key as its columns and About Shortcuts first", () => {
+    const doc = withSettingsItems(plainOutline().doc);
+    expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS]);
+    expect(doc.items[SHORTCUTS]).toMatchObject({ text: "Shortcuts", parent: SETTINGS_ITEM, children: [SHORTCUTS_ABOUT] });
+    expect(doc.items[SHORTCUTS].properties.columns).toBe("key");
+    expect(doc.items[SHORTCUTS_ABOUT]).toMatchObject({ text: "About Shortcuts", collapsed: true });
+    expect(doc.items[`${SHORTCUTS_ABOUT}-1-1`].text).toBe("Add an item here named after a command, such as tag, and write its keys in the key column");
+  });
+
+  it("is refused deletion and leaving Settings, and put back when renamed or completed", () => {
+    const doc = withSettingsItems(plainOutline().doc);
+    expect(remove(doc, SHORTCUTS)).toBe(doc);
+    expect(moveTo(doc, SHORTCUTS, ROOT, 0)).toBe(doc);
+    expect(keptNotice(SHORTCUTS)).toBe("Shortcuts stays; empty it instead");
+    const changed = { items: { ...doc.items, [SHORTCUTS]: { ...doc.items[SHORTCUTS], text: "Keys", completed: true } } };
+    expect(withKeptParts(changed).items[SHORTCUTS]).toMatchObject({ text: "Shortcuts", completed: false });
+    expect(withoutKeptAbouts(doc).items[SHORTCUTS_ABOUT]).toBeUndefined();
   });
 });
 

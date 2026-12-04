@@ -11,7 +11,7 @@ async function bookmarkThroughMenu(page: Page) {
 test.describe("bookmarks", { tag: "@keys" }, () => {
   test("Bookmarks is made under Settings on first run, before Capture templates", async ({ page }) => {
     await freshOutline(page, "Garden\nShed");
-    await expect(page.locator("#tree .text")).toHaveText(["Garden", "Shed", "Settings", "Bookmarks", "About Bookmarks", "Capture templates", "About Capture templates", "Plugins", "About Plugins"]);
+    await expect(page.locator("#tree .text")).toHaveText(["Garden", "Shed", "Settings", "Bookmarks", "About Bookmarks", "Capture templates", "About Capture templates", "Plugins", "About Plugins", "Shortcuts", "About Shortcuts"]);
     await page.goto("./#/bookmarks");
     await expect(page.locator("#title")).toHaveText("Bookmarks");
   });

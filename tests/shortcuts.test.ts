@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, setItemProperty } from "../src/model";
+import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, moveTo, setItemProperty, toggleCompleted, withSettingsItems } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { Bound, CommandName, applyShortcuts, chooseShortcuts, readKeys, shortcutSettingsIn } from "../src/shortcuts";
 
@@ -23,6 +23,65 @@ describe("the shortcuts item", () => {
     doc = withProperties(doc, "Shortcuts", { shortcuts: "on", tag: "Mod+j g" });
     doc = withProperties(doc, "Columns", { shortcuts: "off", bold: "Mod+g" });
     expect(shortcutSettingsIn(doc)).toEqual([["tag", "Mod+j g"]]);
+  });
+});
+
+describe("the Shortcuts heading", () => {
+  function withRows(doc: Doc, rows: [string, string][]): Doc {
+    return rows.reduce((next, [text, key]) => {
+      const added = appendChild(next, SHORTCUTS, text);
+      return key ? setItemProperty(added.doc, added.id, "key", key) : added.doc;
+    }, doc);
+  }
+
+  const settings = () => withSettingsItems(parseIndentedText("Garden"));
+
+  it("gives a row's command the keys in its key column", () => {
+    const written = shortcutSettingsIn(withRows(settings(), [["tag", "Mod+j g"]]));
+    expect(written).toEqual([["tag", "Mod+j g"]]);
+    expect(chosen(Object.fromEntries(written)).keys).toEqual(new Map([["tag", ["Mod+j g"]]]));
+  });
+
+  it("trims a row's text and refuses one that is no command", () => {
+    const written = shortcutSettingsIn(withRows(settings(), [["  bold ", "Mod+g"], ["Tag", "Mod+j t"]]));
+    expect(written).toEqual([
+      ["bold", "Mod+g"],
+      ["Tag", "Mod+j t"],
+    ]);
+    expect(chooseShortcuts(written, FIXED).refused).toEqual([{ name: "Tag", keys: "Mod+j t", reason: "no command has this name" }]);
+  });
+
+  it("takes nothing from a row with an empty key or no text, About Shortcuts or a Checks: child", () => {
+    const rows = withRows(settings(), [["tag", ""], ["  ", "Mod+j g"], ["Checks:", "Mod+g"]]);
+    const written = shortcutSettingsIn(rows);
+    expect(written).toEqual([]);
+    expect(chooseShortcuts(written, FIXED).refused).toEqual([]);
+  });
+
+  it("reads shortcuts: on on the heading itself without taking its columns for a command", () => {
+    const doc = setItemProperty(setItemProperty(settings(), SHORTCUTS, "shortcuts", "on"), SHORTCUTS, "bold", "Mod+j b");
+    expect(shortcutSettingsIn(doc)).toEqual([["bold", "Mod+j b"]]);
+  });
+
+  it("counts a completed row", () => {
+    const doc = withRows(settings(), [["tag", "Mod+j g"]]);
+    const row = doc.items[SHORTCUTS].children.at(-1)!;
+    expect(shortcutSettingsIn(toggleCompleted(doc, row))).toEqual([["tag", "Mod+j g"]]);
+  });
+
+  it("still reads a shortcuts: on item elsewhere, and of two settings for one command the first in outline order wins", () => {
+    let doc = withRows(settings(), [["tag", "Mod+j g"]]);
+    const before = appendChild(doc, ROOT, "Mine");
+    doc = setItemProperty(setItemProperty(before.doc, before.id, "shortcuts", "on"), before.id, "bold", "Mod+j b");
+    doc = setItemProperty(doc, before.id, "tag", "Mod+j t");
+    const above = moveTo(doc, before.id, ROOT, 0);
+    expect(shortcutSettingsIn(above)).toEqual([
+      ["bold", "Mod+j b"],
+      ["tag", "Mod+j t"],
+      ["tag", "Mod+j g"],
+    ]);
+    expect(chooseShortcuts(shortcutSettingsIn(above), FIXED).keys.get("tag")).toEqual(["Mod+j t"]);
+    expect(chooseShortcuts(shortcutSettingsIn(doc), FIXED).keys.get("tag")).toEqual(["Mod+j g"]);
   });
 });
 

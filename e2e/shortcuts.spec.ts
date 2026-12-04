@@ -44,11 +44,14 @@ test("the help shows command names, the keys set, the keys taken and the setting
   const refused = page.locator("#help .help-refused");
   await expect(refused).toContainText("tag: g types a character");
   await expect(refused).toContainText("zoom-inn: Ctrl+] no command has this name");
+  await expect(page.locator("#help-grid > :last-child")).toHaveText(
+    "Set your own under Settings → Shortcuts: an item named after a command, with its keys in the key column, e.g. tag with Mod+j g; several keys separated by commas, none to unbind. An item with the property shortcuts: on still works anywhere: one property per command.",
+  );
 });
 
 test("a setting typed into the outline applies once the note is left, and the prefix panel shows it", async ({ page }) => {
-  await freshOutline(page, "Shortcuts | :shortcuts: on\ntask");
-  await clickEnd(page, "Shortcuts");
+  await freshOutline(page, "My keys | :shortcuts: on\ntask");
+  await clickEnd(page, "My keys");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type(":kind: Mod+j y");
   await clickEnd(page, "task");
@@ -57,4 +60,25 @@ test("a setting typed into the outline applies once the note is left, and the pr
   await expect(page.locator("#prefix-keys")).not.toContainText("KSet the kind");
   await page.keyboard.press("y");
   await expect(page.locator("#palette .palette-hint")).toContainText("Shown as a badge");
+});
+
+test("a row added under Settings / Shortcuts with keys in its key column runs the command by them, without a reload", async ({ page }) => {
+  await freshOutline(page, "task");
+  await page.goto("./#/shortcuts");
+  await expect(page.locator("#title")).toHaveText("Shortcuts");
+  await clickEnd(page, "About Shortcuts");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("duplicate");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("p");
+  await page.keyboard.type("key");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Mod+j g");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await page.goto("./#/");
+  await clickEnd(page, "task");
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("g");
+  await expectOutline(page, "task\ntask");
 });

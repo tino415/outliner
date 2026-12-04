@@ -31,7 +31,9 @@ export const BOOKMARKS_ABOUT: ItemId = "about-bookmarks";
 export const CAPTURE_TEMPLATES_ABOUT: ItemId = "about-capture-templates";
 export const PLUGINS: ItemId = "plugins";
 export const PLUGINS_ABOUT: ItemId = "about-plugins";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT]);
+export const SHORTCUTS: ItemId = "shortcuts";
+export const SHORTCUTS_ABOUT: ItemId = "about-shortcuts";
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -138,6 +140,36 @@ const KEPT_ITEMS: KeptItem[] = [
             { text: "A plugin runs only on a trusted device, once its code is approved" },
             { text: "⋯ → Plugins shows each plugin's code, approves it and makes this device trusted" },
             { text: "Changing the code stops the plugin everywhere until a trusted device approves it again" },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: SHORTCUTS,
+    parent: SETTINGS_ITEM,
+    title: "Shortcuts",
+    columns: "key",
+    about: {
+      id: SHORTCUTS_ABOUT,
+      lines: [
+        {
+          text: "Set a shortcut",
+          children: [{ text: "Add an item here named after a command, such as tag, and write its keys in the key column" }, { text: "⋯ → Help shows each command's name beside its keys" }],
+        },
+        {
+          text: "How keys are written",
+          children: [
+            { text: "Mod is Ctrl, or ⌘ on a Mac: Mod+Shift+k, Ctrl+], or Mod+j and one more key" },
+            { text: "Several keys for one command are separated by commas; none takes its keys away" },
+            { text: "Your keys win; they are taken from any other command that had them" },
+          ],
+        },
+        {
+          text: "Keys that are refused",
+          children: [
+            { text: "Keys without Mod or Ctrl, which type; copy, cut and paste; and the browser's keys for windows and tabs" },
+            { text: "⋯ → Help lists each refused setting with its reason" },
           ],
         },
       ],

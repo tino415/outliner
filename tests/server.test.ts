@@ -75,6 +75,13 @@ describe("sync server", () => {
     expect(stored.map((c) => [c.item, c.field, c.value])).toEqual([["other", "text", "kept"]]);
   });
 
+  it("drops a push that renames Shortcuts and keeps the rest", async () => {
+    const pushed = await sync({ since: 0, changes: [change("shortcuts", "Keys", "1"), change("other", "kept", "1")] });
+    expect(pushed.status).toBe(200);
+    const stored = (await pushed.json()).changes as Change[];
+    expect(stored.map((c) => [c.item, c.field, c.value])).toEqual([["other", "text", "kept"]]);
+  });
+
   it("keeps the change with the later clock whatever order they arrive in", async () => {
     await sync({ since: 0, changes: [change("a", "later", "5")] });
     const answer = await (await sync({ since: 0, changes: [change("a", "earlier", "3")] })).json();

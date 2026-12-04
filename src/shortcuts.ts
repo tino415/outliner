@@ -1,8 +1,10 @@
-import { Doc, ItemId, ROOT } from "./model";
+import { isChecksItem } from "./checks";
+import { Doc, ItemId, ROOT, SHORTCUTS, isAboutItem } from "./model";
 
 /*
- * Shortcuts set in the outline (doc/adr/0040): an item with `shortcuts: on`
- * holds one property per command, its keys separated by commas, `none`
+ * Shortcuts set in the outline: a row of Settings / Shortcuts names a command
+ * and holds its keys in its key column (doc/adr/0096); an item with `shortcuts: on`
+ * holds one property per command (doc/adr/0040). Keys are separated by commas, `none`
  * to unbind it. A setting replaces the command's default keys and takes
  * them from any other command that had them.
  */
@@ -103,6 +105,8 @@ export interface ChosenShortcuts {
 
 export const PREFIX = "Mod+j";
 export const SETTINGS_KEY = "shortcuts";
+const ROW_KEY = "key";
+const COLUMNS_KEY = "columns";
 const UNBOUND = "none";
 const CLIPBOARD_KEYS = ["Mod+c", "Mod+x", "Mod+v"];
 const BROWSER_KEYS = ["n", "t", "w"].flatMap((letter) => ["Mod", "Ctrl"].flatMap((mod) => [`${mod}+${letter}`, `${mod}+Shift+${letter}`]));
@@ -111,15 +115,24 @@ export function shortcutSettingsIn(doc: Doc): [string, string][] {
   const written: [string, string][] = [];
   const walk = (id: ItemId) => {
     for (const child of doc.items[id].children) {
+      if (child === SHORTCUTS) written.push(...shortcutRowsIn(doc));
       const properties = doc.items[child].properties;
       if (properties[SETTINGS_KEY]?.trim().toLowerCase() === "on") {
-        written.push(...Object.entries(properties).filter(([key]) => key !== SETTINGS_KEY));
+        written.push(...Object.entries(properties).filter(([key]) => key !== SETTINGS_KEY && key !== COLUMNS_KEY));
       }
       walk(child);
     }
   };
   walk(ROOT);
   return written;
+}
+
+function shortcutRowsIn(doc: Doc): [string, string][] {
+  return doc.items[SHORTCUTS].children
+    .filter((id) => !isAboutItem(id))
+    .map((id) => doc.items[id])
+    .filter((row) => !isChecksItem(row) && row.text.trim() !== "" && (row.properties[ROW_KEY] ?? "").trim() !== "")
+    .map((row) => [row.text.trim(), row.properties[ROW_KEY]]);
 }
 
 /** `fixedKeys` belong to typing and the caret, which no setting may take. */
