@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { editor, expectOutline, freshOutline, row } from "./helpers";
+import { clickEnd, editor, expectOutline, freshOutline, row } from "./helpers";
 
 const PLUGIN = [
   "Tools | :plugin: tools",
@@ -215,4 +215,22 @@ test("a plugin's setText with a #tag leaves the tag as a property", async ({ pag
   await runCommand(page, "hello", "tagger: mark done");
   await expect(row(page, "hello").locator(".props .tag-chip")).toHaveText("#done");
   await expectOutline(page, "Tagger\nhello #done");
+});
+
+test("a plugin under Settings / Plugins and one elsewhere both show in ⋯ → Plugins", async ({ page }) => {
+  await freshOutline(page, `Home | :plugin: home; \`\`\`js; ${SHOUT}; \`\`\`\nAway | :plugin: away; \`\`\`js; ${SHOUT}; \`\`\`\nhello`);
+  await clickEnd(page, "Home");
+  await page.keyboard.press("Control+j");
+  await page.keyboard.press("m");
+  await page.keyboard.type("Settings / Plugins");
+  await page.keyboard.press("Enter");
+  await expectOutline(page, "Away\nhello");
+  const plugins = page.locator("#tree li").filter({ has: page.locator(':scope > .row .text[data-id="plugins"]') });
+  await expect(plugins.locator(":scope > .children > li > .row > .body > .text")).toHaveText(["About Plugins", "Home"]);
+  await page.locator("#menu-button").click();
+  await page.getByRole("button", { name: "Plugins…" }).click();
+  const names = page.locator("#plugin-list strong");
+  await expect(names).toHaveCount(2);
+  await expect(names.filter({ hasText: "home" })).toHaveCount(1);
+  await expect(names.filter({ hasText: "away" })).toHaveCount(1);
 });

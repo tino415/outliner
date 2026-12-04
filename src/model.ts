@@ -29,7 +29,9 @@ export const BOOKMARKS: ItemId = "bookmarks";
 export const CAPTURE_TEMPLATES: ItemId = "capture-templates";
 export const BOOKMARKS_ABOUT: ItemId = "about-bookmarks";
 export const CAPTURE_TEMPLATES_ABOUT: ItemId = "about-capture-templates";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT]);
+export const PLUGINS: ItemId = "plugins";
+export const PLUGINS_ABOUT: ItemId = "about-plugins";
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -104,6 +106,38 @@ const KEPT_ITEMS: KeptItem[] = [
             { text: "⋯ → Capture…, or Capture in Ctrl-K" },
             { text: "The address ?capture=Meal opens Capture with that template; adding &go goes to its target" },
             { text: 'outline capture "Oats" --template Meal --set kcal=300 from a shell' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: PLUGINS,
+    parent: SETTINGS_ITEM,
+    title: "Plugins",
+    columns: "plugin",
+    about: {
+      id: PLUGINS_ABOUT,
+      lines: [
+        {
+          text: "What a plugin is",
+          children: [{ text: "Each item with a plugin property is a plugin, named by that property" }, { text: "Its code is a js code block, in its note or in a code child" }],
+        },
+        {
+          text: "What the code can do",
+          children: [
+            { text: "outline.command(label, action) adds a command to Ctrl-K" },
+            { text: "outline.on(event, handler) answers added, moved, completed and changed, for changes made in this tab" },
+            { text: "It reaches the item it runs on and what is under it: item, setText, setNote, setProperty, add, complete and toast" },
+            { text: "It has no network and cannot read this device's storage or keys" },
+          ],
+        },
+        {
+          text: "Approval",
+          children: [
+            { text: "A plugin runs only on a trusted device, once its code is approved" },
+            { text: "⋯ → Plugins shows each plugin's code, approves it and makes this device trusted" },
+            { text: "Changing the code stops the plugin everywhere until a trusted device approves it again" },
           ],
         },
       ],

@@ -647,6 +647,14 @@ describe("outline CLI", () => {
     expect(await outline("show capture-templates")).toContain("- About Capture templates");
   });
 
+  it("makes Plugins under Settings and refuses to remove or rename it", async () => {
+    await outline("show");
+    expect(await outline("show plugins")).toMatch(/^- Plugins\n {2}:columns: plugin\n {2}- About Plugins\n/);
+    await expect(outline("rm plugins")).rejects.toThrow("Plugins stays; empty it instead");
+    await expect(outline("edit plugins x")).rejects.toThrow("Plugins is read-only");
+    await expect(outline("move plugins --under root")).rejects.toThrow("Plugins stays; empty it instead");
+  });
+
   it("prints the tree as JSON with ids", async () => {
     await outline('add "a" --note "about a"');
     const tree = JSON.parse(await outline("show --json"));

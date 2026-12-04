@@ -437,6 +437,9 @@ device approved this exact code in ⋯ → Plugins; changing the code, from
 anywhere, stops it until it is approved again. A device is trusted when it
 has the key `trust` (Make it trusted, then copy it with ⋯ → Private keys).
 
+Settings / Plugins is the home of plugins, with an About item that explains
+them; a plugin elsewhere in the outline runs as well.
+
 ## Capture
 
 Ctrl-J N (or ⋯ → Capture…, or Ctrl-K) files a new item without leaving
