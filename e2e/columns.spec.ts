@@ -200,7 +200,9 @@ test.describe("Tab in column view", { tag: "@keys" }, () => {
     await expectCaretAtEndOf(page, "Oats");
     await editor(page, "Coffee").click();
     await page.keyboard.press("Tab");
+    await expect(cell(page, "Coffee", "calories").locator("input")).toBeFocused();
     await page.keyboard.press("Tab");
+    await expect(cell(page, "Coffee", "protein").locator("input")).toBeFocused();
     await page.keyboard.press("Tab");
     await expectCaretAtEndOf(page, "Lunch");
     await page.keyboard.press("Tab");
