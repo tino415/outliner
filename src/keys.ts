@@ -419,7 +419,7 @@ function usableKeys(binding: Binding): string[] {
 }
 
 export function describeKeys(): string {
-  return describeCommands() + describeRefusals() + `<p class="help-how">Set your own on an item with the property <code>shortcuts: on</code>: one property per command, e.g. <code>tag: Mod+j g</code>, several keys separated by commas, <code>none</code> to unbind.</p>`;
+  return describeCommands() + describeRefusals() + `<p class="help-how">Set your own under Settings → Shortcuts: an item named after a command, with its keys in the key column, e.g. <code>tag</code> with <code>Mod+j g</code>; several keys separated by commas, <code>none</code> to unbind. An item with the property <code>shortcuts: on</code> still works anywhere: one property per command.</p>`;
 }
 
 function describeCommands(): string {

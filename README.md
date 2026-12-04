@@ -57,15 +57,18 @@ The breadcrumbs keep Home and the nearest levels that fit, the parent
 first; the rest go behind a button that opens the whole path, as Ctrl-J U
 does (doc/adr/0083). Ctrl-[ zooms out to the parent page.
 
-Shortcuts can be changed in the outline (doc/adr/0040), so the change
-reaches every device. Give any item the property `shortcuts: on`; each
-other property on it is a command name, as ? shows beside each command,
-and its keys: `tag: Mod+j g`, `zoom-in: Ctrl+]`, several separated by
+Shortcuts can be changed in the outline, so the change reaches every
+device. Under Settings / Shortcuts (doc/adr/0096), add an item named after
+a command, as ? shows beside each command, and write its keys in the key
+column: `tag` with `Mod+j g`, `zoom-in` with `Ctrl+]`, several separated by
 commas, `none` to unbind. Mod is ⌘ on a Mac and Ctrl elsewhere. A setting
 replaces the command's keys and takes them from any command that had them.
 Keys that type, that the browser keeps (Mod-N, T, W), copy and paste, or
 `Mod+j` alone are refused; ? lists what was refused and why. From a shell:
-`outline set "Settings/Shortcuts" tag "Mod+j g"`.
+`outline add tag --under shortcuts`, then
+`outline set "Settings/Shortcuts/tag" key "Mod+j g"`. The other way is an
+item anywhere with the property `shortcuts: on` (doc/adr/0040), each other
+property on it a command name and its keys: `tag: Mod+j g`.
 
 ## Properties and columns
 
@@ -464,7 +467,8 @@ letter that picks the template, `:at: top` files at the top. The grams field
 opens holding 100, and `outline capture` writes it unless `--set` gives the
 key. Without templates, items go to
 `Inbox`. Settings / Capture templates is the home of templates, with an About
-item that explains them (doc/adr/0070); Settings also holds Bookmarks.
+item that explains them (doc/adr/0070); Settings also holds Bookmarks,
+Plugins and Shortcuts (doc/adr/0096).
 
 The form's fields take the editor's typed triggers (doc/adr/0092): `[[`
 links an item, shown as `[[Oat flakes]]` and filed by id, `!!` writes a date,
