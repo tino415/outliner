@@ -131,7 +131,7 @@ test("on a desktop a board scrolled left from its end stays where the wheel left
 
 test("on a touch screen a board still snaps to its columns", { tag: "@touch" }, async ({ page }) => {
   await openProject(page);
-  expect(await page.locator("#board").evaluate((element) => getComputedStyle(element).scrollSnapType)).toBe("x proximity");
+  expect(await page.locator("#board").evaluate((element) => getComputedStyle(element).scrollSnapType)).toBe("x");
 });
 
 test("the line between two columns adds an empty column there and puts the caret in its name", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
