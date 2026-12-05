@@ -1427,8 +1427,13 @@ code {
   --board-inset: max(28px, calc(50vw - 360px));
   padding: 4px var(--board-inset) 24px;
   overflow-x: auto;
-  scroll-snap-type: x proximity;
   scroll-padding-inline: var(--board-inset);
+}
+
+@media (pointer: coarse) {
+  .board {
+    scroll-snap-type: x proximity;
+  }
 }
 
 /* A board fills the window below the top bar, so its horizontal scrollbar sits at the bottom. */
