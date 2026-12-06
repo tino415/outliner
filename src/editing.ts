@@ -37,7 +37,7 @@ import {
   shownChildren,
   split,
   toggleCompleted,
-  tagsProperty,
+  tagsOf,
   withTagAdded,
 } from "./model";
 import { Caret } from "./store";
@@ -405,7 +405,7 @@ export function insertText(text: string): void {
 export function shiftClickRow(row: HTMLElement): boolean {
   const focused = editorOf(document.activeElement);
   if (state.selection) {
-    state.selection = { ...state.selection, head: row.dataset.id! };
+    state.selection = { anchor: state.selection.anchor, head: row.dataset.id! };
     paintSelection();
     return true;
   }
@@ -1113,7 +1113,7 @@ export function chooseTagFor(id: ItemId): void {
   openPalette<TagChoice>({
     placeholder: "Add a tag…",
     hint: "Added to the item's tags; the item stays marked",
-    candidates: (query) => tagChoices(query, tagsProperty(doc().items[id])),
+    candidates: (query) => tagChoices(query, tagsOf(doc().items[id])),
     choose: (choice) => commitAndRender(withTagAdded(doc(), id, choice.tag), null),
   });
 }

@@ -255,6 +255,29 @@ test.describe("navigating with a mark and no caret", { tag: "@keys" }, () => {
     await expect(marked(page)).toHaveText("one");
   });
 
+  test("with completed items hidden, Mod-Enter on a marked item marks the next row", async ({ page }) => {
+    await freshOutline(page, "one\ntwo\nthree");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+o");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expectOutline(page, "one\nthree");
+    await expect(marked(page)).toHaveText("three");
+    await expect(page.locator("#toast")).toContainText("Completed and hidden");
+  });
+
+  test("one item selected with Mod-A is a selection, not a mark, and Backspace deletes it", async ({ page }) => {
+    await freshOutline(page, "page\n  only");
+    await row(page, "page").locator(".bullet").click();
+    await expect(page.locator("#title")).toHaveText("page");
+    await clickEnd(page, "only");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect(page.locator(".item.selected")).toHaveCount(1);
+    await page.keyboard.press("Backspace");
+    await expect(editor(page, "only")).toHaveCount(0);
+  });
+
   test("a click into an item's text puts the caret there and marks nothing", async ({ page }) => {
     await freshOutline(page, "one\ntwo");
     await expect(marked(page)).toHaveText("one");

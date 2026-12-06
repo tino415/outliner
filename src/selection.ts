@@ -16,13 +16,15 @@ import {
 import { subtreesAsText } from "./transfer";
 import { mapDrawsChildrenOf } from "./mapView";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
-import { EditorContext, chooseTagFor, editorContext, editorOf } from "./editing";
+import { EditorContext, actions, chooseTagFor, editorContext, editorOf } from "./editing";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { END, focusCaret, itemElementFor, textEditorFor, treeEditors } from "./render";
 import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
 import { boardShown, foldShows, moveSideways, stopAcrossColumns, stopInColumn } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
+import { agendaShown } from "./agenda";
+import { queryViewShown } from "./queryView";
 
 /** Where a move key takes the mark: down and up the shown rows, forward into an item and back out of it. */
 export type Step = "next" | "previous" | "forward" | "back";
@@ -33,14 +35,14 @@ export const selectionActions = {
     const head = editors.findIndex((editor) => editor.dataset.id === state.selection!.head);
     const next = editors[head + direction];
     if (!next) return;
-    state.selection = { ...state.selection!, head: next.dataset.id! };
+    state.selection = { anchor: state.selection!.anchor, head: next.dataset.id! };
     paintSelection();
     next.scrollIntoView({ block: "nearest" });
   },
 
   step(step: Step): void {
     const head = state.selection!.head;
-    if (!markedItem()) return markItem(stepFrom(head, step, { folds: false }) ?? head);
+    if (!markedItem()) return void markItem(stepFrom(head, step, { folds: false }) ?? head);
     const next = stepFrom(head, step, { folds: true });
     if (next) markItem(next);
   },
@@ -120,6 +122,7 @@ export const selectionActions = {
   },
 
   complete(): void {
+    if (markedItem()) return void selectionActions.onMark((c) => actions.complete(c));
     if (refusedAsReadOnly(selectedRoots(), "completed")) return;
     commitAndRender(completeAll(doc(), selectedRoots()), null);
   },
@@ -170,7 +173,7 @@ export function paintSelection(): void {
   const selected = selectedIds();
   if (selected.length === 0) state.selection = null;
   for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected, .item.marked").forEach((item) => item.classList.remove("selected", "marked"));
-  const look = selected.length === 1 ? "marked" : "selected";
+  const look = state.selection?.marked ? "marked" : "selected";
   for (const id of selected) itemElementFor(id)?.classList.add(look);
   document.body.classList.toggle("selecting", selected.length > 0);
 }
@@ -179,7 +182,7 @@ export function paintSelection(): void {
 
 export function markedItem(): ItemId | null {
   const selection = state.selection;
-  return selection && selection.anchor === selection.head ? selection.head : null;
+  return selection?.marked ? selection.head : null;
 }
 
 function markedEditor(): HTMLElement | null {
@@ -187,18 +190,20 @@ function markedEditor(): HTMLElement | null {
   return marked ? textEditorFor(marked) : null;
 }
 
-export function markItem(id: ItemId): void {
+/** The agenda and query views list items from all over and keep their own keys, so nothing is marked there. */
+export function markItem(id: ItemId): boolean {
   const row = itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row");
-  if (!row || id === state.zoom) return;
+  if (!row || id === state.zoom || agendaShown() || queryViewShown()) return false;
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
-  state.selection = { anchor: id, head: id };
+  state.selection = { anchor: id, head: id, marked: true };
   paintSelection();
   row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  return true;
 }
 
-export function markFirstItem(): void {
+export function markFirstItem(): boolean {
   const first = treeEditors()[0];
-  if (first) markItem(first.dataset.id!);
+  return first !== undefined && markItem(first.dataset.id!);
 }
 
 /** With a mouse or a trackpad the keyboard is at hand, so a page shown with no caret marks its first item; a touch screen waits for a key. */

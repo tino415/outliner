@@ -233,7 +233,7 @@ test("Shift-click with no item focused selects the clicked item, a second Shift-
   await page.mouse.click(2, page.viewportSize()!.height - 2);
   await expect(page.locator(".item.marked")).toHaveCount(0);
   await editor(page, "b").click({ modifiers: ["Shift"] });
-  await expect(page.locator(".item.marked")).toHaveCount(1);
+  await expect(page.locator(".item.selected")).toHaveCount(1);
   await editor(page, "d").click({ modifiers: ["Shift"] });
   await expect(page.locator(".item.selected")).toHaveCount(3);
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
@@ -281,8 +281,8 @@ test("Shift-click on the bullet of the item being edited selects that item", { t
   await freshOutline(page, "a\nb\nc");
   await clickEnd(page, "b");
   await row(page, "b").locator(".bullet").click({ modifiers: ["Shift"] });
-  await expect(page.locator(".item.marked")).toHaveCount(1);
-  await expect(row(page, "b").locator("xpath=..")).toHaveClass(/marked/);
+  await expect(page.locator(".item.selected")).toHaveCount(1);
+  await expect(row(page, "b").locator("xpath=..")).toHaveClass(/selected/);
 });
 
 test("copying a selection without the clipboard API keeps the selection", async ({ page }) => {

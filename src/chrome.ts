@@ -78,10 +78,12 @@ export const globalActions = {
     if (!state.query) return false;
     setQuery("");
   },
-  markFirstItem: () => markFirstItem(),
-  markOrMakeFirstItem: () => {
-    if (treeEditors().length > 0) markFirstItem();
-    else ui.addItem.click();
+  markFirstItem: (): boolean => markFirstItem(),
+  enterPage: ({ makesAnItem }: { makesAnItem: boolean }): boolean | void => {
+    if (agendaShown() || queryViewShown()) return startEditingFirstListed();
+    if (markFirstItem()) return;
+    if (!makesAnItem) return false;
+    ui.addItem.click();
   },
   zoomOut: () => {
     if (state.zoom === ROOT) return;
@@ -91,6 +93,13 @@ export const globalActions = {
   },
   showPath: () => showPath(),
 };
+
+/** The agenda and query views keep the keys they had: Enter and ↓ put the caret in the first item listed. */
+function startEditingFirstListed(): boolean | void {
+  const first = treeEditors()[0];
+  if (!first) return false;
+  focusCaret({ id: first.dataset.id!, offset: 0 });
+}
 
 function showHelp(): void {
   ui.helpGrid.innerHTML = describeKeys();

@@ -58,7 +58,7 @@ export const state = {
   query: "",
   results: null as SearchResult | null,
   openNotes: new Set<ItemId>(),
-  selection: null as { anchor: ItemId; head: ItemId } | null,
+  selection: null as { anchor: ItemId; head: ItemId; marked?: true } | null,
   recent: [] as ItemId[],
   keptInResults: new Set<ItemId>(),
 };

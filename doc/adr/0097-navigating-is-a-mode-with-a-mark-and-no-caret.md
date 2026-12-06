@@ -18,8 +18,9 @@ keys and Tab are the path that has to work.
 ## Decision
 
 - Navigating is a mode: one item is marked, nothing has focus and there is no
-  caret. The mark is a selection whose anchor is its head; it paints its row
-  with the class `marked`, while several items keep the class `selected`.
+  caret. The mark is a selection of one item flagged `marked`; it paints its
+  row with the class `marked`, while a selection made with Shift or Mod-A
+  keeps the class `selected`, even when it holds one item.
 - A page opens in it with its first item marked when the pointer is fine (a
   mouse or a trackpad); on a touch screen nothing is marked until a move key
   is pressed. With nothing marked, a move key or Enter marks the first item,
