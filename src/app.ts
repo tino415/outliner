@@ -23,7 +23,7 @@ import { today } from "./dates";
 import { liveMirrorTarget } from "./mirrors";
 import { boardDrops } from "./board";
 import { keepBookmarksItem, refusedAsKept } from "./bookmarking";
-import { startSelection } from "./selection";
+import { markFirstItemUnderAPointer, startSelection } from "./selection";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -58,7 +58,7 @@ export const state = {
   query: "",
   results: null as SearchResult | null,
   openNotes: new Set<ItemId>(),
-  selection: null as { anchor: ItemId; head: ItemId } | null,
+  selection: null as { anchor: ItemId; head: ItemId; marked?: true } | null,
   recent: [] as ItemId[],
   keptInResults: new Set<ItemId>(),
 };
@@ -101,6 +101,7 @@ export function start(): void {
   onOutdatedTab(() => toast("This tab runs an older version and no longer saves", { label: "Reload", run: () => location.reload() }, { stays: true }));
   void warnWhenNearlyFull(storedFileBytes, () => toast("Browser storage is over 80% full. Export a backup from the menu and free some space.", undefined, { stays: true }));
   render(null);
+  markFirstItemUnderAPointer();
   saveDocSoon(doc());
   navigator.storage?.persist?.().catch(() => undefined);
   migrateAfterSync(migrateThisDevice);

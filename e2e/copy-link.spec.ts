@@ -42,6 +42,9 @@ test.describe("copy link", { tag: "@keys" }, () => {
     await freshOutline(page, "a\nb\n  b1");
     await row(page, "b").locator(".bullet").click();
     await expect(page.locator("#title")).toHaveText("b");
+    await expect(page.locator(".item.marked")).toHaveCount(1);
+    await page.mouse.click(2, page.viewportSize()!.height - 2);
+    await expect(page.locator(".item.marked")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+j");
     await page.keyboard.press("y");
     await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);

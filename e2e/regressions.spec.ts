@@ -230,7 +230,8 @@ test("Shift-click extends an existing selection", async ({ page }) => {
 
 test("Shift-click with no item focused selects the clicked item, a second Shift-click extends it", { tag: "@keys" }, async ({ page }) => {
   await freshOutline(page, "a\nb\nc\nd");
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.click(2, page.viewportSize()!.height - 2);
+  await expect(page.locator(".item.marked")).toHaveCount(0);
   await editor(page, "b").click({ modifiers: ["Shift"] });
   await expect(page.locator(".item.selected")).toHaveCount(1);
   await editor(page, "d").click({ modifiers: ["Shift"] });

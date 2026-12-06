@@ -330,3 +330,9 @@ test("the Private keys dialog fits a narrow phone, keys and buttons included", {
   expect(overflow).toEqual([]);
   await page.screenshot({ path: `screenshots/${info.project.name}-private-keys.png` });
 });
+
+test("a fresh page on a phone marks no item", { tag: "@touch" }, async ({ page }) => {
+  await freshOutline(page, "one\ntwo");
+  await expect(editor(page, "two")).toBeVisible();
+  await expect(page.locator(".item.marked")).toHaveCount(0);
+});

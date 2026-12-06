@@ -37,6 +37,8 @@ import {
   shownChildren,
   split,
   toggleCompleted,
+  tagsOf,
+  withTagAdded,
 } from "./model";
 import { Caret } from "./store";
 import { Candidate, findItems } from "./search";
@@ -63,7 +65,8 @@ import { MAX_TITLE_LENGTH, TITLE_COUNTER_FROM } from "./writingRules";
 import { bindingFor, bindingForKeys } from "./keys";
 import { Focus, commitAndRender, commitShownEdit, doc, filter, state, ui } from "./app";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
-import { clearSelection, focusAfterRemoving, paintSelection, rowsAround, selectWholePage, startSelection } from "./selection";
+import { clearSelection, focusAfterRemoving, markItem, paintSelection, rowsAround, selectWholePage, startSelection } from "./selection";
+import { tagsIn } from "./completion";
 import { setQuery, zoomTo } from "./navigation";
 import { END, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
@@ -402,7 +405,7 @@ export function insertText(text: string): void {
 export function shiftClickRow(row: HTMLElement): boolean {
   const focused = editorOf(document.activeElement);
   if (state.selection) {
-    state.selection = { ...state.selection, head: row.dataset.id! };
+    state.selection = { anchor: state.selection.anchor, head: row.dataset.id! };
     paintSelection();
     return true;
   }
@@ -901,6 +904,7 @@ export const actions = {
 
   blur(c: EditorContext): void {
     c.editor.blur();
+    if (!c.isTitle && !c.inAgenda) markItem(c.id);
   },
 
   moveToPicker: onItem((c) => {
@@ -1098,6 +1102,29 @@ function kindChoices(query: string, current: string | null): KindChoice[] {
   const inUse = kindsIn(doc()).filter((kind) => kind.toLowerCase().includes(wanted.toLowerCase()));
   const isNew = isKindName(wanted) && !inUse.some((kind) => kind.toLowerCase() === wanted.toLowerCase());
   return [...(isNew ? [choice(wanted, `New kind: ${wanted}`)] : []), ...inUse.map((kind) => choice(kind)), ...(current ? [choice("", "No kind")] : [])];
+}
+
+interface TagChoice extends PaletteOption {
+  tag: string;
+}
+
+export function chooseTagFor(id: ItemId): void {
+  if (refusedAsReadOnly([id], "properties")) return;
+  openPalette<TagChoice>({
+    placeholder: "Add a tag…",
+    hint: "Added to the item's tags; the item stays marked",
+    candidates: (query) => tagChoices(query, tagsOf(doc().items[id])),
+    choose: (choice) => commitAndRender(withTagAdded(doc(), id, choice.tag), null),
+  });
+}
+
+function tagChoices(query: string, carried: string[]): TagChoice[] {
+  const typed = query.trim().replace(/^#+/, "");
+  const lower = (tag: string) => tag.toLowerCase();
+  const offered = tagsIn(doc()).filter((tag) => !carried.map(lower).includes(lower(tag)));
+  const matching = offered.filter((tag) => lower(tag).includes(lower(typed)));
+  const isNew = /^\S+$/.test(typed) && !tagsIn(doc()).some((tag) => lower(tag) === lower(typed));
+  return [...matching.map((tag) => ({ text: `#${tag}`, path: [], tag })), ...(isNew ? [{ text: `New tag #${typed}`, path: [], tag: typed }] : [])];
 }
 
 export function followReference(target: string): void {

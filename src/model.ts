@@ -668,6 +668,11 @@ export function titleWithTags(item: Item): string {
   return [item.text, ...lifted.map((tag) => `#${tag}`)].filter(Boolean).join(" ");
 }
 
+export function withTagAdded(doc: Doc, id: ItemId, tag: string): Doc {
+  const tags = distinctTags([...tagsProperty(doc.items[id]), tag.replace(/^#+/, "")]);
+  return setItemProperty(doc, id, "tags", tags.join(" "));
+}
+
 function distinctTags(tags: string[]): string[] {
   const seen = new Set<string>();
   return tags.filter((tag) => tag !== "" && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));

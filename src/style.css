@@ -461,6 +461,11 @@ kbd {
   border-bottom-right-radius: 8px;
 }
 
+.item.marked > .row {
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+
 .selecting .row.focused .dot {
   background: var(--bullet);
 }

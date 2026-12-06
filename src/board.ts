@@ -213,6 +213,56 @@ export function moveSideways(id: ItemId, direction: -1 | 1, caret: Focus | null)
   commitAndRender(moveTo(doc(), id, column, index), caret);
 }
 
+// ---- the mark on a board: up and down a column, across to the card at the same place ----------
+
+export function stopInColumn(id: ItemId, direction: -1 | 1): ItemId | null {
+  const stops = stopsOf(columnHolding(id));
+  return stops[stops.indexOf(id) + direction] ?? null;
+}
+
+export function stopAcrossColumns(id: ItemId, direction: -1 | 1): ItemId | null {
+  const columns = columnsShown();
+  const neighbour = columns[columns.indexOf(columnHolding(id)) + direction];
+  if (!neighbour) return null;
+  const cards = cardsShownIn(neighbour);
+  const place = placeInColumn(id);
+  return place === 0 || cards.length === 0 ? neighbour : cards[Math.min(place, cards.length) - 1];
+}
+
+/** The column title, then each card followed by its shown children. */
+function stopsOf(column: ItemId): ItemId[] {
+  return idsOf(columnElement(column)?.querySelectorAll<HTMLElement>(".text[data-id]"));
+}
+
+function columnsShown(): ItemId[] {
+  return idsOf(ui.board.querySelectorAll<HTMLElement>(":scope > .board-column"));
+}
+
+function cardsShownIn(column: ItemId): ItemId[] {
+  return idsOf(columnElement(column)?.querySelectorAll<HTMLElement>(":scope > .board-cards > .board-card"));
+}
+
+/** 0 for the column title, 1 for its first card; a card's child stands at its card's place. */
+function placeInColumn(id: ItemId): number {
+  if (isColumn(id)) return 0;
+  const card = isCard(id) ? id : doc().items[id].parent!;
+  return cardsShownIn(columnHolding(id)).indexOf(card) + 1;
+}
+
+function columnHolding(id: ItemId): ItemId {
+  let column = id;
+  while (doc().items[column].parent !== state.zoom) column = doc().items[column].parent!;
+  return column;
+}
+
+function columnElement(column: ItemId): HTMLElement | null {
+  return ui.board.querySelector<HTMLElement>(`:scope > .board-column[data-id="${CSS.escape(column)}"]`);
+}
+
+function idsOf(elements: NodeListOf<HTMLElement> | undefined): ItemId[] {
+  return [...(elements ?? [])].map((element) => element.dataset.id!);
+}
+
 // ---- adding and dragging ----------------------------------------------------------------
 
 export function bindBoard(): void {

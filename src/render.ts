@@ -15,7 +15,7 @@ import { pluginsMayHaveChanged } from "./pluginHost";
 import { boardShown, renderBoard } from "./board";
 import { select } from "./caret";
 import { Focus, doc, filter, state, ui } from "./app";
-import { paintSelection } from "./selection";
+import { caretBecomesMark, markInsteadOfCaret, paintSelection } from "./selection";
 import { backlinks } from "./references";
 import { pathOf } from "./search";
 import { searchResults } from "./navigation";
@@ -493,6 +493,7 @@ export function flashRow(id: ItemId): void {
 }
 
 export function focusCaret(focus: Focus): void {
+  if (caretBecomesMark()) return markInsteadOfCaret(focus.id);
   const editor = editorFor(focus.id, focus.inNote ? "note" : "text");
   if (!editor) return;
   editor.hidden = false;
