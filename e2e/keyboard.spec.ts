@@ -189,3 +189,111 @@ test("Alt-Shift with a letter is left to typing: the app takes none of them", { 
   );
   expect(taken).toEqual([]);
 });
+
+test.describe("navigating with a mark and no caret", { tag: "@keys" }, () => {
+  const marked = (page: Page) => page.locator(".item.marked > .row .text[data-id]");
+  const nothingHasFocus = (page: Page) => page.evaluate(() => document.activeElement === document.body);
+
+  test("a fresh page marks its first item with no click and no caret", async ({ page }) => {
+    await freshOutline(page, "one\ntwo\nthree");
+    await expect(marked(page)).toHaveText("one");
+    expect(await nothingHasFocus(page)).toBe(true);
+  });
+
+  test("↓ ↓ moves the mark to the third item and a letter changes nothing", async ({ page }) => {
+    await freshOutline(page, "one\ntwo\nthree");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("x");
+    await expect(marked(page)).toHaveText("three");
+    await expectOutline(page, "one\ntwo\nthree");
+  });
+
+  test("Enter edits the marked item at its end and Escape marks it again", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("x");
+    await page.keyboard.press("Escape");
+    await expect(marked(page)).toHaveText("onex");
+    expect(await nothingHasFocus(page)).toBe(true);
+  });
+
+  test("→ on a folded item unfolds it and a second → marks its first child", async ({ page }) => {
+    await freshOutline(page, "parent\n  child\nnext");
+    await expect(marked(page)).toHaveText("parent");
+    await page.keyboard.press("Control+Period");
+    await expectOutline(page, "parent\nnext");
+    await page.keyboard.press("ArrowRight");
+    await expectOutline(page, "parent\n  child\nnext");
+    await expect(marked(page)).toHaveText("parent");
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("child");
+  });
+
+  test("← on a child marks its parent and a second ← folds the parent", async ({ page }) => {
+    await freshOutline(page, "parent\n  child\nnext");
+    await expect(marked(page)).toHaveText("parent");
+    await page.keyboard.press("ArrowDown");
+    await expect(marked(page)).toHaveText("child");
+    await page.keyboard.press("ArrowLeft");
+    await expect(marked(page)).toHaveText("parent");
+    await page.keyboard.press("ArrowLeft");
+    await expectOutline(page, "parent\nnext");
+    await expect(marked(page)).toHaveText("parent");
+  });
+
+  test("Backspace on a marked item changes nothing, and Mod-Enter completes it and keeps the mark", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Delete");
+    await expectOutline(page, "one\ntwo");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expectOutline(page, "one [x]\ntwo");
+    await expect(marked(page)).toHaveText("one");
+  });
+
+  test("a click into an item's text puts the caret there and marks nothing", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await editor(page, "two").click();
+    await expect(editor(page, "two")).toBeFocused();
+    await expect(page.locator(".item.marked")).toHaveCount(0);
+  });
+
+  test("Tab on a marked item with open children marks its first child and moves nothing", async ({ page }) => {
+    await freshOutline(page, "parent\n  child\nnext");
+    await expect(marked(page)).toHaveText("parent");
+    await page.keyboard.press("Tab");
+    await expect(marked(page)).toHaveText("child");
+    await expectOutline(page, "parent\n  child\nnext");
+  });
+
+  test("Mod-J T adds a new tag to the marked item, which stays marked with no caret", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("t");
+    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Add a tag…");
+    await page.keyboard.type("urgent");
+    await page.keyboard.press("Enter");
+    await expect(row(page, "one #urgent")).toBeVisible();
+    await expect(editor(page, "one")).toHaveText("one");
+    await expect(marked(page)).toHaveText("one");
+    expect(await nothingHasFocus(page)).toBe(true);
+  });
+
+  test("Mod-J T then Escape adds no tag and keeps the mark", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("t");
+    await expect(page.locator("#palette")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#palette")).toBeHidden();
+    await expect(row(page, "one").locator(".tag-chip")).toHaveCount(0);
+    await expect(marked(page)).toHaveText("one");
+  });
+});

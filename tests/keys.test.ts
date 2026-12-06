@@ -70,6 +70,19 @@ describe("Ctrl and ⌘ on a Mac", () => {
   });
 });
 
+describe("moving the mark with Ctrl keys", () => {
+  it("gives Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B on a Mac to the four moves of the mark", () => {
+    expect(bindingFor(ctrl("n"), "selection", "mac")?.label).toBe("Next item");
+    expect(bindingFor(ctrl("p"), "selection", "mac")?.label).toBe("Previous item");
+    expect(bindingFor(ctrl("f"), "selection", "mac")?.label).toBe("Unfold, or to the first child");
+    expect(bindingFor(ctrl("b"), "selection", "mac")?.label).toBe("Fold, or to the parent");
+  });
+
+  it("leaves Ctrl-F on Linux to the search, not to the mark", () => {
+    expect(bindingFor(ctrl("f"), "selection", "other")).toBeNull();
+  });
+});
+
 describe("the Ctrl-J prefix", () => {
   it("is Ctrl-J or ⌘J", () => {
     expect(isPrefix(ctrl("j"))).toBe(true);

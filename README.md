@@ -43,6 +43,8 @@ Item pickers (jump, Move to, Mirror, Link to) match paths written with
 slashes, as `ID/IEx` for `PayoutID > IEx` (doc/adr/0064).
 Alt-Shift with a letter is left to typing, as many layouts need it.
 
+A page opens with its first item marked and no caret. Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B, or the arrows, move the mark, and Tab and Shift-Tab move it as Ctrl-F and Ctrl-B do; Enter edits the item and Escape goes back. While an item is marked, letters and Backspace change nothing: only chords do. Mod-J T on a marked item opens a list of tags: the one you pick is added and the item stays marked (doc/adr/0097).
+
 Typing `/` at the start of a title, or after a space in it, lists the item's
 commands, the way in on a phone (doc/adr/0081). Choosing one deletes the `/`
 and runs it; Escape keeps the `/`. In a note, or inside a word or a URL, a
@@ -210,7 +212,7 @@ to the next column. Tab / Shift-Tab (or Alt-Shift-→ / ←, or the toolbar's
 indent buttons) move a card to the next or previous column at the same
 height; on a column title they move the column. Enter on a card makes a
 card and in a card's children a child, Backspace and Delete join cards of
-one column only, and Ctrl-[ on a card's page goes back to the board. Keys that
+one column only, and Ctrl-[ on a card's page goes back to the board. With a card marked, Ctrl-N and Ctrl-P stay in its column, and Ctrl-F and Ctrl-B, or Tab and Shift-Tab, go to the card at the same place in the neighbouring column. Keys that
 mean nothing on a board are left out of the palette, the help and the ⋯
 menu there (doc/adr/0051). "+ property" and dropping a file work on cards
 and column titles as on rows. The buttons add cards and columns

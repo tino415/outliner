@@ -616,3 +616,74 @@ test("searching on a board opens a folded card with a match inside, offers no ad
   await page.locator("#search").fill("");
   await expect(page.locator(".board-new-card").first()).toBeVisible();
 });
+
+test.describe("the mark on a board", { tag: "@keys" }, () => {
+  const marked = (page: Page) => page.locator("#board .item.marked > .row .text[data-id]");
+
+  /** Opens the board as a page of its own, reloaded, so nothing was clicked on it. */
+  async function openFreshBoard(page: Page, outline: string) {
+    await openBoard(page, outline);
+    await expect.poll(async () => Object.values((await storedValue(page, "doc"))?.items ?? {}).some((item: any) => item.properties?.view === "board")).toBe(true);
+    await page.reload();
+    await expect(page.locator("#board")).toBeVisible();
+  }
+
+  const SPRINT = "Project\n  To do\n    a1\n    a2\n    a3\n    a4\n  Doing\n    b1\n    b2\n  Done";
+
+  test("a fresh board marks the first column's title with no click", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await expect(marked(page)).toHaveText("To do");
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("↓ then → marks the first card of the next column, and → on the last column stays", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await expect(marked(page)).toHaveText("To do");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("b1");
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("Done");
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("Done");
+  });
+
+  test("↓ stays on a column's last card and ↑ from its first card marks the title", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("Doing");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(marked(page)).toHaveText("b2");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(marked(page)).toHaveText("Doing");
+  });
+
+  test("from the fourth card, → into a column of two cards marks its second card", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    await expect(marked(page)).toHaveText("a4");
+    await page.keyboard.press("ArrowRight");
+    await expect(marked(page)).toHaveText("b2");
+  });
+
+  test("Alt-Shift-→ sends the marked card to the next column and it stays marked", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    await expectBoard(page, "To do: a2, a3, a4\nDoing: a1, b1, b2\nDone: ");
+    await expect(marked(page)).toHaveText("a1");
+  });
+
+  test("Tab marks the card at the same place in the next column and moves no card; Shift-Tab goes back", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Tab");
+    await expect(marked(page)).toHaveText("b1");
+    await expectBoard(page, "To do: a1, a2, a3, a4\nDoing: b1, b2\nDone: ");
+    await page.keyboard.press("Shift+Tab");
+    await expect(marked(page)).toHaveText("a1");
+  });
+});

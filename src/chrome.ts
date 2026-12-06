@@ -3,12 +3,12 @@ import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
 import { FORMULA_EXAMPLES, FormulaExample, formulaHelpHtml, withExampleLinkingItsOwnItems } from "./formulaHelp";
-import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlone, isPrefix, keyCommands, keysAfter, prettySequence, sequenceContinues, extendSequence } from "./keys";
+import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlone, isPrefix, keyCommands, keysAfter, prettySequence, runSequenceOnMark, sequenceContinues, extendSequence } from "./keys";
 import { PREFIX } from "./shortcuts";
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
-import { clearSelection, copyItems, deleteItems, endSelectionWhenSomethingTakesFocus } from "./selection";
+import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markItem, markedItem } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, textEditorFor, treeEditors } from "./render";
@@ -78,13 +78,16 @@ export const globalActions = {
     if (!state.query) return false;
     setQuery("");
   },
-  startEditing: () => {
-    const first = treeEditors()[0];
-    if (first) focusCaret({ id: first.dataset.id!, offset: 0 });
+  markFirstItem: () => markFirstItem(),
+  markOrMakeFirstItem: () => {
+    if (treeEditors().length > 0) markFirstItem();
     else ui.addItem.click();
   },
   zoomOut: () => {
-    if (state.zoom !== ROOT) zoomTo(pageAbove(state.zoom));
+    if (state.zoom === ROOT) return;
+    const left = state.zoom;
+    zoomTo(pageAbove(left));
+    markItem(left);
   },
   showPath: () => showPath(),
 };
@@ -207,6 +210,7 @@ function runSequence(keys: string, target: EventTarget | null): void {
     forItem.run(editorContext(editor));
     return;
   }
+  if (markedItem() && runSequenceOnMark(keys)) return;
   const forPage = bindingForKeys(keys, "global");
   if (forPage && reaches(forPage.reach, focusTarget(target))) forPage.run();
   else if (forItem) toast(`${forItem.label} works while editing an item`);
@@ -214,7 +218,7 @@ function runSequence(keys: string, target: EventTarget | null): void {
 }
 
 function showKeysAfterPrefix(): void {
-  const editing = Boolean(editorOf(document.activeElement));
+  const editing = Boolean(editorOf(document.activeElement) || markedItem());
   const panel = prefixPanel();
   panel.innerHTML =
     `<div class="prefix-title">${prettySequence(keysSoFar)} then</div>` +
@@ -239,13 +243,7 @@ function prefixPanel(): HTMLElement {
 
 function runSelectionKey(event: KeyboardEvent): boolean {
   const binding = bindingFor(event, "selection");
-  if (binding) {
-    binding.run();
-    return true;
-  }
-  const typesACharacter = !event.metaKey && !event.ctrlKey && event.key.length === 1;
-  if (typesACharacter) clearSelection();
-  return false;
+  return binding !== null && binding.run() !== false;
 }
 
 // ---- search box, menu and toolbar ------------------------------------------------

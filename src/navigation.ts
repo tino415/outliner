@@ -10,6 +10,7 @@ import { goTo } from "./bookmarking";
 import { Focus, doc, filter, isUnder, state, ui } from "./app";
 import { render, replayAnimation } from "./render";
 import { toast } from "./chrome";
+import { markFirstItemUnderAPointer } from "./selection";
 
 export function zoomFromHash(): ItemId {
   const id = linkedId();
@@ -57,6 +58,7 @@ function showZoom(focus: Focus | null): void {
   if (changed) {
     replayAnimation(ui.tree, "entering");
     if (!focus) window.scrollTo({ top: 0 });
+    if (!focus) markFirstItemUnderAPointer();
   }
 }
 

@@ -80,15 +80,25 @@ const typing = (keys: string[], label: string, run: EditorBinding["run"], hidden
 });
 
 /** A named selection key follows the command of that name when a setting changes it. */
-const selection = (name: CommandName | undefined, keys: string[], run: SelectionBinding["run"]): SelectionBinding => ({
+const selection = (name: CommandName | undefined, keys: string[], run: SelectionBinding["run"], label = ""): SelectionBinding => ({
   context: "selection",
   name,
   keys,
-  label: "",
+  label,
   run,
-  hidden: true,
+  hidden: !label,
   where: "any",
 });
+
+/** The editor command of that name, run on the marked item. */
+const onMark = (name: CommandName, keys: string[]): SelectionBinding => selection(name, keys, () => selectionActions.onMark(editorRun(name)));
+
+/** The editor command of that name, run with the caret put at the end of the marked item's text. */
+const editingMark = (name: CommandName, keys: string[]): SelectionBinding => selection(name, keys, () => selectionActions.editMarkWith(editorRun(name)));
+
+function editorRun(name: CommandName): (c: EditorContext) => boolean | void {
+  return (c) => bindingsHere().find((binding): binding is EditorBinding => binding.context === "editor" && binding.name === name)?.run(c);
+}
 
 const global = (name: CommandName | undefined, keys: string[], label: string, reach: Reach, run: GlobalBinding["run"], hidden = false): GlobalBinding => ({
   context: "global",
@@ -109,6 +119,7 @@ const whereTabIndents = <B extends Binding>(binding: B): B => ({ ...binding, whe
 const inOutline = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns"] });
 const inColumns = <B extends Binding>(binding: B): B => ({ ...binding, where: ["columns"] });
 const onBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["board"] });
+const notOnBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map"] });
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -179,18 +190,41 @@ const defaultBindings: Binding[] = [
 
   selection(undefined, ["Shift+ArrowUp"], () => selectionActions.extend(-1)),
   selection(undefined, ["Shift+ArrowDown"], () => selectionActions.extend(1)),
-  selection(undefined, ["ArrowUp"], () => selectionActions.leaveAt("start")),
-  selection(undefined, ["ArrowDown", "Enter"], () => selectionActions.leaveAt("end")),
-  selection(undefined, ["Escape"], () => selectionActions.leave()),
-  whereRowsNest(selection(undefined, ["Tab"], () => selectionActions.indent())),
-  whereRowsNest(selection(undefined, ["Shift+Tab"], () => selectionActions.outdent())),
+  selection(undefined, ["Ctrl+n", "ArrowDown"], () => selectionActions.step("next"), "Next item"),
+  selection(undefined, ["Ctrl+p", "ArrowUp"], () => selectionActions.step("previous"), "Previous item"),
+  notOnBoard(selection(undefined, ["Ctrl+b", "ArrowLeft"], () => selectionActions.step("back"), "Fold, or to the parent")),
+  notOnBoard(selection(undefined, ["Ctrl+f", "ArrowRight"], () => selectionActions.step("forward"), "Unfold, or to the first child")),
+  notOnBoard(selection(undefined, ["Shift+Tab"], () => selectionActions.tab(-1), "Fold, or to the parent")),
+  notOnBoard(selection(undefined, ["Tab"], () => selectionActions.tab(1), "Unfold, or to the first child")),
+  onBoard(selection(undefined, ["Ctrl+b", "ArrowLeft"], () => selectionActions.step("back"), "The column on the left")),
+  onBoard(selection(undefined, ["Ctrl+f", "ArrowRight"], () => selectionActions.step("forward"), "The column on the right")),
+  onBoard(selection(undefined, ["Shift+Tab"], () => selectionActions.tab(-1), "The column on the left")),
+  onBoard(selection(undefined, ["Tab"], () => selectionActions.tab(1), "The column on the right")),
+  selection(undefined, ["Enter"], () => selectionActions.edit(), "Edit the item"),
+  selection(undefined, ["Escape"], () => selectionActions.escape()),
   selection("move-up", ["Alt+Shift+ArrowUp", "Mod+Shift+ArrowUp"], () => selectionActions.moveUp()),
   selection("move-down", ["Alt+Shift+ArrowDown", "Mod+Shift+ArrowDown"], () => selectionActions.moveDown()),
+  onBoard(selection("move-left", ["Alt+Shift+ArrowLeft"], () => selectionActions.toColumn(-1))),
+  onBoard(selection("move-right", ["Alt+Shift+ArrowRight"], () => selectionActions.toColumn(1))),
   selection("complete", ["Mod+Enter"], () => selectionActions.complete()),
-  selection("delete-item", ["Backspace", "Delete", "Mod+Shift+Backspace"], () => selectionActions.remove()),
+  selection(undefined, ["Backspace", "Delete"], () => selectionActions.removeSeveral()),
+  selection("delete-item", ["Mod+Shift+Backspace"], () => selectionActions.remove()),
   selection(undefined, ["Mod+c"], () => selectionActions.copy()),
   selection(undefined, ["Mod+x"], () => selectionActions.cut()),
   selection("select-all", ["Mod+a"], () => selectionActions.selectPage()),
+  selection("undo", ["Mod+z"], () => selectionActions.onMarkWithoutItem(() => globalActions.undo())),
+  selection("redo", ["Mod+Shift+z", "Mod+y"], () => selectionActions.onMarkWithoutItem(() => globalActions.redo())),
+  onMark("fold", ["Ctrl+."]),
+  onMark("fold-inside", ["Ctrl+Shift+."]),
+  onMark("collapse", ["Mod+ArrowUp"]),
+  onMark("expand", ["Mod+ArrowDown"]),
+  onMark("zoom-in", ["Ctrl+]"]),
+  onMark("zoom-out", ["Ctrl+["]),
+  selection("up-to-parent", ["Ctrl+u"], () => selectionActions.toParent()),
+  editingMark("toggle-note", ["Shift+Enter"]),
+  editingMark("new-first-child", ["Alt+Shift+Enter"]),
+  selection("tag", ["Mod+j t"], () => selectionActions.tagMark()),
+  selection(undefined, [" "], () => selectionActions.swallow()),
 
   global("search-all", ["Mod+k"], "Search items and commands", "anywhere", () => globalActions.jump()),
   global("run-command", ["Mod+Shift+k"], "Run a command", "anywhere", () => globalActions.runCommand()),
@@ -218,7 +252,8 @@ const defaultBindings: Binding[] = [
   global("undo", ["Mod+z"], "Undo", "outsideFields", () => globalActions.undo(), true),
   global("redo", ["Mod+Shift+z", "Mod+y"], "Redo", "outsideFields", () => globalActions.redo(), true),
   global(undefined, ["Escape"], "Clear search", "outsideFields", () => globalActions.clearSearch(), true),
-  global(undefined, ["Enter", "ArrowDown"], "Start editing", "onPage", () => globalActions.startEditing(), true),
+  global(undefined, ["Enter"], "Mark the first item, or make one", "onPage", () => globalActions.markOrMakeFirstItem(), true),
+  global(undefined, ["Ctrl+n", "Ctrl+p", "Ctrl+f", "Ctrl+b", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "Shift+Tab"], "Mark the first item", "onPage", () => globalActions.markFirstItem(), true),
   global("zoom-out", ["Ctrl+["], "Zoom out", "outsideFields", () => globalActions.zoomOut()),
   global("show-path", ["Mod+j u"], "Show the path", "anywhere", () => globalActions.showPath()),
   global("select-all", ["Mod+a"], "Select the text shown", "inViewer", () => selectShownText(), true),
@@ -333,7 +368,9 @@ export function sequenceContinues(sofar: string): boolean {
 
 /** What can follow the keys pressed so far, for the panel shown while it waits. */
 export function keysAfter(sofar: string): { key: string; label: string; needsItem: boolean }[] {
-  return bindingsHere().flatMap((binding) =>
+  return bindingsHere()
+    .filter((binding) => binding.context !== "selection")
+    .flatMap((binding) =>
     binding.keys
       .filter((keys) => keys.startsWith(`${sofar} `))
       .map((keys) => ({ key: pretty(keys.slice(sofar.length + 1)), label: binding.label, needsItem: binding.context === "editor" })),
@@ -447,4 +484,17 @@ function describeRefusals(): string {
   if (refusedSettings.length === 0) return "";
   const rows = refusedSettings.map(({ name, keys, reason }) => `<li><code>${escape(name)}: ${escape(keys)}</code> ${escape(reason)}</li>`);
   return `<div class="help-refused"><h3>Not used from your shortcuts</h3><ul>${rows.join("")}</ul></div>`;
+}
+
+const STARTS_EDITING: CommandName[] = ["toggle-note", "new-first-child", "link", "mirror", "insert-from-list", "date"];
+
+/** A sequence finished while an item is marked: its own selection binding, or the item command run on the mark. */
+export function runSequenceOnMark(keys: string): boolean {
+  const forMark = bindingForKeys(keys, "selection");
+  if (forMark && forMark.run() !== false) return true;
+  const forItem = bindingForKeys(keys, "editor");
+  if (!forItem) return false;
+  const run = (c: EditorContext) => forItem.run(c);
+  const ran = forItem.name && STARTS_EDITING.includes(forItem.name) ? selectionActions.editMarkWith(run) : selectionActions.onMark(run);
+  return ran !== false;
 }

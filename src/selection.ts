@@ -1,5 +1,6 @@
 import {
   ItemId,
+  isFoldable,
   isKept,
   keptStays,
   completeAll,
@@ -9,16 +10,22 @@ import {
   outdentAll,
   removeAll,
   selectionRoots,
+  setCollapsed,
   subtreeSize,
 } from "./model";
 import { subtreesAsText } from "./transfer";
 import { mapDrawsChildrenOf } from "./mapView";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
-import { editorOf } from "./editing";
+import { EditorContext, chooseTagFor, editorContext, editorOf } from "./editing";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
-import { END, focusCaret, itemElementFor, treeEditors } from "./render";
+import { END, focusCaret, itemElementFor, textEditorFor, treeEditors } from "./render";
 import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
+import { boardShown, foldShows, moveSideways, stopAcrossColumns, stopInColumn } from "./board";
+import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
+
+/** Where a move key takes the mark: down and up the shown rows, forward into an item and back out of it. */
+export type Step = "next" | "previous" | "forward" | "back";
 
 export const selectionActions = {
   extend(direction: -1 | 1): void {
@@ -31,14 +38,29 @@ export const selectionActions = {
     next.scrollIntoView({ block: "nearest" });
   },
 
-  leaveAt(edge: "start" | "end"): void {
+  step(step: Step): void {
     const head = state.selection!.head;
-    clearSelection();
-    focusCaret({ id: head, offset: edge === "start" ? 0 : END });
+    if (!markedItem()) return markItem(stepFrom(head, step, { folds: false }) ?? head);
+    const next = stepFrom(head, step, { folds: true });
+    if (next) markItem(next);
   },
 
-  leave(): void {
+  tab(direction: -1 | 1): void {
+    if (markedItem()) return selectionActions.step(direction === 1 ? "forward" : "back");
+    if (boardShown()) return;
+    if (direction === 1) selectionActions.indent();
+    else selectionActions.outdent();
+  },
+
+  edit(): void {
+    const head = state.selection!.head;
     clearSelection();
+    focusCaret({ id: head, offset: END });
+  },
+
+  escape(): boolean | void {
+    if (markedItem()) return false;
+    markItem(state.selection!.head);
   },
 
   indent(): void {
@@ -48,6 +70,45 @@ export const selectionActions = {
 
   outdent(): void {
     commitAndRender(outdentAll(doc(), selectedRoots(), state.zoom), null);
+  },
+
+  onMark(run: (c: EditorContext) => boolean | void): boolean | void {
+    const editor = markedEditor();
+    if (!editor) return false;
+    return keepingTheMark(() => run(editorContext(editor)));
+  },
+
+  editMarkWith(run: (c: EditorContext) => boolean | void): boolean | void {
+    const editor = markedEditor();
+    if (!editor) return false;
+    selectionActions.edit();
+    return run(editorContext(editor));
+  },
+
+  onMarkWithoutItem(run: () => void): boolean | void {
+    if (!markedItem()) return false;
+    keepingTheMark(run);
+  },
+
+  tagMark(): boolean | void {
+    const marked = markedItem();
+    if (!marked) return false;
+    chooseTagFor(marked);
+  },
+
+  toParent(): boolean | void {
+    const marked = markedItem();
+    if (!marked) return false;
+    const parent = doc().items[marked].parent;
+    if (parent && parent !== state.zoom) markItem(parent);
+  },
+
+  swallow(): void {},
+
+  toColumn(direction: -1 | 1): boolean | void {
+    const marked = markedItem();
+    if (!marked) return false;
+    moveSideways(marked, direction, null);
   },
 
   moveUp(): void {
@@ -64,7 +125,11 @@ export const selectionActions = {
   },
 
   remove(): void {
-    deleteItems(selectedRoots());
+    deleteSelected();
+  },
+
+  removeSeveral(): void {
+    if (!markedItem()) deleteSelected();
   },
 
   copy(): void {
@@ -74,9 +139,8 @@ export const selectionActions = {
   },
 
   cut(): void {
-    const roots = selectedRoots();
-    copyItems(roots);
-    deleteItems(roots);
+    copyItems(selectedRoots());
+    deleteSelected();
   },
 
   selectPage(): void {
@@ -105,9 +169,111 @@ export function selectWholePage(): void {
 export function paintSelection(): void {
   const selected = selectedIds();
   if (selected.length === 0) state.selection = null;
-  for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected").forEach((item) => item.classList.remove("selected"));
-  for (const id of selected) itemElementFor(id)?.classList.add("selected");
+  for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected, .item.marked").forEach((item) => item.classList.remove("selected", "marked"));
+  const look = selected.length === 1 ? "marked" : "selected";
+  for (const id of selected) itemElementFor(id)?.classList.add(look);
   document.body.classList.toggle("selecting", selected.length > 0);
+}
+
+// ---- the mark: one item chosen by the keyboard, with no caret ----------------------------
+
+export function markedItem(): ItemId | null {
+  const selection = state.selection;
+  return selection && selection.anchor === selection.head ? selection.head : null;
+}
+
+function markedEditor(): HTMLElement | null {
+  const marked = markedItem();
+  return marked ? textEditorFor(marked) : null;
+}
+
+export function markItem(id: ItemId): void {
+  const row = itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row");
+  if (!row || id === state.zoom) return;
+  if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+  state.selection = { anchor: id, head: id };
+  paintSelection();
+  row.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+export function markFirstItem(): void {
+  const first = treeEditors()[0];
+  if (first) markItem(first.dataset.id!);
+}
+
+/** With a mouse or a trackpad the keyboard is at hand, so a page shown with no caret marks its first item; a touch screen waits for a key. */
+export function markFirstItemUnderAPointer(): void {
+  if (!matchMedia("(pointer: fine)").matches || state.selection || takesTyping(document.activeElement)) return;
+  markFirstItem();
+}
+
+function takesTyping(element: Element | null): boolean {
+  return Boolean(editorOf(element)) || element instanceof HTMLInputElement || Boolean(element?.closest("dialog[open]"));
+}
+
+let caretsBecomeMarks = 0;
+
+export function caretBecomesMark(): boolean {
+  return caretsBecomeMarks > 0;
+}
+
+/** Runs a command written for the caret so that wherever it would leave the caret, it leaves the mark instead. */
+export function keepingTheMark<T>(run: () => T): T {
+  caretsBecomeMarks++;
+  try {
+    return run();
+  } finally {
+    caretsBecomeMarks--;
+    const editor = editorOf(document.activeElement);
+    if (editor && caretsBecomeMarks === 0) markInsteadOfCaret(editor.dataset.id!);
+  }
+}
+
+/** Where a caret was asked for while a command runs on the mark: the page title is not a stop, so the page's first item takes it. */
+export function markInsteadOfCaret(id: ItemId): void {
+  if (id === state.zoom) markFirstItem();
+  else markItem(id);
+}
+
+function stepFrom(id: ItemId, step: Step, { folds }: { folds: boolean }): ItemId | null {
+  if (boardShown()) return step === "next" || step === "previous" ? stopInColumn(id, step === "next" ? 1 : -1) : stopAcrossColumns(id, step === "forward" ? 1 : -1);
+  if (sidewaysShown()) return nodeOnTreePage(id, step);
+  if (step === "next" || step === "previous") return shownRowNextTo(id, step === "next" ? 1 : -1);
+  return step === "forward" ? intoItem(id, folds) : outOfItem(id, folds);
+}
+
+const ACROSS: Record<Step, Across> = { next: "down", previous: "up", forward: "right", back: "left" };
+
+function nodeOnTreePage(id: ItemId, step: Step): ItemId | null {
+  const node = nodeAcross(doc(), state.zoom, id, ACROSS[step], nodesShownUnder);
+  return node === state.zoom ? null : node;
+}
+
+function shownRowNextTo(id: ItemId, direction: -1 | 1): ItemId | null {
+  const ids = treeEditors().map((editor) => editor.dataset.id!);
+  return ids[ids.indexOf(id) + direction] ?? null;
+}
+
+function intoItem(id: ItemId, folds: boolean): ItemId | null {
+  if (folds && canFold(id) && doc().items[id].collapsed) {
+    commitAndRender(setCollapsed(doc(), id, false), null);
+    return null;
+  }
+  const next = shownRowNextTo(id, 1);
+  return next && doc().items[next].parent === id ? next : null;
+}
+
+function outOfItem(id: ItemId, folds: boolean): ItemId | null {
+  if (folds && canFold(id) && !doc().items[id].collapsed) {
+    commitAndRender(setCollapsed(doc(), id, true), null);
+    return null;
+  }
+  const parent = doc().items[id].parent;
+  return parent && parent !== state.zoom ? parent : null;
+}
+
+function canFold(id: ItemId): boolean {
+  return !state.results && isFoldable(doc().items[id]) && foldShows(id);
 }
 
 function selectedIds(): ItemId[] {
@@ -117,6 +283,12 @@ function selectedIds(): ItemId[] {
   const head = ids.indexOf(state.selection.head);
   if (anchor === -1 || head === -1) return [];
   return ids.slice(Math.min(anchor, head), Math.max(anchor, head) + 1);
+}
+
+/** Deleting one marked item leaves the mark on the nearest row; deleting several leaves the caret, as before. */
+function deleteSelected(): void {
+  if (markedItem()) keepingTheMark(() => deleteItems(selectedRoots()));
+  else deleteItems(selectedRoots());
 }
 
 function selectedRoots(): ItemId[] {
