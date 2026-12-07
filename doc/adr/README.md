@@ -105,3 +105,4 @@ file that says so.
 96. [Settings holds Plugins and Shortcuts, and a Shortcuts row sets a command's keys](0096-settings-holds-plugins-and-shortcuts.md) (extends 40 and 70)
 97. [Navigating is a mode with a mark and no caret](0097-navigating-is-a-mode-with-a-mark-and-no-caret.md) (extends 8 and 51)
 98. [Writing on a short touch screen hides the top bar](0098-writing-on-a-short-touch-screen-hides-the-top-bar.md)
+99. [On a touch, a bullet drags after a hold and a first tap marks](0099-on-a-touch-a-bullet-drags-after-a-hold-and-a-first-tap-marks.md) (extends 52 and 97)

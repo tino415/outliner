@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, zoomIntoClothes } from "./helpers";
+import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, tapToEdit, zoomIntoClothes } from "./helpers";
 
 async function virtualKey(page: import("@playwright/test").Page, inputType: string) {
   await page.evaluate((type) => {
@@ -11,7 +11,7 @@ async function virtualKey(page: import("@playwright/test").Page, inputType: stri
 test("the toolbar appears while editing and its buttons act on the item", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "a\nb\nc");
   await expect(page.locator("#toolbar")).toBeHidden();
-  await editor(page, "b").tap();
+  await tapToEdit(editor(page, "b"));
   await expect(page.locator("#toolbar")).toBeVisible();
 
   await page.getByRole("button", { name: "Indent" }).tap();
@@ -31,7 +31,7 @@ test("the toolbar appears while editing and its buttons act on the item", { tag:
 
 test("the toolbar's Property button sets a property without typing a line", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "Oats | :kcal: 300 kcal\nSoup");
-  await editor(page, "Soup").tap();
+  await tapToEdit(editor(page, "Soup"));
   await page.getByRole("button", { name: "Property", exact: true }).tap();
   await page.locator("#palette li", { hasText: "kcal" }).tap();
   await page.locator("#palette li", { hasText: "300 kcal" }).tap();
@@ -41,7 +41,7 @@ test("the toolbar's Property button sets a property without typing a line", { ta
 test("typing !! on the phone picks a date, and a tap on its chip changes it", { tag: "@touch" }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 9, 19, 12));
   await freshOutline(page, "Soup");
-  await editor(page, "Soup").tap();
+  await tapToEdit(editor(page, "Soup"));
   await page.keyboard.press("End");
   await page.keyboard.type(" !!");
   await page.locator("#palette li", { hasText: "Tue 20 Oct" }).tap();
@@ -71,7 +71,7 @@ test("the phone opens the agenda from the menu, and its toolbar does not move it
 test("the item being edited shows a button that adds a property through the Add menu", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "Oats | :kcal: 300 kcal\nSoup");
   await expect(row(page, "Soup").getByRole("button", { name: "Add…" })).toBeHidden();
-  await editor(page, "Soup").tap();
+  await tapToEdit(editor(page, "Soup"));
   await row(page, "Soup").getByRole("button", { name: "Add…" }).tap();
   await page.getByRole("button", { name: "Property…" }).tap();
   await page.locator("#palette li", { hasText: "kcal" }).tap();
@@ -81,7 +81,7 @@ test("the item being edited shows a button that adds a property through the Add 
 
 test("Enter and Backspace from a virtual keyboard split and join items", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "hello world");
-  await editor(page, "hello world").tap();
+  await tapToEdit(editor(page, "hello world"));
   await page.evaluate(() => {
     const target = document.activeElement!;
     const range = document.createRange();
@@ -215,11 +215,11 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
     expect(Math.abs(band.height - swiped.height)).toBeLessThan(2);
   });
 
-  test("a short swipe does nothing and a tap still edits", async ({ page }) => {
+  test("a short swipe does nothing and tapping still edits", async ({ page }) => {
     await freshOutline(page, "task");
     await swipe(page, "task", 40);
     await expectOutline(page, "task");
-    await editor(page, "task").tap();
+    await tapToEdit(editor(page, "task"));
     await expect(editor(page, "task")).toBeFocused();
   });
 
@@ -242,7 +242,7 @@ test.describe("writing on a short screen", { tag: "@touch" }, () => {
   test("a phone held sideways hides the top bar and slims the toolbar until Done", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await freshOutline(page, "a\nb");
-    await editor(page, "b").tap();
+    await tapToEdit(editor(page, "b"));
     await expect(page.locator("#toolbar")).toBeVisible();
     await expect(page.locator(".topbar")).toBeHidden();
     expect(await toolbarHeight(page)).toBe(37);
@@ -254,7 +254,7 @@ test.describe("writing on a short screen", { tag: "@touch" }, () => {
   test("a phone held upright keeps the top bar and the full toolbar", async ({ page }) => {
     await page.setViewportSize({ width: 412, height: 915 });
     await freshOutline(page, "a\nb");
-    await editor(page, "b").tap();
+    await tapToEdit(editor(page, "b"));
     await expect(page.locator("#toolbar")).toBeVisible();
     await expect(page.locator(".topbar")).toBeVisible();
     expect(await toolbarHeight(page)).toBe(53);
@@ -335,7 +335,7 @@ test("capture from the menu files into the Inbox", { tag: "@touch" }, async ({ p
 
 test("a virtual keyboard's Enter in a note starts a new line", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "item | first");
-  await row(page, "item").locator(".note").tap();
+  await tapToEdit(row(page, "item").locator(".note"));
   await page.keyboard.press("End");
   await virtualKey(page, "insertParagraph");
   await page.keyboard.type("second");

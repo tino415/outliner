@@ -192,13 +192,22 @@ function markedEditor(): HTMLElement | null {
 
 /** The agenda and query views list items from all over and keep their own keys, so nothing is marked there. */
 export function markItem(id: ItemId): boolean {
-  const row = itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row");
-  if (!row || id === state.zoom || agendaShown() || queryViewShown()) return false;
+  const row = rowToMark(id);
+  if (!row) return false;
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
   state.selection = { anchor: id, head: id, marked: true };
   paintSelection();
   row.scrollIntoView({ block: "nearest", inline: "nearest" });
   return true;
+}
+
+export function canMark(id: ItemId): boolean {
+  return rowToMark(id) !== null;
+}
+
+function rowToMark(id: ItemId): HTMLElement | null {
+  if (id === state.zoom || agendaShown() || queryViewShown()) return null;
+  return itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row") ?? null;
 }
 
 export function markFirstItem(): boolean {

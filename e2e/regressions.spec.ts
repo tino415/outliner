@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue } from "./helpers";
+import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -946,7 +946,7 @@ test.describe("columns on a phone", { tag: "@touch" }, () => {
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    await row(page, "Oats").locator('.cell[data-key="fat"]').tap();
+    await tapToEdit(row(page, "Oats").locator('.cell[data-key="fat"]'));
     const field = page.locator(".cell-input");
     await expect(field).toBeFocused();
     const [width, fontSize] = await field.evaluate((element) => [element.getBoundingClientRect().width, parseFloat(getComputedStyle(element).fontSize)]);
@@ -1065,4 +1065,109 @@ test.describe("an attachment on a board", { tag: "@phone" }, () => {
     await expect(picture.locator(".board-child")).toHaveCount(0);
     await expect(picture.locator(".board-inside")).toHaveText("1 inside");
   });
+});
+
+test.describe("touches on a board", { tag: "@touch" }, () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "real touch input is sent through the Chromium DevTools protocol");
+
+  type Point = { x: number; y: number };
+
+  async function openBoard(page: import("@playwright/test").Page, columns: string) {
+    await freshOutline(page, `Project | :view: board\n${columns}`);
+    await row(page, "Project").locator(".bullet").click();
+    await expect(page.locator("#board")).toBeVisible();
+  }
+
+  function card(page: import("@playwright/test").Page, text: string) {
+    return page.locator(".board-card").filter({ has: page.locator(":scope > .row > .text", { hasText: new RegExp(`^${text}$`) }) });
+  }
+
+  async function centreOf(locator: import("@playwright/test").Locator): Promise<Point> {
+    const box = (await locator.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  async function cardsOnBoard(page: import("@playwright/test").Page): Promise<string> {
+    return page.locator("#board .board-column").evaluateAll((columns) =>
+      columns.map((column) => [...column.querySelectorAll(".board-card > .row > .text")].map((text) => text.textContent).join(", ")).join(" | "),
+    );
+  }
+
+  async function touchPath(page: import("@playwright/test").Page, from: Point, to: Point, { holdMs = 0, steps = 12 } = {}) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    if (holdMs) await page.waitForTimeout(holdMs);
+    for (let step = 1; step <= steps; step++) {
+      const point = { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps };
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(250);
+  }
+
+  const MANY_CARDS = Array.from({ length: 30 }, (_, i) => `    card ${i + 1}`).join("\n");
+
+  test("a slow vertical swipe that starts on a card's bullet scrolls the page and moves no card", async ({ page }) => {
+    await openBoard(page, `  To do\n${MANY_CARDS}\n  Doing\n    draft\n    polish\n  Done`);
+    const before = await cardsOnBoard(page);
+    const start = await centreOf(card(page, "draft").locator(":scope > .row > .bullet"));
+    await touchPath(page, start, { x: start.x, y: start.y - 200 }, { steps: 20 });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
+    expect(await cardsOnBoard(page)).toBe(before);
+  });
+
+  test("a card held still on its bullet and then moved below the next card drops there", async ({ page }) => {
+    await openBoard(page, "  To do\n    write\n    test\n  Doing\n  Done");
+    const start = await centreOf(card(page, "write").locator(":scope > .row > .bullet"));
+    const below = (await card(page, "test").boundingBox())!;
+    await touchPath(page, start, { x: start.x + 20, y: below.y + below.height - 4 }, { holdMs: 600 });
+    await expect.poll(() => cardsOnBoard(page)).toBe("test, write |  | ");
+  });
+
+  test("a card held still on its bullet and lifted opens the item menu", async ({ page }) => {
+    await openBoard(page, "  To do\n    write\n  Doing");
+    const point = await centreOf(card(page, "write").locator(":scope > .row > .bullet"));
+    await touchPath(page, point, point, { holdMs: 600, steps: 0 });
+    await expect(page.locator("#item-menu")).toBeVisible();
+    await expect(page.locator("#item-menu-title")).toHaveText("write");
+  });
+
+  test("a quick tap on a card's bullet opens the card and puts the caret nowhere", async ({ page }) => {
+    await openBoard(page, "  To do\n    write\n      outline\n      draft\n  Doing");
+    const point = await centreOf(card(page, "write").locator(":scope > .row > .bullet"));
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page.locator("#title")).toHaveText("write");
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("a first tap on a card's text marks the card and a second edits it with the caret at the tap", async ({ page }) => {
+    await openBoard(page, "  To do\n    write the plan\n  Doing");
+    const text = card(page, "write the plan").locator(":scope > .row > .text");
+    const box = (await text.boundingBox())!;
+    const atStart = { x: box.x + 1, y: box.y + box.height / 2 };
+    await page.touchscreen.tap(atStart.x, atStart.y);
+    await expect(card(page, "write the plan")).toHaveClass(/\bmarked\b/);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.touchscreen.tap(atStart.x, atStart.y);
+    await expect(text).toBeFocused();
+    expect(await caret(page)).toEqual({ text: "write the plan", offset: 0 });
+  });
+
+  test("a tap on the gap between two columns adds no column", async ({ page }) => {
+    await openBoard(page, "  To do\n    write\n  Doing\n  Done");
+    const gap = await centreOf(page.locator("#board > .board-gap").nth(1));
+    await page.touchscreen.tap(gap.x, gap.y);
+    await page.waitForTimeout(300);
+    await expect(page.locator("#board .board-column")).toHaveCount(3);
+  });
+});
+
+test("on a desktop a click on a board card's text edits it at once", async ({ page }) => {
+  await freshOutline(page, "Project | :view: board\n  To do\n    write\n  Doing");
+  await row(page, "Project").locator(".bullet").click();
+  const text = page.locator(".board-card > .row > .text", { hasText: "write" });
+  await text.click();
+  await expect(text).toBeFocused();
 });
