@@ -2525,6 +2525,10 @@ body.dragging {
     display: flex;
   }
 
+  :root:has(.toolbar.active) {
+    scroll-padding-bottom: calc(var(--toolbar-height, 0px) + var(--keyboard) + 8px);
+  }
+
   .tree .row {
     touch-action: pan-y;
   }

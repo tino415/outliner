@@ -436,6 +436,11 @@ function bindToolbar(): void {
   });
   keepToolbarAboveKeyboard();
   new ResizeObserver(shareColumnsHeadHeight).observe(ui.columnsHead);
+  new ResizeObserver(shareToolbarHeight).observe(ui.toolbar);
+}
+
+function shareToolbarHeight(): void {
+  document.documentElement.style.setProperty("--toolbar-height", `${ui.toolbar.offsetHeight}px`);
 }
 
 function keepToolbarAboveKeyboard(): void {

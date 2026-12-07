@@ -1215,3 +1215,17 @@ test.describe("Arrow Up back to the first card keeps the caret below the sticky 
     expect(await topOf(editor(page, titles[0]))).toBeGreaterThanOrEqual(await bottomOf(page.locator("#columns-head")));
   });
 });
+
+test("on a touch screen Arrow Down keeps the caret above the toolbar", { tag: "@touch" }, async ({ page }) => {
+  const titles = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`);
+  await freshOutline(page, titles.join("\n"));
+  await editor(page, titles[0]).tap();
+  await expect(page.locator("#toolbar")).toBeVisible();
+  for (const title of titles.slice(1, 30)) {
+    await page.keyboard.press("ArrowDown");
+    await expect(editor(page, title)).toBeFocused();
+  }
+  const caret = (await editor(page, titles[29]).boundingBox())!;
+  const toolbar = (await page.locator("#toolbar").boundingBox())!;
+  expect(caret.y + caret.height).toBeLessThanOrEqual(toolbar.y);
+});
