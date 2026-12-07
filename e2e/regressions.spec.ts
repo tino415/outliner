@@ -554,6 +554,33 @@ test("leaving a note drops the blank lines at its end", async ({ page }) => {
   await expect.poll(() => row(page, "item").locator(".note").evaluate((note) => note.textContent)).toBe("a note");
 });
 
+test("switching to another app and back keeps the caret where it was in a note", { tag: "@phone" }, async ({ page }) => {
+  await freshOutline(page, "item | a **bold** word and more");
+  const note = row(page, "item").locator(".note");
+  await note.click();
+  await page.keyboard.press("End");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+  await switchToAnotherAppAndBack(page);
+  await page.keyboard.type("X");
+  await expect(note).toHaveText("a **bold** word and Xmore");
+});
+
+async function switchToAnotherAppAndBack(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    const typedIn = document.activeElement!;
+    const showVisibility = (visibility: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    typedIn.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    window.dispatchEvent(new FocusEvent("blur"));
+    showVisibility("hidden");
+    showVisibility("visible");
+    window.dispatchEvent(new FocusEvent("focus"));
+    typedIn.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: null }));
+  });
+}
+
 test("Backspace on an emptied item with a property removes it, and the property does not move to the item above", async ({ page }) => {
   await freshOutline(page, "Heading\nTask | :effort: 1h");
   await clickEnd(page, "Task");

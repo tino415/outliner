@@ -136,6 +136,7 @@ export function bindEditorEvents(): void {
   });
 
   document.addEventListener("focusout", (event) => {
+    if (document.activeElement === event.target) return;
     if (!editorOf(event.relatedTarget)) {
       ui.toolbar.classList.remove("active");
       clearFocusedRow();
