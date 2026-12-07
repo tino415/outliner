@@ -2321,6 +2321,26 @@ body:has(.page.with-board) {
   height: 21px;
 }
 
+/* Writing on a short touch screen (doc/adr/0098): the top bar gives way and the toolbar is one slim row. */
+@media (pointer: coarse) and (max-height: 500px) {
+  body:has(.toolbar.active) .topbar {
+    display: none;
+  }
+
+  body:has(.toolbar.active) .columns-head {
+    top: env(safe-area-inset-top);
+  }
+
+  .toolbar {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .toolbar button {
+    height: 32px;
+  }
+}
+
 .toast {
   position: fixed;
   left: 50%;
