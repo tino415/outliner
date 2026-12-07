@@ -529,6 +529,12 @@ kbd {
   -webkit-user-select: none;
 }
 
+@media (any-pointer: coarse) {
+  .bullet {
+    touch-action: pan-x pan-y;
+  }
+}
+
 .dot {
   width: 6px;
   height: 6px;
@@ -1677,6 +1683,17 @@ code {
   }
 }
 
+@media (pointer: coarse) {
+  .board-gap {
+    cursor: default;
+  }
+
+  .board-gap:hover::after {
+    background: var(--faint);
+    opacity: 0.4;
+  }
+}
+
 body:has(.page.with-board) {
   overflow-x: hidden;
 }
@@ -2363,6 +2380,11 @@ body.dragging {
 
 .drag-source > .row {
   opacity: 0.35;
+}
+
+.lifted > .row {
+  border-radius: 8px;
+  box-shadow: var(--shadow);
 }
 
 .drag-ghost {

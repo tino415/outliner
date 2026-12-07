@@ -202,3 +202,10 @@ export async function choose(option: Locator, isMobile: boolean) {
   if (isMobile) await option.tap();
   else await option.click();
 }
+
+/** On a touch screen a first tap marks an item and a second edits it (doc/adr/0099). */
+export async function tapToEdit(target: Locator) {
+  await target.tap();
+  await expect(target.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' item ')][1]")).toHaveClass(/\bmarked\b/);
+  await target.tap();
+}

@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { freshOutline, reloadOnceStored, row, storedValue } from "./helpers";
+import { freshOutline, reloadOnceStored, row, storedValue, tapToEdit } from "./helpers";
 
 /** The board as text: one column per line, "Column: card, card". */
 async function boardText(page: Page): Promise<string> {
@@ -76,7 +76,7 @@ test("a card dragged by its bullet lands where it is dropped", { tag: "@phone" }
   await expectBoard(page, "To do: test\nDoing: write\nDone: ");
 });
 
-test("a card dragged with a finger moves to another column", { tag: "@phone" }, async ({ page, browserName, isMobile }) => {
+test("a card held with a finger and dragged moves to another column", { tag: "@phone" }, async ({ page, browserName, isMobile }) => {
   test.skip(browserName !== "chromium" || !isMobile, "real touch input is sent through the Chromium DevTools protocol, on the phone");
   await openProject(page);
   const from = (await card(page, "test").locator(":scope > .row > .bullet").boundingBox())!;
@@ -85,6 +85,7 @@ test("a card dragged with a finger moves to another column", { tag: "@phone" }, 
   const end = { x: to.x + 30, y: to.y + 4 };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+  await page.waitForTimeout(600);
   for (let step = 1; step <= 12; step++) {
     const point = { x: start.x + ((end.x - start.x) * step) / 12, y: start.y + ((end.y - start.y) * step) / 12 };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
@@ -134,12 +135,11 @@ test("on a touch screen a board still snaps to its columns", { tag: "@touch" }, 
   expect(await page.locator("#board").evaluate((element) => getComputedStyle(element).scrollSnapType)).toBe("x");
 });
 
-test("the line between two columns adds an empty column there and puts the caret in its name", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
+test("a click on the line between two columns adds an empty column there and puts the caret in its name", { tag: ["@phone", "@keys"] }, async ({ page }) => {
   await openProject(page);
   const line = page.locator(".board-gap").nth(1);
   await expect(page.locator(".board-gap")).toHaveCount(3);
-  if (isMobile) await line.tap();
-  else await line.click();
+  await line.click();
   await expectBoard(page, "To do: write, test\n: \nDoing: \nDone: ");
   await page.keyboard.type("Blocked");
   await expectBoard(page, "To do: write, test\nBlocked: \nDoing: \nDone: ");
@@ -147,11 +147,10 @@ test("the line between two columns adds an empty column there and puts the caret
   await expectBoard(page, "To do: write, test\nBlocked: \nDoing: \nDone: ");
 });
 
-test("the line before the first column adds an empty column in front", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
+test("a click on the line before the first column adds an empty column in front", { tag: ["@phone", "@keys"] }, async ({ page }) => {
   await openProject(page);
   const line = page.locator(".board-gap").first();
-  if (isMobile) await line.tap();
-  else await line.click();
+  await line.click();
   await expectBoard(page, ": \nTo do: write, test\nDoing: \nDone: ");
   await page.keyboard.type("Backlog");
   await expectBoard(page, "Backlog: \nTo do: write, test\nDoing: \nDone: ");
@@ -202,7 +201,7 @@ test("Alt-Shift-arrows keep the card's height as Tab does", { tag: "@phone" }, a
 
 test("the toolbar's indent and outdent buttons move a card between columns on a board", { tag: "@touch" }, async ({ page }) => {
   await openBoard(page, twoColumns);
-  await card(page, "test").locator(":scope > .row > .text").tap();
+  await tapToEdit(card(page, "test").locator(":scope > .row > .text"));
   await page.getByRole("button", { name: "Indent" }).tap();
   await expectBoard(page, "To do: write\nDoing: draft, test, review\nDone: ");
   await page.getByRole("button", { name: "Outdent" }).tap();

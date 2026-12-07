@@ -16,6 +16,8 @@ import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
 import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, startSync, syncEndpoint, syncedDoc } from "./syncing";
 import { migratedDoc } from "./migrations";
 import { enableRowSwipes } from "./gestures";
+import { enableTapToMark } from "./tapToMark";
+import { rememberPressTypes } from "./clicks";
 import { enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
 import { bindCapture, captureFromAddress } from "./capturing";
@@ -86,6 +88,8 @@ export function start(): void {
   enableBulletHandles(ui.tree, bullets, dropsOfShownView(treeDrops(ui.tree)));
   enableBulletHandles(ui.board, bullets, boardDrops);
   enableRowSwipes(ui.tree);
+  rememberPressTypes();
+  enableTapToMark([ui.tree, ui.board]);
   enableColumnScroll(ui.page, ui.columnsHead);
   onDocChangedInAnotherTab((incoming) => {
     const caret = caretNow();

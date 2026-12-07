@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, storedValue } from "./helpers";
+import { caret, editor, expectOutline, freshOutline, row, storedValue, tapToEdit } from "./helpers";
 
 const WEEK = `
 Week 41 | :columns: calories{+} protein{+}
@@ -265,7 +265,7 @@ test("the toolbar's indent button indents a row in column view", { tag: "@touch"
   await freshOutline(page, WEEK);
   await row(page, "Week 41").locator(".bullet").tap();
   await expect(page.locator("#columns-head")).toBeVisible();
-  await editor(page, "Coffee").tap();
+  await tapToEdit(editor(page, "Coffee"));
   await page.getByRole("button", { name: "Indent" }).tap();
   await expectOutline(page, "Monday\n  Breakfast\n    Oats\n      Coffee\n  Lunch\n    Soup\nTuesday\n  Brunch");
 });

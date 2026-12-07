@@ -8,6 +8,7 @@ import { bulletMark, inResults, ownFormulaResults } from "./render";
 import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
+import { isByTouch } from "./clicks";
 import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
@@ -273,7 +274,7 @@ export function bindBoard(): void {
     if (target.closest("[data-board-new-column]")) addChild(state.zoom);
     if (target.closest("[data-board-checks]")) editChecksOfPage();
     const gap = target.closest<HTMLElement>("[data-board-gap]");
-    if (gap) addChild(state.zoom, indexInParent(doc(), gap.dataset.boardGap!));
+    if (gap && !isByTouch(event)) addChild(state.zoom, indexInParent(doc(), gap.dataset.boardGap!));
   });
 }
 
