@@ -435,6 +435,7 @@ function bindToolbar(): void {
     else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
   });
   keepToolbarAboveKeyboard();
+  shareColumnsHeadHeight();
 }
 
 function keepToolbarAboveKeyboard(): void {
@@ -447,6 +448,11 @@ function keepToolbarAboveKeyboard(): void {
   viewport.addEventListener("resize", place);
   viewport.addEventListener("scroll", place);
   place();
+}
+
+function shareColumnsHeadHeight(): void {
+  const share = () => document.documentElement.style.setProperty("--columns-head-height", `${ui.columnsHead.offsetHeight}px`);
+  new ResizeObserver(share).observe(ui.columnsHead);
 }
 
 // ---- the item menu (long press or right click on a bullet) ----------------------
