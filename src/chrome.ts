@@ -11,7 +11,7 @@ import { EditorContext, actions, canInsertFromList, caretNow, editorContext, edi
 import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markItem, markedItem } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
-import { columnViewShown, focusCaret, render, textEditorFor, treeEditors } from "./render";
+import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
 import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
 import { goToTargetCommands, openCapture, openGoToTarget } from "./capturing";
@@ -435,7 +435,7 @@ function bindToolbar(): void {
     else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
   });
   keepToolbarAboveKeyboard();
-  shareColumnsHeadHeight();
+  new ResizeObserver(shareColumnsHeadHeight).observe(ui.columnsHead);
 }
 
 function keepToolbarAboveKeyboard(): void {
@@ -448,11 +448,6 @@ function keepToolbarAboveKeyboard(): void {
   viewport.addEventListener("resize", place);
   viewport.addEventListener("scroll", place);
   place();
-}
-
-function shareColumnsHeadHeight(): void {
-  const share = () => document.documentElement.style.setProperty("--columns-head-height", `${ui.columnsHead.offsetHeight}px`);
-  new ResizeObserver(share).observe(ui.columnsHead);
 }
 
 // ---- the item menu (long press or right click on a bullet) ----------------------
