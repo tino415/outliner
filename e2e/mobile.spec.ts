@@ -234,6 +234,33 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
   });
 });
 
+test.describe("writing on a short screen", { tag: "@touch" }, () => {
+  async function toolbarHeight(page: import("@playwright/test").Page) {
+    return (await page.locator("#toolbar").boundingBox())!.height;
+  }
+
+  test("a phone held sideways hides the top bar and slims the toolbar until Done", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await freshOutline(page, "a\nb");
+    await editor(page, "b").tap();
+    await expect(page.locator("#toolbar")).toBeVisible();
+    await expect(page.locator(".topbar")).toBeHidden();
+    expect(await toolbarHeight(page)).toBe(37);
+
+    await page.getByRole("button", { name: "Done editing" }).tap();
+    await expect(page.locator(".topbar")).toBeVisible();
+  });
+
+  test("a phone held upright keeps the top bar and the full toolbar", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await freshOutline(page, "a\nb");
+    await editor(page, "b").tap();
+    await expect(page.locator("#toolbar")).toBeVisible();
+    await expect(page.locator(".topbar")).toBeVisible();
+    expect(await toolbarHeight(page)).toBe(53);
+  });
+});
+
 test.describe("menus on a short screen", { tag: "@touch" }, () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 412, height: 420 });
