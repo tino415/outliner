@@ -11,7 +11,7 @@ import { EditorContext, actions, canInsertFromList, caretNow, editorContext, edi
 import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markItem, markedItem } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
-import { columnViewShown, focusCaret, render, textEditorFor, treeEditors } from "./render";
+import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
 import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
 import { goToTargetCommands, openCapture, openGoToTarget } from "./capturing";
@@ -435,6 +435,12 @@ function bindToolbar(): void {
     else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
   });
   keepToolbarAboveKeyboard();
+  new ResizeObserver(shareColumnsHeadHeight).observe(ui.columnsHead);
+  new ResizeObserver(shareToolbarHeight).observe(ui.toolbar);
+}
+
+function shareToolbarHeight(): void {
+  document.documentElement.style.setProperty("--toolbar-height", `${ui.toolbar.offsetHeight}px`);
 }
 
 function keepToolbarAboveKeyboard(): void {

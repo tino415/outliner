@@ -1171,3 +1171,61 @@ test("on a desktop a click on a board card's text edits it at once", async ({ pa
   await text.click();
   await expect(text).toBeFocused();
 });
+
+test.describe("Arrow Up back to the first card keeps the caret below the sticky headers", { tag: "@keys" }, () => {
+  const titles = Array.from({ length: 40 }, (_, index) => `card ${index + 1}`);
+
+  async function walkToTheLastAndBack(page: import("@playwright/test").Page, text: (title: string) => import("@playwright/test").Locator) {
+    await text(titles[0]).click();
+    for (const title of titles.slice(1)) {
+      await page.keyboard.press("ArrowDown");
+      await expect(text(title)).toBeFocused();
+    }
+    for (const title of titles.slice(0, -1).reverse()) {
+      await page.keyboard.press("ArrowUp");
+      await expect(text(title)).toBeFocused();
+    }
+  }
+
+  async function bottomOf(header: import("@playwright/test").Locator) {
+    const box = await header.boundingBox();
+    return box!.y + box!.height;
+  }
+
+  async function topOf(text: import("@playwright/test").Locator) {
+    return (await text.boundingBox())!.y;
+  }
+
+  test("on a board the first card's caret is below the top bar", async ({ page }) => {
+    await freshOutline(page, `Project\n  To do\n${titles.map((title) => `    ${title}`).join("\n")}\n  Done`);
+    await row(page, "Project").locator(".bullet").first().click();
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("b");
+    await expect(page.locator("#board")).toBeVisible();
+    const text = (title: string) => page.locator("#board .board-card > .row > .text", { hasText: new RegExp(`^${title}$`) });
+    await walkToTheLastAndBack(page, text);
+    expect(await topOf(text(titles[0]))).toBeGreaterThanOrEqual(await bottomOf(page.locator(".topbar")));
+  });
+
+  test("in the column view the first row's caret is below the column header", async ({ page }) => {
+    await freshOutline(page, `Plan | :columns: effort\n${titles.map((title) => `  ${title} | :effort: 1h`).join("\n")}`);
+    await row(page, "Plan").locator(".bullet").click();
+    await expect(page.locator("#columns-head")).toBeVisible();
+    await walkToTheLastAndBack(page, (title) => editor(page, title));
+    expect(await topOf(editor(page, titles[0]))).toBeGreaterThanOrEqual(await bottomOf(page.locator("#columns-head")));
+  });
+});
+
+test("on a touch screen Arrow Down keeps the caret above the toolbar", { tag: "@touch" }, async ({ page }) => {
+  const titles = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`);
+  await freshOutline(page, titles.join("\n"));
+  await tapToEdit(editor(page, titles[0]));
+  await expect(page.locator("#toolbar")).toBeVisible();
+  for (const title of titles.slice(1, 30)) {
+    await page.keyboard.press("ArrowDown");
+    await expect(editor(page, title)).toBeFocused();
+  }
+  const caret = (await editor(page, titles[29]).boundingBox())!;
+  const toolbar = (await page.locator("#toolbar").boundingBox())!;
+  expect(caret.y + caret.height).toBeLessThanOrEqual(toolbar.y);
+});

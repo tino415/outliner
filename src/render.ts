@@ -81,7 +81,8 @@ export function render(request: FocusRequest): void {
   paintSelection();
   placeMap(map);
   placeSidewaysPage(sideways);
-  const focus = candidates.find((candidate) => editorFor(candidate.id, candidate.inNote ? "note" : "text"));
+  shareColumnsHeadHeight();
+  const focus =candidates.find((candidate) => editorFor(candidate.id, candidate.inNote ? "note" : "text"));
   if (focus) focusCaret(focus);
   performance.measure("render", { start: started });
 }
@@ -160,6 +161,10 @@ function renderColumnsHead(): void {
   ui.tree.classList.toggle("with-columns", Boolean(columns?.columns.length));
   if (columns) head.innerHTML = columnsHeadHtml(columns);
   fitColumns(columns, state.zoom);
+}
+
+export function shareColumnsHeadHeight(): void {
+  document.documentElement.style.setProperty("--columns-head-height", `${ui.columnsHead.offsetHeight}px`);
 }
 
 function columnsHeadHtml(view: ColumnView): string {

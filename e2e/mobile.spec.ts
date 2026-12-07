@@ -251,6 +251,14 @@ test.describe("writing on a short screen", { tag: "@touch" }, () => {
     await expect(page.locator(".topbar")).toBeVisible();
   });
 
+  test("a phone held sideways keeps no room for the hidden top bar when the caret scrolls into view", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await freshOutline(page, "a\nb");
+    await tapToEdit(editor(page, "b"));
+    await expect(page.locator(".topbar")).toBeHidden();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("8px");
+  });
+
   test("a phone held upright keeps the top bar and the full toolbar", async ({ page }) => {
     await page.setViewportSize({ width: 412, height: 915 });
     await freshOutline(page, "a\nb");
