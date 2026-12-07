@@ -34,6 +34,7 @@
   --toggle: 20px;
   --bullet-col: 22px;
   --keyboard: 0px;
+  --topbar-height: 56px;
   --text-base: 16px;
   --text-scale: 1;
 }
@@ -127,7 +128,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: calc(56px + env(safe-area-inset-top));
+  height: calc(var(--topbar-height) + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: saturate(1.4) blur(14px);
@@ -1445,7 +1446,7 @@ code {
 .page.with-board {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 56px - env(safe-area-inset-top));
+  min-height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top));
   padding-bottom: 0;
 }
 
@@ -1850,7 +1851,7 @@ body:has(.page.with-board) {
 
 .columns-head {
   position: sticky;
-  top: calc(56px + env(safe-area-inset-top));
+  top: calc(var(--topbar-height) + env(safe-area-inset-top));
   z-index: 5;
   display: flex;
   justify-content: flex-end;
@@ -2321,26 +2322,6 @@ body:has(.page.with-board) {
   height: 21px;
 }
 
-/* Writing on a short touch screen (doc/adr/0098): the top bar gives way and the toolbar is one slim row. */
-@media (pointer: coarse) and (max-height: 500px) {
-  body:has(.toolbar.active) .topbar {
-    display: none;
-  }
-
-  body:has(.toolbar.active) .columns-head {
-    top: env(safe-area-inset-top);
-  }
-
-  .toolbar {
-    padding-top: 2px;
-    padding-bottom: 2px;
-  }
-
-  .toolbar button {
-    height: 32px;
-  }
-}
-
 .toast {
   position: fixed;
   left: 50%;
@@ -2594,6 +2575,30 @@ body.dragging {
   .toggle,
   .bullet {
     height: calc(var(--line) * 1em + 10px);
+  }
+}
+
+/* Writing on a short touch screen (doc/adr/0098): the top bar shrinks to the safe area and the toolbar is one slim row. */
+@media (pointer: coarse) and (max-height: 500px) {
+  body:has(.toolbar.active) {
+    --topbar-height: 0px;
+  }
+
+  body:has(.toolbar.active) .topbar > * {
+    display: none;
+  }
+
+  body:has(.toolbar.active) .toast {
+    bottom: calc(var(--keyboard) + 52px);
+  }
+
+  .toolbar {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .toolbar button {
+    height: 32px;
   }
 }
 
@@ -2909,7 +2914,7 @@ body.dragging {
   grid-template-rows: auto minmax(0, 1fr) max-content minmax(0, 1fr);
   box-sizing: border-box;
   max-width: none;
-  height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--keyboard));
+  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard));
   margin: 0;
   padding: 28px max(24px, env(safe-area-inset-right)) 28px max(24px, env(safe-area-inset-left));
   overflow: auto;
@@ -3125,7 +3130,7 @@ body.dragging {
   grid-template-rows: auto minmax(0, 1fr) max-content max-content minmax(0, 1fr);
   box-sizing: border-box;
   max-width: none;
-  height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--keyboard));
+  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard));
   margin: 0;
   padding: 0;
   overflow: auto;
