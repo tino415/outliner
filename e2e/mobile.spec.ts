@@ -254,7 +254,7 @@ test.describe("writing on a short screen", { tag: "@touch" }, () => {
   test("a phone held sideways keeps no room for the hidden top bar when the caret scrolls into view", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await freshOutline(page, "a\nb");
-    await editor(page, "b").tap();
+    await tapToEdit(editor(page, "b"));
     await expect(page.locator(".topbar")).toBeHidden();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("8px");
   });

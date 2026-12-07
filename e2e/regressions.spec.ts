@@ -1219,7 +1219,7 @@ test.describe("Arrow Up back to the first card keeps the caret below the sticky 
 test("on a touch screen Arrow Down keeps the caret above the toolbar", { tag: "@touch" }, async ({ page }) => {
   const titles = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`);
   await freshOutline(page, titles.join("\n"));
-  await editor(page, titles[0]).tap();
+  await tapToEdit(editor(page, titles[0]));
   await expect(page.locator("#toolbar")).toBeVisible();
   for (const title of titles.slice(1, 30)) {
     await page.keyboard.press("ArrowDown");
