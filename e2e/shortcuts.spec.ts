@@ -95,6 +95,8 @@ test("the palette offers Copy link, and the page's link beside it while an item 
   await freshOutline(page, "Plan\n  task");
   await page.locator(".row").filter({ hasText: "Plan" }).first().locator(".bullet").click();
   await expect(page.locator("#title")).toHaveText("Plan");
+  await page.mouse.click(2, page.viewportSize()!.height - 2);
+  await expect(page.locator(".item.marked")).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type(">copy link");
   await expect(page.locator("#palette .palette-text")).toHaveText(["Copy link"]);

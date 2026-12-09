@@ -10,7 +10,7 @@ import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
-import { Doc } from "./model";
+import { Doc, ItemId } from "./model";
 import { treeWithColumnsShown } from "./render";
 import { walkBackFromText, walkFromText } from "./columns";
 import { CommandName, LostKeys, PREFIX, Refusal, applyShortcuts, chooseShortcuts, shortcutSettingsIn } from "./shortcuts";
@@ -44,6 +44,8 @@ interface GlobalBinding extends Shortcut {
   context: "global";
   reach: Reach;
   run: () => boolean | void;
+  /** Run from the palette with an item marked, which the palette's own focus unmarks before it runs. */
+  runOnMarked?: (marked: ItemId) => void;
 }
 
 type Binding = EditorBinding | SelectionBinding | GlobalBinding;
@@ -259,7 +261,7 @@ const defaultBindings: Binding[] = [
   withHint("overdue, today and the next 7 days", global("Agenda", ["Mod+j g"], "anywhere", () => openAgenda())),
   global("Capture…", ["Mod+j n"], "anywhere", () => globalActions.capture()),
   global("Go to a capture target…", ["Mod+j w"], "anywhere", () => globalActions.goToTarget()),
-  withHint(COPY_LINK_HINT, global("Copy link", ["Mod+j y"], "outsideFields", () => copyLinkToPage())),
+  { ...withHint(COPY_LINK_HINT, global("Copy link", ["Mod+j y"], "outsideFields", () => copyLinkToPage())), runOnMarked: (marked) => copyLink(marked) },
   ...DIGITS.map((digit) => global(`Open bookmark ${digit}` as CommandName, [`Mod+j ${digit}`], "anywhere", () => openBookmark(digit))),
   global("Open Bookmarks", ["Mod+j 0"], "anywhere", () => openBookmarkList()),
   global("Bookmark this page", [], "anywhere", () => bookmarkThisPage()),
@@ -434,12 +436,12 @@ export interface Command {
 }
 
 /** What the palette can run: shortcuts that act on their own, with the item being edited if there is one. */
-export function keyCommands(editing: EditorContext | null): Command[] {
+export function keyCommands(editing: EditorContext | null, marked: ItemId | null = null): Command[] {
   const commands = new Map<string, Command>();
   for (const binding of bindingsHere()) {
     if (binding.hidden || !binding.label || commands.has(binding.label)) continue;
     const shortcut = shortcutFor(binding.label);
-    if (binding.context === "global") commands.set(binding.label, { label: binding.label, shortcut, run: () => binding.run() });
+    if (binding.context === "global") commands.set(binding.label, { label: binding.label, shortcut, run: () => (marked && binding.runOnMarked ? binding.runOnMarked(marked) : binding.run()) });
     else if (binding.context === "editor" && binding.isCommand && editing) {
       commands.set(binding.label, { label: binding.label, shortcut, run: () => binding.run(editing) });
     }
