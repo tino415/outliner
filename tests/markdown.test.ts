@@ -116,6 +116,36 @@ describe("renderMarkdown blocks", () => {
     expect(md("<!-- a", "b -->", "kept <!-- gone --> here")).toBe(`<p>kept  here</p>`);
   });
 
+  it("ends an item at an unindented line after its fenced block", () => {
+    expect(md("1. Install:", "   ```", "   npm i", "   ```", "Then run it.")).toBe(
+      `<ol><li>Install:<pre><code>npm i\n</code></pre></li></ol><p>Then run it.</p>`,
+    );
+  });
+
+  it("ends a quote at an unquoted line after a heading", () => {
+    expect(md("> ## Note", "next line")).toBe(`<blockquote><h2 data-anchor="note">Note</h2></blockquote><p>next line</p>`);
+  });
+
+  it("keeps the outer list tight when only a nested list is loose", () => {
+    expect(md("- Phase 1", "  - a", "", "  - b", "- Phase 2")).toBe(
+      `<ul><li>Phase 1<ul><li><p>a</p></li><li><p>b</p></li></ul></li><li>Phase 2</li></ul>`,
+    );
+  });
+
+  it("closes a fence inside an item only on its own kind of fence", () => {
+    expect(md("- example:", "  ````", "  ```", "", "  x", "  ```", "  ````")).toBe(
+      `<ul><li>example:<pre><code>\`\`\`\n\nx\n\`\`\`\n</code></pre></li></ul>`,
+    );
+  });
+
+  it("reads a --- first line as a rule when what follows is not front matter", () => {
+    expect(md("---", "# Report", "---", "More")).toBe(`<hr><h1 data-anchor="report">Report</h1><hr><p>More</p>`);
+  });
+
+  it("reads front matter whose fences carry trailing spaces", () => {
+    expect(md("--- ", "title: x", "---  ", "body")).toBe(`<pre class="front-matter"><code>title: x</code></pre><p>body</p>`);
+  });
+
   it("reads CRLF line endings and leading tabs", () => {
     expect(renderMarkdown("- a\r\n\t- b\r\n")).toBe(`<ul><li>a<ul><li>b</li></ul></li></ul>`);
   });
@@ -187,6 +217,18 @@ describe("renderMarkdown inline", () => {
 
   it("takes backslash escapes literally", () => {
     expect(md("\\*not em\\* \\[not link\\](x) \\\\ \\a")).toBe(`<p>*not em* [not link](x) \\ \\a</p>`);
+  });
+
+  it("shows a linked image, such as a badge, as an image label inside the link", () => {
+    expect(md("[![CI](https://img.shields.io/x.svg)](https://ci.example/x)")).toBe(
+      `<p><a href="https://ci.example/x" ${NEW_TAB}><span class="image-link">CI</span></a></p>`,
+    );
+  });
+
+  it("decodes entity references as text, and the heading anchor follows GitHub", () => {
+    expect(md("## A &amp; B", "Tom&nbsp;&#8212;&#x41; &unknown; &#0; &lt;b&gt;")).toBe(
+      `<h2 data-anchor="a--b">A &#38; B</h2><p>Tom —A &#38;unknown; � &#60;b&#62;</p>`,
+    );
   });
 
   it("escapes quotes and ampersands in text and addresses", () => {

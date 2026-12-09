@@ -260,8 +260,10 @@ function showText(text: string, fileUrl: string, name: string): void {
 
 function showMarkdown(text: string, fileUrl: string, name: string): void {
   if (closeViewer) return;
+  const html = renderedOrNull(text);
+  if (html === null) return showText(text, fileUrl, name);
   const viewer = viewerWithBar(name, SOURCE_BUTTON + WRAP_BUTTON + COPY_BUTTON);
-  const rendered = Object.assign(document.createElement("article"), { className: "viewer-markdown", tabIndex: 0, innerHTML: renderMarkdown(text) });
+  const rendered = Object.assign(document.createElement("article"), { className: "viewer-markdown", tabIndex: 0, innerHTML: html });
   const source = Object.assign(sourceViewOf(text), { hidden: true });
   viewer.querySelector<HTMLElement>(".viewer-wrap")!.hidden = true;
   viewer.append(rendered, source);
@@ -269,6 +271,15 @@ function showMarkdown(text: string, fileUrl: string, name: string): void {
   bindSourceSwitch(viewer, rendered, source);
   scrollToHeadingsOnAnchorLinks(rendered);
   rendered.focus();
+}
+
+function renderedOrNull(text: string): string | null {
+  try {
+    return renderMarkdown(text);
+  } catch (error) {
+    console.warn("markdown not rendered", error);
+    return null;
+  }
 }
 
 function sourceViewOf(text: string): HTMLElement {
