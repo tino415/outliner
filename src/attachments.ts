@@ -2,6 +2,7 @@ import { Endpoint } from "./sync/client";
 import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { attachmentLink } from "./attachmentLinks";
 import { copyText } from "./clipboard";
+import { renderMarkdown } from "./markdown";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -112,7 +113,7 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
   if (isCancelled()) return;
-  if (text !== null) return showText(text, url, name);
+  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name) : showText(text, url, name);
   download(url, name || "file");
 }
 
@@ -135,6 +136,10 @@ function isAttachmentChild(attachment: HTMLElement): boolean {
 
 function isPageName(name: string): boolean {
   return /\.html?$/i.test(name);
+}
+
+function isMarkdownName(name: string): boolean {
+  return /\.(?:md|markdown)$/i.test(name);
 }
 
 const LARGEST_SHOWN_TEXT = 1_000_000;
@@ -238,18 +243,39 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
-const TEXT_BUTTONS =
-  `<button class="link-button viewer-wrap" type="button" aria-pressed="true">Wrap</button>` +
-  `<button class="link-button viewer-copy" type="button">Copy</button>`;
+const SOURCE_BUTTON = `<button class="link-button viewer-toggle viewer-source" type="button" aria-pressed="false">Source</button>`;
+const WRAP_BUTTON = `<button class="link-button viewer-toggle viewer-wrap" type="button" aria-pressed="true">Wrap</button>`;
+const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy</button>`;
 
 const COPIED_SHOWS_FOR_MS = 2000;
 
 function showText(text: string, fileUrl: string, name: string): void {
   if (closeViewer) return;
-  const viewer = viewerWithBar(name, TEXT_BUTTONS);
-  const shown = Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
-  viewer.append(shown);
+  const viewer = viewerWithBar(name, WRAP_BUTTON + COPY_BUTTON);
+  const source = sourceViewOf(text);
+  viewer.append(source);
+  bindTextViewer(viewer, text, fileUrl, name);
+  source.focus();
+}
 
+function showMarkdown(text: string, fileUrl: string, name: string): void {
+  if (closeViewer) return;
+  const viewer = viewerWithBar(name, SOURCE_BUTTON + WRAP_BUTTON + COPY_BUTTON);
+  const rendered = Object.assign(document.createElement("article"), { className: "viewer-markdown", tabIndex: 0, innerHTML: renderMarkdown(text) });
+  const source = Object.assign(sourceViewOf(text), { hidden: true });
+  viewer.querySelector<HTMLElement>(".viewer-wrap")!.hidden = true;
+  viewer.append(rendered, source);
+  bindTextViewer(viewer, text, fileUrl, name);
+  bindSourceSwitch(viewer, rendered, source);
+  scrollToHeadingsOnAnchorLinks(rendered);
+  rendered.focus();
+}
+
+function sourceViewOf(text: string): HTMLElement {
+  return Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
+}
+
+function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name: string): void {
   const focusedBefore = document.activeElement as HTMLElement | null;
   const closeAndGoBack = showUntilEscapeOrBack(viewer, () => focusedBefore?.focus());
   bindBar(viewer, fileUrl, name, closeAndGoBack);
@@ -258,7 +284,7 @@ function showText(text: string, fileUrl: string, name: string): void {
   wrap.addEventListener("click", () => {
     const wrapped = wrap.getAttribute("aria-pressed") !== "true";
     wrap.setAttribute("aria-pressed", String(wrapped));
-    shown.classList.toggle("unwrapped", !wrapped);
+    viewer.querySelector(".viewer-text")!.classList.toggle("unwrapped", !wrapped);
   });
 
   const copy = viewer.querySelector<HTMLElement>(".viewer-copy")!;
@@ -269,12 +295,52 @@ function showText(text: string, fileUrl: string, name: string): void {
     clearTimeout(copiedTimer);
     copiedTimer = window.setTimeout(() => (copy.textContent = "Copy"), COPIED_SHOWS_FOR_MS);
   });
+}
 
-  shown.focus();
+function bindSourceSwitch(viewer: HTMLElement, rendered: HTMLElement, source: HTMLElement): void {
+  const toggle = viewer.querySelector<HTMLElement>(".viewer-source")!;
+  const wrap = viewer.querySelector<HTMLElement>(".viewer-wrap")!;
+  const scrollOf = new Map([rendered, source].map((view) => [view, { top: 0, left: 0 }]));
+  toggle.addEventListener("click", () => {
+    const showingSource = toggle.getAttribute("aria-pressed") !== "true";
+    const [leaving, entering] = showingSource ? [rendered, source] : [source, rendered];
+    scrollOf.set(leaving, { top: leaving.scrollTop, left: leaving.scrollLeft });
+    leaving.hidden = true;
+    entering.hidden = false;
+    wrap.hidden = !showingSource;
+    toggle.setAttribute("aria-pressed", String(showingSource));
+    entering.scrollTop = scrollOf.get(entering)!.top;
+    entering.scrollLeft = scrollOf.get(entering)!.left;
+    entering.focus({ preventScroll: true });
+  });
+}
+
+function scrollToHeadingsOnAnchorLinks(rendered: HTMLElement): void {
+  rendered.addEventListener("click", (event) => {
+    const href = (event.target as Element).closest?.("a")?.getAttribute("href");
+    if (!href?.startsWith("#")) return;
+    event.preventDefault();
+    const heading = headingFor(rendered, href.slice(1));
+    if (heading) rendered.scrollTop += heading.getBoundingClientRect().top - rendered.getBoundingClientRect().top;
+  });
+}
+
+function headingFor(rendered: HTMLElement, fragment: string): HTMLElement | null {
+  const anchor = decodedFragment(fragment);
+  const headingWith = (name: string) => rendered.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(name)}"]`);
+  return headingWith(anchor) ?? headingWith(anchor.toLowerCase());
+}
+
+function decodedFragment(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
 }
 
 export function selectShownText(): boolean {
-  const shown = document.querySelector(".viewer-text");
+  const shown = document.querySelector(".viewer-text:not([hidden]), .viewer-markdown:not([hidden])");
   if (!shown) return false;
   getSelection()?.selectAllChildren(shown);
   return true;

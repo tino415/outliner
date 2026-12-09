@@ -106,3 +106,4 @@ file that says so.
 97. [Navigating is a mode with a mark and no caret](0097-navigating-is-a-mode-with-a-mark-and-no-caret.md) (extends 8 and 51)
 98. [Writing on a short touch screen hides the top bar](0098-writing-on-a-short-touch-screen-hides-the-top-bar.md)
 99. [On a touch, a bullet drags after a hold and a first tap marks](0099-on-a-touch-a-bullet-drags-after-a-hold-and-a-first-tap-marks.md) (extends 52 and 97)
+100. [A markdown attachment opens rendered](0100-a-markdown-attachment-opens-rendered.md) (amends 86)
