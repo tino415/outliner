@@ -220,6 +220,19 @@ and column titles as on rows. The buttons add cards and columns
 the thin line between two columns: click or tap it for an empty column
 there, with the caret in its name.
 
+## Logbook
+
+A `:logging: moves` property on a page makes its children states, as org
+mode logs TODO states (doc/adr/0103). On a board the columns are the states:
+an item added to one, or moved into one, gets a line in its own `Logbook:`
+child, folded and muted like `Checks:`, newest line first. A line is titled
+with the state entered and carries `:entered:`, the time in UTC to the
+minute, and `:from:`, a link to the parent it left; an added item has no
+`:from:`. `:logging: nil` on a column skips it. The device that moves the
+item writes the line in the same change, so undo takes both back, and the
+CLI writes one too. Nothing is pruned: a line is an item to delete, and a
+deleted card takes its log along.
+
 ## Tree view
 
 Tree in the View row of the ⋯ menu, or "Show this page as a tree" in the
@@ -583,6 +596,7 @@ outline show "Week 41" --columns      # a table, parents summing their children
 outline done <id>
 outline move <id> --under Archive
 outline move <id> --after "Projects/Garden"   # beside it, under its parent
+outline show <id> --logbook           # with the Logbook: children, left out otherwise
 outline add "Call the plumber" --before "Inbox/Pay rent"
 outline export --opml > outline.opml
 outline watch --json                  # a line per change, made anywhere, until stopped

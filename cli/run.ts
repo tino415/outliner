@@ -46,6 +46,7 @@ import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
 import { watch } from "./watch";
+import { isLogbookItem, withMovesLogged } from "../src/logbook";
 
 export const USAGE = `outline: read and change the synced outline
 
@@ -113,6 +114,7 @@ options:
   --ids          show item ids in text output
   --columns      show: a table of properties, parents summing their
                  children (columns from a ":columns:" property, or all)
+  --logbook      show the Logbook: children, the columns an item entered and when
   --depth N      show only N levels
   --under ITEM   where add puts the new item (default: the top)
   --first        add or move to the first place instead of the last
@@ -138,6 +140,7 @@ export interface Outcome {
 
 interface Options {
   json: boolean;
+  logbook: boolean;
   columns: boolean;
   ids: boolean;
   first: boolean;
@@ -188,9 +191,10 @@ async function perform(command: string, args: string[], options: Options, outlin
   switch (command) {
     case "show": {
       const top = resolve(doc, args[0] ?? "/");
-      const sizes = await sizesOfAttachments(outline, subtreeIds(doc, top, options.depth));
-      if (options.json) return json(tree(doc, top, sizes, options.depth, options.columns ? columnsOf(doc, top).cells : undefined));
-      return options.columns ? showTable(doc, top, sizes, options) : showText(doc, top, sizes, options);
+      const shown = options.logbook ? doc : withoutLogbooks(doc);
+      const sizes = await sizesOfAttachments(outline, subtreeIds(shown, top, options.depth));
+      if (options.json) return json(tree(shown, top, sizes, options.depth, options.columns ? columnsOf(shown, top).cells : undefined));
+      return options.columns ? showTable(shown, top, sizes, options) : showText(shown, top, sizes, options);
     }
     case "find": {
       const matched = options.query ? queryResults(doc, args.join(" "), options.limit) : findItems(doc, args.join(" "), options.limit);
@@ -578,7 +582,8 @@ class Outline {
   }
 
   async save(next: Doc): Promise<void> {
-    const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(liftWhatChanged(this.doc, next)), this.replica, () => this.clock.tick());
+    const logged = withMovesLogged(this.doc, liftWhatChanged(this.doc, next), new Date());
+    const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(logged), this.replica, () => this.clock.tick());
     if (changes.length > 0) await exchange(this.endpoint, { since: Number.MAX_SAFE_INTEGER, changes });
   }
 }
@@ -621,6 +626,13 @@ type Sizes = Map<string, number>;
 async function sizesOfAttachments(outline: Outline, shown: ItemId[]): Promise<Sizes> {
   const showsAttachment = shown.some((id) => attachmentTitle(outline.doc.items[id].text) !== null);
   return showsAttachment ? fileSizes(outline.endpoint).catch(() => new Map()) : new Map();
+}
+
+function withoutLogbooks(doc: Doc): Doc {
+  const items = Object.fromEntries(
+    Object.entries(doc.items).map(([id, item]) => [id, { ...item, children: item.children.filter((child) => !isLogbookItem(doc.items[child])) }]),
+  );
+  return { items };
 }
 
 function subtreeIds(doc: Doc, top: ItemId, depth = Infinity): ItemId[] {
@@ -748,7 +760,7 @@ function fail(message: string): Outcome {
 // ---- arguments ---------------------------------------------------------------------------
 
 function parseArguments(argv: string[]): { words: string[]; options: Options } {
-  const options: Options = { json: false, columns: false, ids: false, first: false, query: false, limit: 20, every: 5, format: "md", set: [] };
+  const options: Options = { json: false, logbook: false, columns: false, ids: false, first: false, query: false, limit: 20, every: 5, format: "md", set: [] };
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -758,6 +770,7 @@ function parseArguments(argv: string[]): { words: string[]; options: Options } {
       return next;
     };
     if (arg === "--json") options.json = true;
+    else if (arg === "--logbook") options.logbook = true;
     else if (arg === "--ids") options.ids = true;
     else if (arg === "--columns") options.columns = true;
     else if (arg === "--first") options.first = true;

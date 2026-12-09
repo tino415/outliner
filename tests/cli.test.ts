@@ -814,6 +814,36 @@ describe("outline CLI", () => {
   });
 });
 
+describe("outline CLI and the logbook", () => {
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-08T09:00:00Z"));
+    await outline('add "Board"');
+    await outline("set Board logging moves");
+    await outline('add "Inbox:" --under Board');
+    await outline('add "Next:" --under Board');
+    await outline('add "card" --under Board/Inbox:');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("move writes a line in the card's Logbook", async () => {
+    vi.setSystemTime(new Date("2026-12-09T14:03:00Z"));
+    await outline("move Board/Inbox:/card --under Board/Next:");
+    const inbox = JSON.parse(await outline("show Board/Inbox: --json")).id;
+    const card = JSON.parse(await outline("show Board/Next:/card --json --logbook"));
+    const logbook = card.children[card.children.length - 1];
+    expect(logbook.text).toBe("Logbook:");
+    expect(logbook.children[0]).toMatchObject({ text: "Next:", properties: { entered: "2026-12-09 14:03Z", from: `[[id:${inbox}][Inbox:]]` } });
+  });
+
+  it("show leaves the Logbook out without --logbook", async () => {
+    expect(await outline("show Board/Inbox:/card")).toBe("- card");
+  });
+});
+
 describe("outline CLI and the outline's schema", () => {
   it("exits 1 when the outline is at a schema above the CLI's", async () => {
     const ahead = new Store(":memory:", [...MIGRATIONS, (doc) => doc]);
