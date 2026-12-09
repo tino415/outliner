@@ -161,6 +161,7 @@ const defaultBindings: Binding[] = [
   editor("code-block", ["Mod+Shift+e"], "Code block", (c) => actions.codeBlock(c)),
   editor("code-language", [], "Code language", (c) => actions.codeLanguage(c)),
   editor("code-to-children", [], "Move code blocks to children", (c) => actions.codeToChildren(c)),
+  editor("quote", [], "Quote", (c) => actions.quote(c)),
   editor("tag", ["Mod+j t"], "Add a tag", (c) => actions.addTag(c)),
   editor("property", ["Mod+j p"], "Set a property…", (c) => actions.setProperty(c)),
   editor("kind", ["Mod+j k"], "Set the kind (Question:, Needs you: …)", (c) => actions.setKind(c)),
@@ -429,7 +430,7 @@ export function keyCommands(editing: EditorContext | null): Command[] {
   return [...commands.values()];
 }
 
-const SLASH_ORDER: CommandName[] = ["date", "tag", "property", "kind", "link", "mirror", "attach", "bold", "italic", "code", "code-block", "code-language", "code-to-children"];
+const SLASH_ORDER: CommandName[] = ["date", "tag", "property", "kind", "link", "mirror", "attach", "bold", "italic", "code", "code-block", "code-language", "code-to-children", "quote"];
 
 /** The commands of the item being edited, the ones typed with a slash first. `context` is read when one runs, as the caret has moved by then. */
 export function editorCommands(context: () => EditorContext): Command[] {

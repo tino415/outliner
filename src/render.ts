@@ -6,7 +6,8 @@ import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formul
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
 import { isSettingsItem } from "./insertLists";
-import { escape, itemLabel, renderCode, renderItemText, renderNote, shortLabel } from "./inline";
+import { escape, itemLabel, renderCode, renderInline, renderItemText, renderNote, shortLabel } from "./inline";
+import { NODE_TYPES, NodeType, typeOf } from "./nodeTypes";
 import { CodeNode, lineCountLabel, shownLanguage } from "./codeNodes";
 import { codeShownFor, noteEditorHtml, shownNote } from "./noteEditor";
 import { isSealed } from "./notes";
@@ -94,7 +95,7 @@ function renderHead(): void {
   if (document.activeElement !== ui.title || ui.title.textContent !== item.text) ui.title.innerHTML = renderItemText(item.text);
   ui.title.classList.toggle("empty", item.text === "");
   ui.titleProps.dataset.id = item.id;
-  ui.titleProps.innerHTML = propertyChipsHtml(item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
+  ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
   const code = codeShownFor(item);
   renderTitleNoteAs(code);
   ui.titleNote.contentEditable = isSealed(item.note) ? "false" : "plaintext-only";
@@ -302,12 +303,13 @@ function renderItem(id: ItemId): HTMLLIElement {
   const results = ownFormulaResults(id);
   const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + mirroredChildrenHtml(doc(), id, filter()) : null;
   const code = mirror === null ? codeShownFor(item) : null;
+  const type = mirror === null ? typeOf(item) : null;
   const foldedCode = code !== null && item.collapsed;
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);
   const rowProblem = problemInCheckRow(doc(), id);
   const sizeLabel = mirror === null ? attachmentSizeLabel(attachment) : "";
-  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""}`;
+  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""}`;
 
   let rendered = renderedRows.get(id);
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
@@ -315,7 +317,7 @@ function renderItem(id: ItemId): HTMLLIElement {
     li.querySelector(":scope > .row")?.remove();
     const foldsAlone = (attachment?.image || code !== null) && !hasChildren;
     const toggleOpen = foldsAlone ? !item.collapsed : expanded;
-    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
+    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null, type) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
     if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
     li.prepend(row);
     rendered = { item, state: displayState, noteOpen, li };
@@ -336,6 +338,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("picture-folded", mirror === null && foldedPicture);
   li.classList.toggle("code-node", code !== null);
   li.classList.toggle("code-folded", foldedCode);
+  for (const each of NODE_TYPES) li.classList.toggle(each.rowClass, each === type);
   li.classList.toggle("match", Boolean(state.results?.matches.has(id)));
   if (hasChildren) li.setAttribute("aria-expanded", String(expanded));
   else if (attachment?.image) li.setAttribute("aria-expanded", String(!foldedPicture));
@@ -375,14 +378,15 @@ function createItemElement(id: ItemId): HTMLLIElement {
   return li;
 }
 
-function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string, code: boolean): HTMLElement {
+function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string, code: boolean, type: NodeType | null): HTMLElement {
   const row = document.createElement("div");
   row.className = "row";
   row.innerHTML =
     `<button class="toggle" type="button" tabindex="-1" aria-label="${expanded ? "Collapse" : "Expand"}"><svg viewBox="0 0 12 12"><path d="M4.5 3l3 3-3 3"/></svg></button>` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(attachment, code)}</button>` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(attachment, code, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderItemText(item.text)}</div>` +
+    typeFieldsHtml(item, type) +
     (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
@@ -393,9 +397,18 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
   return row;
 }
 
-export function bulletMark(attachment: boolean, code: boolean): string {
+export function bulletMark(attachment: boolean, code: boolean, type: NodeType | null = null): string {
   if (code) return `<span class="code-mark">‹›</span>`;
+  if (type) return type.bulletHtml;
   return attachment ? `<span class="clip">📎</span>` : `<span class="dot"></span>`;
+}
+
+/** A type's own fields on lines under the text; dates stay as written and a click edits the field as a chip would. */
+export function typeFieldsHtml(item: Item, type: NodeType | null): string {
+  return (type?.ownKeys ?? [])
+    .filter((key) => item.properties[key])
+    .map((key) => `<div class="type-field" data-key="${escape(key)}" title="${escape(`${key}: ${item.properties[key]}`)}">${renderInline(item.properties[key], "as text")}</div>`)
+    .join("");
 }
 
 function createMirrorRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, mirror: string): HTMLElement {

@@ -57,6 +57,17 @@ describe("properties in exports", () => {
     expect(again.items[again.items[ROOT].children[0]]).toMatchObject({ note: "soup and bread", properties: { kcal: "600 kcal" } });
     expect(exportOpml(base, ROOT)).toContain('_note=":kcal: 600 kcal&#10;soup and bread"');
   });
+
+  it("writes a quote as > words — source and reads it back, while OPML keeps the raw properties", () => {
+    const base = parseIndentedText("- > not x — 2026-11-30, payout review\n  :effort: 5m");
+    const quote = base.items[ROOT].children[0];
+    expect(base.items[quote]).toMatchObject({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review", effort: "5m" } });
+    const written = exportMarkdown(base, ROOT);
+    expect(written).toBe("- > not x — 2026-11-30, payout review\n  :effort: 5m\n");
+    const again = parseIndentedText(written);
+    expect(again.items[again.items[ROOT].children[0]]).toMatchObject({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review", effort: "5m" } });
+    expect(exportOpml(base, ROOT)).toContain('text="not x" _note=":type: quote&#10;:source: 2026-11-30, payout review&#10;:effort: 5m"');
+  });
 });
 
 describe("round trips", () => {

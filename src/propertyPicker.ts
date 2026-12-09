@@ -29,15 +29,17 @@ interface Choice extends PaletteOption {
 
 const OPEN = "\0open";
 
+const EDITS_A_PROPERTY = ".prop-chip, .type-field";
+
 export function bindPropertyChips(): void {
   document.addEventListener("mousedown", (event) => {
-    if ((event.target as Element).closest?.(".prop-chip")) event.preventDefault();
+    if ((event.target as Element).closest?.(EDITS_A_PROPERTY)) event.preventDefault();
   });
   document.addEventListener("click", (event) => {
-    if ((event.target as Element).closest?.(".prop-chip a")) return;
-    const reference = (event.target as Element).closest?.<HTMLElement>(".prop-chip .ref");
+    if ((event.target as Element).closest?.(`:is(${EDITS_A_PROPERTY}) a`)) return;
+    const reference = (event.target as Element).closest?.<HTMLElement>(`:is(${EDITS_A_PROPERTY}) .ref`);
     if (reference) return followReference(reference.dataset.ref!);
-    const button = (event.target as Element).closest?.<HTMLElement>(".prop-chip");
+    const button = (event.target as Element).closest?.<HTMLElement>(EDITS_A_PROPERTY);
     const owner = button?.closest<HTMLElement>("[data-id]");
     if (!button || !owner) return;
     if (button.dataset.tag) setQuery(button.dataset.tag);

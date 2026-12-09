@@ -24,6 +24,7 @@ import { queryViewShown } from "./queryView";
 import { bindCrumbs, showPath } from "./crumbs";
 import { bindPrivateKeys, openPrivateKeys } from "./privateItems";
 import { bindPlugins, openPlugins, pluginCommands, pluginTarget } from "./pluginHost";
+import { typeOf } from "./nodeTypes";
 
 export function bindChrome(): void {
   bindSearchBox();
@@ -468,6 +469,7 @@ export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean):
   $("item-menu-title").textContent = itemLabel(item.text, 40);
   menu.querySelector('[data-item-action="complete"] span')!.textContent = item.completed ? "Uncomplete" : "Complete";
   menu.querySelector('[data-item-action="note"] span')!.textContent = item.note ? "Edit note" : "Add a note";
+  menu.querySelector('[data-item-action="quote"] span')!.textContent = typeOf(item)?.name === "quote" ? "Unquote" : "Quote";
   const fold = menu.querySelector<HTMLElement>('[data-item-action="fold"]')!;
   fold.hidden = !isFoldable(item) || Boolean(state.results) || !foldShows(id);
   fold.querySelector("span")!.textContent = item.collapsed ? "Expand" : "Collapse";
@@ -502,6 +504,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
   "expand-inside": (c) => actions.expandInside(c),
   note: (c) => actions.toggleNote(c),
   complete: (c) => actions.complete(c),
+  quote: (c) => actions.quote(c),
   insert: (c) => insertFromListOn(c.id),
   duplicate: (c) => actions.duplicate(c),
   move: (c) => actions.moveToPicker(c),

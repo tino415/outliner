@@ -26,6 +26,7 @@ import {
   setNote,
   setText,
 } from "../src/model";
+import { TypedLine, propertiesNotDrawnByType, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
 import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, sizeText, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
 import { attachmentTitle } from "../src/attachmentTitle";
@@ -68,6 +69,8 @@ commands:
                            code fences and attachment links are fine.
                            An item whose note is one code fence is a code
                            node; its title is the caption.
+                           A quote is "> words — source": the words are
+                           its title, the source its property.
   edit ITEM TEXT           replace an item's text (TEXT "-" reads it from
                            stdin, which must not be empty)
   note ITEM TEXT           replace an item's note ("" removes it, "-" reads
@@ -210,16 +213,21 @@ async function perform(command: string, args: string[], options: Options, outlin
         return options.json ? json(result.ids.map((id) => tree(result.doc, id, new Map()))) : createdLines(result.doc, result.ids);
       }
       if (!text) throw new Error("add needs some text");
-      requireTitle(text);
+      const typed = readTypedLine(text);
+      const title = typed?.text ?? text;
+      requireTitle(title);
       if (options.note) requireNote(options.note);
-      const created = insertChild(doc, parent, at, text);
-      await outline.save(options.note ? setNote(created.doc, created.id, options.note) : created.doc);
+      const created = insertChild(doc, parent, at, title);
+      const withNote = options.note ? setNote(created.doc, created.id, options.note) : created.doc;
+      await outline.save(withTypedLine(withNote, created.id, typed));
       return options.json ? json({ id: created.id }) : created.id;
     }
     case "edit": {
-      const title = textFrom(requireText(args, "edit"), stdin, "a title needs some text");
+      const written = textFrom(requireText(args, "edit"), stdin, "a title needs some text");
+      const typed = readTypedLine(written);
+      const title = typed?.text ?? written;
       requireTitle(title);
-      return changeItem(outline, args, (next, id) => setText(next, id, title), "title");
+      return changeItem(outline, args, (next, id) => withTypedLine(setText(next, id, title), id, typed), "title");
     }
     case "note": {
       if (args[0]) writable(doc, resolve(doc, args[0]));
@@ -504,6 +512,13 @@ function requireChecked(doc: Doc, id: ItemId, key: string, value: string): void 
   if (problem) throw new Error(problem);
 }
 
+/** A title written in a type's line form sets the type and its fields; a field the line leaves out is removed. */
+function withTypedLine(doc: Doc, id: ItemId, typed: TypedLine | null): Doc {
+  const type = typed && typeOf(typed);
+  if (!typed || !type) return doc;
+  return ["type", ...type.ownKeys].reduce((next, key) => setItemProperty(next, id, key, typed.properties[key] ?? ""), doc);
+}
+
 function requireTitle(title: string): void {
   const problem = titleProblem(title);
   if (problem) throw new Error(problem);
@@ -714,8 +729,9 @@ function showText(doc: Doc, top: ItemId, sizes: Sizes, options: Options): string
 function line(doc: Doc, id: ItemId, depth: number, sizes: Sizes, options: Options): string {
   const item = doc.items[id];
   const pad = "  ".repeat(depth);
-  const text = item.completed ? `~~${titleWithTags(item)}~~` : titleWithTags(item);
-  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(item.properties), item.note].filter(Boolean).join("\n");
+  const title = typedTitle(titleWithTags(item), item);
+  const text = item.completed ? `~~${title}~~` : title;
+  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(propertiesNotDrawnByType(item)), item.note].filter(Boolean).join("\n");
   const note = shownNote ? `\n${shownNote.split("\n").map((noteLine) => `${pad}  ${noteLine}`).join("\n")}` : "";
   return `${pad}- ${text}${sizeAfterTitle(doc, id, sizes)}${options.ids ? `  [${id}]` : ""}${note}`;
 }

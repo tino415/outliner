@@ -60,6 +60,16 @@ describe("outline CLI", () => {
     expect(await outline("find --query \"#x\"")).toContain("a b #x");
   });
 
+  it("takes and prints a quote as > words — source, while --json keeps the raw text and properties", async () => {
+    const id = await outline('add "> not x — 2026-11-30, payout review"');
+    expect(JSON.parse(await outline(`show ${id} --json`))).toMatchObject({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review" } });
+    expect(await outline(`show ${id}`)).toBe("- > not x — 2026-11-30, payout review");
+    await outline(`edit ${id} "> not y"`);
+    expect(JSON.parse(await outline(`show ${id} --json`)).properties).toEqual({ type: "quote" });
+    await outline(`edit ${id} "plain words"`);
+    expect(await outline(`show ${id}`)).toBe("- > plain words");
+  });
+
   it("adds items, nests them by path and shows the outline", async () => {
     await outline('add "Projects"');
     await outline('add "Garden" --under Projects');

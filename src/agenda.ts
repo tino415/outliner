@@ -5,7 +5,8 @@ import { Day, addDays, dayLabel, fullDayLabel, today } from "./dates";
 import { escape, plainText, renderItemText } from "./inline";
 import { noteEditorHtml } from "./noteEditor";
 import { propertyChipsHtml } from "./propertyChips";
-import { ownFormulaResults, render } from "./render";
+import { bulletMark, ownFormulaResults, render, typeFieldsHtml } from "./render";
+import { typeOf } from "./nodeTypes";
 import { pathOf } from "./search";
 import { zoomTo } from "./navigation";
 import { isMac } from "./platform";
@@ -71,11 +72,13 @@ export function agendaRowHtml(id: ItemId, showPath = true): string {
   const item = doc().items[id];
   const noteOpen = item.note !== "" || state.openNotes.has(id);
   const path = pathOf(doc(), id);
+  const type = typeOf(item);
   return (
-    `<li class="item agenda-item${item.completed ? " completed" : ""}" data-id="${escape(id)}"><div class="row">` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in"><span class="dot"></span></button>` +
+    `<li class="item agenda-item${item.completed ? " completed" : ""}${type ? ` ${type.rowClass}` : ""}" data-id="${escape(id)}"><div class="row">` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in">${bulletMark(false, false, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderItemText(item.text)}</div>` +
+    typeFieldsHtml(item, type) +
     propertyChipsHtml(item, undefined, ownFormulaResults(id)) +
     noteEditorHtml(item, noteOpen) +
     (showPath && path.length ? `<a class="agenda-path" href="#/${encodeURIComponent(item.parent!)}">${escape(path.map(plainText).join(" / "))}</a>` : "") +
