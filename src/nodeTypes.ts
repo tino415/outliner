@@ -22,6 +22,7 @@ export interface NodeType {
 }
 
 const SOURCE_SEPARATOR = " — ";
+const ESCAPED_SEPARATOR = " \\— ";
 
 const quote: NodeType = {
   name: "quote",
@@ -29,17 +30,27 @@ const quote: NodeType = {
   bulletHtml: `<span class="quote-mark">“</span>`,
   ownKeys: ["source"],
   readLine(line): TypedLine | null {
-    const words = /^> (.*)$/s.exec(line)?.[1];
+    const words = line === ">" ? "" : /^> (.*)$/.exec(line)?.[1];
     if (words === undefined) return null;
     const at = words.lastIndexOf(SOURCE_SEPARATOR);
-    if (at === -1) return { text: words.trim(), properties: { type: "quote" } };
-    return { text: words.slice(0, at).trim(), properties: { type: "quote", source: words.slice(at + SOURCE_SEPARATOR.length).trim() } };
+    if (at === -1) return { text: unescaped(words.trim()), properties: { type: "quote" } };
+    const source = unescaped(words.slice(at + SOURCE_SEPARATOR.length).trim());
+    return { text: unescaped(words.slice(0, at).trim()), properties: { type: "quote", source } };
   },
   writeLine(title, item) {
     const source = item.properties.source;
-    return source ? `> ${title}${SOURCE_SEPARATOR}${source}` : `> ${title}`;
+    return source ? `> ${escaped(title)}${SOURCE_SEPARATOR}${escaped(source)}` : `> ${escaped(title)}`;
   },
 };
+
+/** A dash inside the words or the source is written escaped, so only the separator splits the line read back. */
+function escaped(text: string): string {
+  return text.replaceAll(SOURCE_SEPARATOR, ESCAPED_SEPARATOR);
+}
+
+function unescaped(text: string): string {
+  return text.replaceAll(ESCAPED_SEPARATOR, SOURCE_SEPARATOR);
+}
 
 export const NODE_TYPES: readonly NodeType[] = [quote];
 
@@ -48,8 +59,9 @@ export function typeOf(item: Pick<Item, "properties">): NodeType | null {
   return NODE_TYPES.find((type) => type.name === name) ?? null;
 }
 
-/** A line written in a type's line form, as the CLI and Markdown take it, or null for a plain title. */
+/** A line written in a type's line form, as the CLI and Markdown take it, or null for a plain title; a backslash before such a line keeps it plain. */
 export function readTypedLine(line: string): TypedLine | null {
+  if (line.startsWith("\\") && readTypedLine(line.slice(1))) return { text: line.slice(1), properties: {} };
   for (const type of NODE_TYPES) {
     const read = type.readLine(line);
     if (read) return read;
@@ -57,9 +69,11 @@ export function readTypedLine(line: string): TypedLine | null {
   return null;
 }
 
-/** The item's title in its type's line form, or the title as it is. */
+/** The item's title in its type's line form, or the title as it is, escaped when it would read as a typed line. */
 export function typedTitle(title: string, item: Item): string {
-  return typeOf(item)?.writeLine(title, item) ?? title;
+  const type = typeOf(item);
+  if (type) return type.writeLine(title, item);
+  return readTypedLine(title) ? `\\${title}` : title;
 }
 
 /** The properties a known type shows in its own way: `type` and the type's fields. */

@@ -386,9 +386,9 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(attachment, code, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderItemText(item.text)}</div>` +
-    typeFieldsHtml(item, type) +
     (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
+    typeFieldsHtml(item, type) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
     propertyChipsHtml(item, keysShownAsColumns(), results, breaking) +
     noteEditorHtml(item, noteOpen) +

@@ -70,7 +70,8 @@ commands:
                            An item whose note is one code fence is a code
                            node; its title is the caption.
                            A quote is "> words — source": the words are
-                           its title, the source its property.
+                           its title, the source its property; a plain
+                           title that starts with > is written \\>.
   edit ITEM TEXT           replace an item's text (TEXT "-" reads it from
                            stdin, which must not be empty)
   note ITEM TEXT           replace an item's note ("" removes it, "-" reads
@@ -196,7 +197,7 @@ async function perform(command: string, args: string[], options: Options, outlin
       const sizes = await sizesOfAttachments(outline, matched.map((item) => item.id));
       const found = matched.map((item) => ({ ...item, text: titleWithTags(doc.items[item.id]), ...sizeField(doc, item.id, sizes) }));
       if (options.json) return json(found);
-      return found.map((item) => `${item.id}  ${[...item.path, item.text].join(" / ")}${sizeAfterTitle(doc, item.id, sizes)}`).join("\n");
+      return found.map((item) => `${item.id}  ${[...item.path, typedTitle(item.text, doc.items[item.id])].join(" / ")}${sizeAfterTitle(doc, item.id, sizes)}`).join("\n");
     }
     case "add": {
       if (args.length > 1 && args.includes("-")) {
@@ -540,7 +541,7 @@ function requireWellFormed(incoming: Doc): void {
 function createdLines(doc: Doc, ids: ItemId[]): string {
   const lines: string[] = [];
   const walk = (id: ItemId, depth: number) => {
-    lines.push(`${"  ".repeat(depth)}- ${doc.items[id].text}  [${id}]`);
+    lines.push(`${"  ".repeat(depth)}- ${typedTitle(doc.items[id].text, doc.items[id])}  [${id}]`);
     for (const child of childrenInOrder(doc, id)) walk(child, depth + 1);
   };
   ids.forEach((id) => walk(id, 0));

@@ -34,6 +34,28 @@ describe("node types", () => {
     expect(readTypedLine("plain — title")).toBeNull();
   });
 
+  it("reads back what it writes: dashes inside the words or the source, a title that starts with >, an empty quote", () => {
+    const cases = [
+      itemWith({ type: "quote" }, "slow — but correct"),
+      itemWith({ type: "quote", source: "review — round 2" }, "a — b"),
+      itemWith({}, "> 100ms is too slow"),
+      itemWith({}, "\\> kept"),
+      itemWith({ type: "quote" }, ""),
+    ];
+    for (const item of cases) {
+      const line = typedTitle(item.text, item);
+      const read = readTypedLine(line.trim());
+      expect(read?.text ?? line).toBe(item.text);
+      expect({ ...read?.properties }).toEqual(item.properties);
+    }
+    expect(typedTitle("slow — but correct", itemWith({ type: "quote" }))).toBe("> slow \\— but correct");
+    expect(typedTitle("> 100ms is too slow", itemWith({}))).toBe("\\> 100ms is too slow");
+  });
+
+  it("reads a line of two lines as no quote", () => {
+    expect(readTypedLine("> words — ref\nsecond line")).toBeNull();
+  });
+
   it("writes a quote's title in its line form, and other titles as they are", () => {
     expect(typedTitle("not x", itemWith({ type: "quote", source: "2026-11-30, payout review" }))).toBe("> not x — 2026-11-30, payout review");
     expect(typedTitle("not x", itemWith({ type: "quote" }))).toBe("> not x");

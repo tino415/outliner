@@ -1702,7 +1702,7 @@ code {
   padding: 7px 4px 7px 0;
 }
 
-.board-card > .row > :is(.props, .note, .board-inside) {
+.board-card > .row > :is(.type-field, .props, .note, .board-inside) {
   grid-column: 3;
   font-size: 0.86em;
 }
@@ -1725,7 +1725,7 @@ code {
   column-gap: 2px;
 }
 
-.board-child > .row > :is(.props, .note, .board-inside) {
+.board-child > .row > :is(.type-field, .props, .note, .board-inside) {
   grid-column: 2;
   font-size: 0.9em;
 }
@@ -1930,8 +1930,20 @@ body:has(.page.with-board) {
   background: var(--quote-bg);
 }
 
-.item.quote > .row > .bullet {
+.item.quote > .row:has(> .body) > .bullet {
   margin-top: 3px;
+}
+
+.board-card.quote {
+  border-left: 3px solid var(--quote);
+  border-radius: 0 8px 8px 0;
+  background: var(--quote-bg);
+}
+
+.board-child.quote > .row {
+  border-left: 3px solid var(--quote);
+  border-radius: 0 6px 6px 0;
+  background: var(--quote-bg);
 }
 
 .item.quote > .row .text {

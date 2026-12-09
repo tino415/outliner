@@ -64,6 +64,8 @@ describe("outline CLI", () => {
     const id = await outline('add "> not x — 2026-11-30, payout review"');
     expect(JSON.parse(await outline(`show ${id} --json`))).toMatchObject({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review" } });
     expect(await outline(`show ${id}`)).toBe("- > not x — 2026-11-30, payout review");
+    expect(await outline("find --query is:quote")).toBe(`${id}  > not x — 2026-11-30, payout review`);
+    await expect(run(["edit", id, "> words — ref\nsecond line"], env)).resolves.toMatchObject({ code: 1 });
     await outline(`edit ${id} "> not y"`);
     expect(JSON.parse(await outline(`show ${id} --json`)).properties).toEqual({ type: "quote" });
     await outline(`edit ${id} "plain words"`);

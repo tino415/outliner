@@ -37,12 +37,16 @@ own box, with a gap between adjacent ones.
 
 **The CLI and Markdown write a quote as `> words — source`** and read it
 back, splitting at the last dash with a space on each side; a line with
-none is a quote without a source. `--json` and OPML keep the raw text and properties. `edit` with a
-plain line keeps the item's type.
+none is a quote without a source. A spaced dash inside the words or the
+source is written with a backslash before the dash, and a plain title that
+reads as a quote with one before it, so a written line reads back as it
+was. `--json` and OPML keep the raw text and properties. `edit` with a plain
+line keeps the item's type.
 
 **`>` and a space typed in an empty item make it a quote**, as ``` on Enter
 makes a code node. "Quote" is a / command and an item-menu entry that turns
-the item into a quote and back.
+the item into a quote and back. A mirror shows its target's text and is
+never made a quote.
 
 **`is:<type>` in a query matches the `type` property**, after the other
 `is:` words and the date words.

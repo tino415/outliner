@@ -58,7 +58,7 @@ import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
 import { isInCode } from "./notes";
 import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
-import { liveMirrorTarget, mirrorHere } from "./mirrors";
+import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { agendaShown } from "./agenda";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
 import { isCaretOnFirstLine, isCaretOnLastLine, caretRect, offsetAtPoint, select, selectionIn } from "./caret";
@@ -1150,7 +1150,12 @@ function privateLinkExplained(holder: ItemId): void {
 
 /** `>` and a space typed at the start of an empty item, as ``` on Enter makes code. */
 function startsAQuote(event: InputEvent, c: EditorContext, value: string): boolean {
-  return event.data === " " && !c.inNote && c.id !== ROOT && value === "> " && typeOf(doc().items[c.id]) === null;
+  return event.data === " " && !c.inNote && value === "> " && canBeQuoted(c.id) && !doc().items[c.id].properties.type;
+}
+
+/** A mirror shows the text of its target, so a type of its own would not show. */
+export function canBeQuoted(id: ItemId): boolean {
+  return id !== ROOT && !isMirror(doc(), id);
 }
 
 function turnIntoQuote(id: ItemId): void {
@@ -1159,7 +1164,7 @@ function turnIntoQuote(id: ItemId): void {
 }
 
 function toggleQuote(c: EditorContext): void {
-  if (c.id === ROOT || refusedAsReadOnly([c.id], "properties")) return;
+  if (!canBeQuoted(c.id) || refusedAsReadOnly([c.id], "properties")) return;
   const quoted = typeOf(doc().items[c.id])?.name === "quote";
   commitAndRender(setItemProperty(doc(), c.id, "type", quoted ? "" : "quote"), keepCaret(c));
 }

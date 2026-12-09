@@ -60,3 +60,33 @@ test("is:quote in a query view lists exactly the quote items", async ({ page }) 
   await expect(page.locator("#agenda .agenda-item .text")).toHaveText(["said x", "said y"]);
   await expect(page.locator("#agenda .agenda-item.quote .type-field")).toHaveText(["review"]);
 });
+
+test("a folded quote shows its count beside the words and its source under them", async ({ page }) => {
+  await freshOutline(page, "said x | :type: quote; :source: review\n  under it");
+  const quote = quoteItem(page, "said x");
+  await quote.locator(":scope > .row > .toggle").click();
+  const words = (await quote.locator(":scope > .row .text").boundingBox())!;
+  const count = (await quote.locator(":scope > .row .fold-count").boundingBox())!;
+  const source = (await quote.locator(":scope > .row .type-field").boundingBox())!;
+  expect(count.y).toBeLessThan(words.y + words.height);
+  expect(source.y).toBeGreaterThanOrEqual(words.y + words.height - 1);
+});
+
+test("a quote card on a board has the quote's box, with its source under the words", async ({ page }, info) => {
+  await freshOutline(page, "Project\n  To do\n    said x | :type: quote; :source: review\n    plain\n      said y | :type: quote; :source: standup");
+  await page.locator(".row").filter({ hasText: "Project" }).first().locator(".bullet").click();
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("b");
+  for (const [selector, text, source] of [
+    [".board-card", "said x", "review"],
+    [".board-child", "said y", "standup"],
+  ]) {
+    const item = page.locator(selector).filter({ has: page.locator(":scope > .row > .text", { hasText: text }) });
+    await expect(item).toHaveClass(/\bquote\b/);
+    const words = (await item.locator(":scope > .row > .text").boundingBox())!;
+    const field = item.locator(":scope > .row > .type-field");
+    await expect(field).toHaveText(source);
+    expect((await field.boundingBox())!.x).toBeCloseTo(words.x, 0);
+  }
+  await page.locator("#board").screenshot({ path: info.outputPath(`${info.project.name}-quote-cards.png`) });
+});
