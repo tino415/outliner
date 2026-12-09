@@ -60,17 +60,17 @@ first; the rest go behind a button that opens the whole path, as Ctrl-J U
 does (doc/adr/0083). Ctrl-[ zooms out to the parent page.
 
 Shortcuts can be changed in the outline, so the change reaches every
-device. Under Settings / Shortcuts (doc/adr/0096), add an item named after
-a command, as ? shows beside each command, and write its keys in the key
-column: `tag` with `Mod+j g`, `zoom-in` with `Ctrl+]`, several separated by
-commas, `none` to unbind. Mod is ⌘ on a Mac and Ctrl elsewhere. A setting
-replaces the command's keys and takes them from any command that had them.
-Keys that type, that the browser keeps (Mod-N, T, W), copy and paste, or
-`Mod+j` alone are refused; ? lists what was refused and why. From a shell:
-`outline add tag --under shortcuts`, then
-`outline set "Settings/Shortcuts/tag" key "Mod+j g"`. The other way is an
-item anywhere with the property `shortcuts: on` (doc/adr/0040), each other
-property on it a command name and its keys: `tag: Mod+j g`.
+device. Under Settings / Shortcuts (doc/adr/0096), add an item named as a
+command, by the name the palette and ? show (doc/adr/0102), and write its
+keys in the key column: `Add a tag` with `Mod+j g`, `Zoom in` with `Ctrl+]`,
+several separated by commas, `none` to unbind. Mod is ⌘ on a Mac and Ctrl
+elsewhere. A setting replaces the command's keys and takes them from any
+command that had them. Keys that type, that the browser keeps (Mod-N, T, W),
+copy and paste, or `Mod+j` alone are refused; ? lists what was refused and
+why. From a shell: `outline add "Add a tag" --under shortcuts`, then
+`outline set "Settings/Shortcuts/Add a tag" key "Mod+j g"`. The other way is
+an item anywhere with the property `shortcuts: on` (doc/adr/0040), each other
+property on it a command name of one word and its keys: `Bold: Mod+g`.
 
 ## Properties and columns
 

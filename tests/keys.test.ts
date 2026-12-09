@@ -15,7 +15,7 @@ vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
 vi.mock("../src/render", () => ({ treeWithColumnsShown: () => view.withColumns }));
 vi.mock("../src/columns", () => ({ walkFromText: () => {}, walkBackFromText: () => {} }));
 
-const { bindingFor, bindingForKeys, describeKeys, extendSequence, isPrefix, keyCommands, keyString, sequenceContinues } = await import("../src/keys");
+const { bindingFor, bindingForKeys, describeKeys, extendSequence, isPrefix, keyCommands, keyString, keysAfter, sequenceContinues } = await import("../src/keys");
 
 interface Press {
   key: string;
@@ -38,7 +38,7 @@ describe("Ctrl on Linux and Windows, where Ctrl is Mod", () => {
   it("gives a Ctrl key to the Mod binding that wants it", () => {
     expect(bindingFor(ctrl("b"), "editor", "other")?.label).toBe("Bold");
     expect(bindingFor(ctrl("e"), "editor", "other")?.label).toBe("Code");
-    expect(bindingFor(ctrl("a"), "editor", "other")?.label).toBe("Select all items (press twice)");
+    expect(bindingFor(ctrl("a"), "editor", "other")?.label).toBe("Select all items");
   });
 
   it("leaves Ctrl-F to the global search instead of moving the caret", () => {
@@ -60,7 +60,7 @@ describe("Ctrl and ⌘ on a Mac", () => {
   });
 
   it("keeps ⌘ for the Mod bindings", () => {
-    expect(bindingFor(command("a"), "editor", "mac")?.label).toBe("Select all items (press twice)");
+    expect(bindingFor(command("a"), "editor", "mac")?.label).toBe("Select all items");
     expect(bindingFor(command("b"), "editor", "mac")?.label).toBe("Bold");
     expect(bindingFor(command("f"), "global", "mac")?.label).toBe("Search");
   });
@@ -106,14 +106,18 @@ describe("the Ctrl-J prefix", () => {
   });
 
   it("copies a link to the item being edited, or to the page when no field has the caret", () => {
-    expect(bindingForKeys("Mod+j y", "editor")?.name).toBe("copy-link");
-    expect(bindingForKeys("Mod+j y", "global")?.name).toBe("copy-link");
+    expect(bindingForKeys("Mod+j y", "editor")?.name).toBe("Copy link");
+    expect(bindingForKeys("Mod+j y", "global")?.name).toBe("Copy link");
+  });
+
+  it("lists Copy link once after the prefix, usable with no item being edited", () => {
+    expect(keysAfter("Mod+j").filter((entry) => entry.label === "Copy link")).toEqual([{ key: "<kbd>Y</kbd>", label: "Copy link", needsItem: false }]);
   });
 });
 
 describe("the path of the page", () => {
   it("shows the path on Mod+j u", () => {
-    expect(bindingForKeys("Mod+j u", "global")?.name).toBe("show-path");
+    expect(bindingForKeys("Mod+j u", "global")?.name).toBe("Show the path");
   });
 
   it("offers Zoom out as a command with no item being edited", () => {
@@ -124,20 +128,20 @@ describe("the path of the page", () => {
 describe("the viewer", () => {
   it("selects the text shown on Mod+a, and only while a viewer is open", () => {
     const binding = bindingForKeys("Mod+a", "global");
-    expect(binding?.name).toBe("select-all");
+    expect(binding?.name).toBe("Select all items");
     expect(binding?.reach).toBe("inViewer");
   });
 
   it("does not offer it as a command", () => {
-    expect(keyCommands(null).map((command) => command.label)).not.toContain("Select the text shown");
+    expect(keyCommands(null).map((command) => command.label)).not.toContain("Select all items");
   });
 });
 
 describe("bookmark keys", () => {
   it("opens bookmark 1..9 on the prefix and a digit, and the list on 0", () => {
     expect(extendSequence("Mod+j", press({ key: "3" }))).toBe("Mod+j 3");
-    expect(bindingForKeys("Mod+j 3", "global")?.name).toBe("bookmark-3");
-    expect(bindingForKeys("Mod+j 0", "global")?.name).toBe("open-bookmarks");
+    expect(bindingForKeys("Mod+j 3", "global")?.name).toBe("Open bookmark 3");
+    expect(bindingForKeys("Mod+j 0", "global")?.name).toBe("Open Bookmarks");
   });
 
   it("offers Bookmark this page as a command with no key of its own", () => {
@@ -168,10 +172,10 @@ describe("keyboard layouts", () => {
   it("reads Ctrl-Shift-. as the period key whatever the layout types with Shift there", () => {
     const shiftedPeriod = (key: string) => press({ key, code: "Period", ctrl: true, shift: true });
     expect(keyString(shiftedPeriod(">"))).toBe("Mod+Shift+.");
-    expect(bindingFor(shiftedPeriod(">"), "editor", "other")?.name).toBe("fold-inside");
-    expect(bindingFor(shiftedPeriod(":"), "editor", "other")?.name).toBe("fold-inside");
-    expect(bindingFor(shiftedPeriod(">"), "editor", "mac")?.name).toBe("fold-inside");
-    expect(bindingFor(ctrl(".", "Period"), "editor", "other")?.name).toBe("fold");
+    expect(bindingFor(shiftedPeriod(">"), "editor", "other")?.name).toBe("Collapse / expand everything inside");
+    expect(bindingFor(shiftedPeriod(":"), "editor", "other")?.name).toBe("Collapse / expand everything inside");
+    expect(bindingFor(shiftedPeriod(">"), "editor", "mac")?.name).toBe("Collapse / expand everything inside");
+    expect(bindingFor(ctrl(".", "Period"), "editor", "other")?.name).toBe("Fold / unfold");
   });
 });
 
@@ -221,15 +225,14 @@ describe("the view shown", () => {
     expect(labels()).not.toContain("Send to column…");
     expect(describeKeys()).not.toContain("Send to column…");
     view.shown = "board";
-    expect(bindingForKeys("Mod+j o", "editor")?.name).toBe("send-to-column");
+    expect(bindingForKeys("Mod+j o", "editor")?.name).toBe("Send to column…");
     expect(labels()).toContain("Send to column…");
     expect(describeKeys()).toContain("Send to column…");
   });
 
-  it("lists Tab and Alt-Shift-→ for the move on a board, with the command's name", () => {
+  it("lists Tab and Alt-Shift-→ for the move on a board, in one row", () => {
     view.shown = "board";
     const row = describeKeys().split(`<div class="help-label">`).find((each) => each.startsWith("To the column on the right"))!;
-    expect(row).toContain("move-right");
     expect(row).toContain("<kbd>Tab</kbd>");
     expect(row).toContain("<kbd>→</kbd>");
   });

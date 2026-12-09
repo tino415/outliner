@@ -4,7 +4,7 @@ import { Server } from "node:http";
 import { createSyncServer } from "../server/app";
 import { Store } from "../server/store";
 import { run } from "../cli/run";
-import { MIGRATIONS } from "../src/migrations";
+import { MIGRATIONS, SCHEMA } from "../src/migrations";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -822,7 +822,7 @@ describe("outline CLI and the outline's schema", () => {
     const result = await run(["show"], { OUTLINE_SERVER: `http://127.0.0.1:${(aheadServer.address() as AddressInfo).port}`, OUTLINE_TOKEN: token });
     await new Promise((resolve) => aheadServer.close(resolve));
     ahead.close();
-    expect(result).toEqual({ output: "outline: this outline CLI is older than the outline (CLI schema 1, outline schema 2). Update it.", code: 1 });
+    expect(result).toEqual({ output: `outline: this outline CLI is older than the outline (CLI schema ${SCHEMA}, outline schema ${SCHEMA + 1}). Update it.`, code: 1 });
   });
 
   it("lifts the tags of the item it adds and leaves a tag another item still writes in its title", async () => {

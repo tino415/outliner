@@ -3014,11 +3014,10 @@ body.dragging {
   color: var(--muted);
 }
 
-.help-name {
+.help-hint {
   margin-left: 6px;
   color: var(--faint);
   font-size: 12px;
-  white-space: nowrap;
 }
 
 .help-note {

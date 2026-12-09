@@ -179,7 +179,7 @@ describe("Shortcuts", () => {
     expect(doc.items[SHORTCUTS]).toMatchObject({ text: "Shortcuts", parent: SETTINGS_ITEM, children: [SHORTCUTS_ABOUT] });
     expect(doc.items[SHORTCUTS].properties.columns).toBe("key");
     expect(doc.items[SHORTCUTS_ABOUT]).toMatchObject({ text: "About Shortcuts", collapsed: true });
-    expect(doc.items[`${SHORTCUTS_ABOUT}-1-1`].text).toBe("Add an item here named after a command, such as tag, and write its keys in the key column");
+    expect(doc.items[`${SHORTCUTS_ABOUT}-1-1`].text).toBe("Add an item here named as a command, such as Add a tag, and write its keys in the key column");
   });
 
   it("is refused deletion and leaving Settings, and put back when renamed or completed", () => {

@@ -2,81 +2,82 @@ import { isChecksItem } from "./checks";
 import { Doc, ItemId, ROOT, SHORTCUTS, isAboutItem } from "./model";
 
 /*
- * Shortcuts set in the outline: a row of Settings / Shortcuts names a command
- * and holds its keys in its key column (doc/adr/0096); an item with `shortcuts: on`
+ * Shortcuts set in the outline: a row of Settings / Shortcuts names a command,
+ * by the name the palette shows (doc/adr/0102), and holds its keys in its key
+ * column (doc/adr/0096); an item with `shortcuts: on`
  * holds one property per command (doc/adr/0040). Keys are separated by commas, `none`
  * to unbind it. A setting replaces the command's default keys and takes
  * them from any other command that had them.
  */
 
 export const COMMAND_NAMES = [
-  "toggle-note",
-  "new-first-child",
-  "complete",
-  "move-up",
-  "move-down",
-  "move-left",
-  "move-right",
-  "fold",
-  "fold-inside",
-  "collapse-inside",
-  "expand-inside",
-  "collapse",
-  "expand",
-  "up-to-parent",
-  "zoom-in",
-  "zoom-out",
-  "show-path",
-  "delete-item",
-  "duplicate",
-  "move-to",
-  "send-to-column",
-  "bold",
-  "italic",
-  "code",
-  "code-block",
-  "code-language",
-  "code-to-children",
-  "quote",
-  "tag",
-  "property",
-  "kind",
-  "link",
-  "mirror",
-  "insert-from-list",
-  "date",
-  "attach",
-  "make-private",
-  "undo",
-  "redo",
-  "select-all",
-  "search-all",
-  "run-command",
-  "jump-to-item",
-  "search",
-  "help",
-  "toggle-completed",
-  "toggle-columns",
-  "toggle-board",
-  "toggle-sideways",
-  "toggle-map",
-  "agenda",
-  "capture",
-  "go-to-target",
-  "copy-link",
-  "bookmark-1",
-  "bookmark-2",
-  "bookmark-3",
-  "bookmark-4",
-  "bookmark-5",
-  "bookmark-6",
-  "bookmark-7",
-  "bookmark-8",
-  "bookmark-9",
-  "open-bookmarks",
-  "bookmark-page",
-  "edit-checks",
-  "edit-insert-lists",
+  "Add or leave a note",
+  "New first child",
+  "Complete / uncomplete",
+  "Move up",
+  "Move down",
+  "To the column on the left",
+  "To the column on the right",
+  "Fold / unfold",
+  "Collapse / expand everything inside",
+  "Collapse everything inside",
+  "Expand everything inside",
+  "Collapse",
+  "Expand",
+  "Up to the parent item",
+  "Zoom in",
+  "Zoom out",
+  "Show the path",
+  "Delete item",
+  "Duplicate item",
+  "Move item to…",
+  "Send to column…",
+  "Bold",
+  "Italic",
+  "Code",
+  "Code block",
+  "Code language",
+  "Move code blocks to children",
+  "Quote",
+  "Add a tag",
+  "Set a property…",
+  "Set the kind…",
+  "Link to an item",
+  "Mirror here",
+  "Insert from a list…",
+  "Insert a date…",
+  "Attach a file…",
+  "Encrypt…",
+  "Copy link",
+  "Undo",
+  "Redo",
+  "Select all items",
+  "Search items and commands",
+  "Run a command",
+  "Jump to an item",
+  "Search",
+  "Show shortcuts",
+  "Show / hide completed",
+  "Show / hide columns",
+  "Show this page as a board",
+  "Show this page as a tree",
+  "Show this page as a map",
+  "Agenda",
+  "Capture…",
+  "Go to a capture target…",
+  "Open bookmark 1",
+  "Open bookmark 2",
+  "Open bookmark 3",
+  "Open bookmark 4",
+  "Open bookmark 5",
+  "Open bookmark 6",
+  "Open bookmark 7",
+  "Open bookmark 8",
+  "Open bookmark 9",
+  "Open Bookmarks",
+  "Bookmark this page",
+  "Edit checks of this page",
+  "Edit Insert lists of this page",
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -119,13 +120,18 @@ export function shortcutSettingsIn(doc: Doc): [string, string][] {
       if (child === SHORTCUTS) written.push(...shortcutRowsIn(doc));
       const properties = doc.items[child].properties;
       if (properties[SETTINGS_KEY]?.trim().toLowerCase() === "on") {
-        written.push(...Object.entries(properties).filter(([key]) => key !== SETTINGS_KEY && key !== COLUMNS_KEY));
+        const settings = Object.entries(properties).filter(([key]) => key !== SETTINGS_KEY && key !== COLUMNS_KEY);
+        written.push(...settings.map(([key, value]): [string, string] => [commandNamedByPropertyKey(key), value]));
       }
       walk(child);
     }
   };
   walk(ROOT);
   return written;
+}
+
+function commandNamedByPropertyKey(key: string): string {
+  return COMMAND_NAMES.find((name) => name.toLowerCase() === key) ?? key;
 }
 
 function shortcutRowsIn(doc: Doc): [string, string][] {

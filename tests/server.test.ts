@@ -213,7 +213,7 @@ describe("migrating at start", () => {
 
   it("refuses to open a database at a schema above its migrations", () => {
     new Store(file, [...MIGRATIONS, (doc) => doc]).close();
-    expect(() => new Store(file, MIGRATIONS)).toThrow("the outline is at schema 2, this server writes schema 1");
+    expect(() => new Store(file, MIGRATIONS)).toThrow(`the outline is at schema ${SCHEMA + 1}, this server writes schema ${SCHEMA}`);
   });
 
   it("leaves latestSeq as it was on a second open", () => {

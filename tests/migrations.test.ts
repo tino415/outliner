@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT } from "../src/model";
-import { MIGRATIONS, Migration, SCHEMA, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges } from "../src/migrations";
+import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, setItemProperty, withSettingsItems } from "../src/model";
+import { MIGRATIONS, Migration, SCHEMA, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown } from "../src/migrations";
 import { Clock } from "../src/sync/clock";
+import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, materialize, merge } from "../src/sync/replica";
 
 const sealedNote = "🔒private:1:home:QUJDRA==";
@@ -78,7 +79,7 @@ describe("migrationChanges", () => {
     const first = migrationChanges(replica, SCHEMA, migrations);
     const second = migrationChanges(replica, SCHEMA, migrations);
 
-    expect(changeTo(first, "a-m2-0", "text")!.clock).toBe(`${source}+0002`);
+    expect(changeTo(first, "a-m2-0", "text")!.clock).toBe(`${source}+${String(SCHEMA + 1).padStart(4, "0")}`);
     expect(second).toEqual([]);
     expect(materialize(replica).items.a.children).toEqual(["a-m2-0"]);
   });
@@ -100,6 +101,37 @@ describe("migration 1", () => {
     expect(liftWhatIsWrittenInText(once)).toBe(once);
     expect(once.items.p.text).toBe("Diary #private");
     expect(once.items.p.note).toBe(sealedNote);
+  });
+});
+
+describe("migration 2", () => {
+  function withShortcutRows(rows: [string, string][]): Doc {
+    return rows.reduce((doc, [text, key]) => {
+      const added = appendChild(doc, SHORTCUTS, text);
+      return setItemProperty(added.doc, added.id, "key", key);
+    }, withSettingsItems(parseIndentedText("Garden")));
+  }
+
+  function rowsOf(doc: Doc): [string, string][] {
+    return doc.items[SHORTCUTS].children.slice(1).map((id) => [doc.items[id].text, doc.items[id].properties.key]);
+  }
+
+  it("titles a Shortcuts row named with an old id by the command's name, and keeps its key", () => {
+    const migrated = nameShortcutRowsAsShown(withShortcutRows([["toggle-sideways", "Mod+j s t"]]));
+    expect(rowsOf(migrated)).toEqual([["Show this page as a tree", "Mod+j s t"]]);
+  });
+
+  it("renames a row copy-link to Copy link and leaves a row that names no command", () => {
+    const migrated = nameShortcutRowsAsShown(withShortcutRows([["copy-link", "Mod+j y"], ["Groceries", "Mod+j q"]]));
+    expect(rowsOf(migrated)).toEqual([["Copy link", "Mod+j y"], ["Groceries", "Mod+j q"]]);
+  });
+
+  it("leaves an item with shortcuts: on as it is, and changes nothing run a second time", () => {
+    const mine = appendChild(withShortcutRows([["tag", "Mod+j g"]]), ROOT, "My keys");
+    const doc = setItemProperty(setItemProperty(mine.doc, mine.id, "shortcuts", "on"), mine.id, "tag", "Mod+j g");
+    const once = nameShortcutRowsAsShown(doc);
+    expect(once.items[mine.id]).toBe(doc.items[mine.id]);
+    expect(nameShortcutRowsAsShown(once)).toBe(once);
   });
 });
 

@@ -112,14 +112,19 @@ function paletteCommands(): Command[] {
   const editing = editor ? editorContext(editor) : null;
   const keyed = keyCommands(editing);
   const labels = new Set(keyed.map((command) => command.label));
-  return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands().filter((command) => !labels.has(command.label))];
+  return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands(editing !== null).filter((command) => !labels.has(command.label))];
 }
 
-const menuEntriesWithShortcuts = new Set(["jump", "agenda", "capture", "toggle-completed", "toggle-columns", "copy-link", "bookmark-page", "open-bookmarks", "help"]);
+const menuEntriesWithShortcuts = new Set(["jump", "agenda", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
 
-function menuCommands(): Command[] {
+function isRunByAShortcut(action: string, editing: boolean): boolean {
+  const copyLinkCopiesThePage = !editing;
+  return menuEntriesWithShortcuts.has(action) || (action === "copy-link" && copyLinkCopiesThePage);
+}
+
+function menuCommands(editing: boolean): Command[] {
   return [...ui.menu.querySelectorAll<HTMLElement>(".menu-item[data-action]")]
-    .filter((button) => !button.hidden && !menuEntriesWithShortcuts.has(button.dataset.action!))
+    .filter((button) => !button.hidden && !isRunByAShortcut(button.dataset.action!, editing))
     .map((button) => {
       const section = button.closest(".menu-section")?.querySelector(".menu-label")?.textContent;
       const name = button.querySelector("span")!.textContent!;

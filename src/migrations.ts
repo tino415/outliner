@@ -1,4 +1,4 @@
-import { Doc, ItemId, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
+import { Doc, ItemId, SHORTCUTS, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
 import { problemWith } from "./checks";
 import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica";
 
@@ -13,7 +13,7 @@ import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica
 
 export type Migration = (doc: Doc) => Doc;
 
-export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText];
+export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown];
 
 export const SCHEMA = MIGRATIONS.length;
 
@@ -51,6 +51,78 @@ function liftWrittenText(doc: Doc, ids: ItemId[]): Doc {
     ids,
   );
 }
+
+/** Migration 2: a Settings / Shortcuts row titled with a command's old id is titled with the name the palette shows (doc/adr/0102). */
+export function nameShortcutRowsAsShown(doc: Doc): Doc {
+  const renamed = Object.values(doc.items).flatMap((item) => {
+    const name = item.parent === SHORTCUTS ? NAME_OF_OLD_ID.get(item.text.trim()) : undefined;
+    return name ? [{ ...item, text: name }] : [];
+  });
+  if (renamed.length === 0) return doc;
+  return { ...doc, items: { ...doc.items, ...Object.fromEntries(renamed.map((item) => [item.id, item])) } };
+}
+
+const NAME_OF_OLD_ID: ReadonlyMap<string, string> = new Map([
+  ["toggle-note", "Add or leave a note"],
+  ["new-first-child", "New first child"],
+  ["complete", "Complete / uncomplete"],
+  ["move-up", "Move up"],
+  ["move-down", "Move down"],
+  ["move-left", "To the column on the left"],
+  ["move-right", "To the column on the right"],
+  ["fold", "Fold / unfold"],
+  ["fold-inside", "Collapse / expand everything inside"],
+  ["collapse-inside", "Collapse everything inside"],
+  ["expand-inside", "Expand everything inside"],
+  ["collapse", "Collapse"],
+  ["expand", "Expand"],
+  ["up-to-parent", "Up to the parent item"],
+  ["zoom-in", "Zoom in"],
+  ["zoom-out", "Zoom out"],
+  ["show-path", "Show the path"],
+  ["delete-item", "Delete item"],
+  ["duplicate", "Duplicate item"],
+  ["move-to", "Move item to…"],
+  ["send-to-column", "Send to column…"],
+  ["bold", "Bold"],
+  ["italic", "Italic"],
+  ["code", "Code"],
+  ["code-block", "Code block"],
+  ["code-language", "Code language"],
+  ["code-to-children", "Move code blocks to children"],
+  ["quote", "Quote"],
+  ["tag", "Add a tag"],
+  ["property", "Set a property…"],
+  ["kind", "Set the kind…"],
+  ["link", "Link to an item"],
+  ["mirror", "Mirror here"],
+  ["insert-from-list", "Insert from a list…"],
+  ["date", "Insert a date…"],
+  ["attach", "Attach a file…"],
+  ["make-private", "Encrypt…"],
+  ["copy-link", "Copy link"],
+  ["undo", "Undo"],
+  ["redo", "Redo"],
+  ["select-all", "Select all items"],
+  ["search-all", "Search items and commands"],
+  ["run-command", "Run a command"],
+  ["jump-to-item", "Jump to an item"],
+  ["search", "Search"],
+  ["help", "Show shortcuts"],
+  ["toggle-completed", "Show / hide completed"],
+  ["toggle-columns", "Show / hide columns"],
+  ["toggle-board", "Show this page as a board"],
+  ["toggle-sideways", "Show this page as a tree"],
+  ["toggle-map", "Show this page as a map"],
+  ["agenda", "Agenda"],
+  ["capture", "Capture…"],
+  ["go-to-target", "Go to a capture target…"],
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit): [string, string] => [`bookmark-${digit}`, `Open bookmark ${digit}`]),
+  ["open-bookmarks", "Open Bookmarks"],
+  ["bookmark-page", "Bookmark this page"],
+  ["edit-checks", "Edit checks of this page"],
+  ["edit-insert-lists", "Edit Insert lists of this page"],
+]);
 
 // ---- stamps --------------------------------------------------------------------------------
 
