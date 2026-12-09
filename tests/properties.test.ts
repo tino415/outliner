@@ -122,6 +122,11 @@ describe("columns", () => {
     const doc = outline("a | :calories: 1; :protein: 2\nb | :effort: 1h");
     expect(inferredColumns(doc, ROOT).map((column) => column.key)).toEqual(["calories", "protein", "effort"]);
   });
+
+  it("infers no columns from the lines of a Logbook:", () => {
+    const doc = outline("a | :effort: 1h\n  Logbook:\n    Next: | :entered: 2026-12-09 14:03Z");
+    expect(inferredColumns(doc, ROOT).map((column) => column.key)).toEqual(["effort"]);
+  });
 });
 
 describe("rollups", () => {

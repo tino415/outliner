@@ -364,7 +364,7 @@ function renderItem(id: ItemId): HTMLLIElement {
 
 /** A node of the tree or the map view shows the count in its round fold button, which has room for a number only. */
 function foldedCountLabel(item: Item, shown: ItemId[]): string {
-  return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children);
+  return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children.filter((child) => !isLogbookItem(doc().items[child])));
 }
 
 function attachmentSizeLabel(attachment: AttachmentTitle | null): string {

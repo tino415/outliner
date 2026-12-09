@@ -228,10 +228,10 @@ an item added to one, or moved into one, gets a line in its own `Logbook:`
 child, folded and muted like `Checks:`, newest line first. A line is titled
 with the state entered and carries `:entered:`, the time in UTC to the
 minute, and `:from:`, a link to the parent it left; an added item has no
-`:from:`. `:logging: nil` on a column skips it. The device that moves the
-item writes the line in the same change, so undo takes both back, and the
-CLI writes one too. Nothing is pruned: a line is an item to delete, and a
-deleted card takes its log along.
+`:from:`, and a blank one waits for its first move. `:logging: nil` on a
+column skips it. The device that moves the item writes the line in the same
+change, so undo takes both back, and the CLI writes one too. Nothing is
+pruned: a line is an item to delete, and a deleted card takes its log along.
 
 ## Tree view
 

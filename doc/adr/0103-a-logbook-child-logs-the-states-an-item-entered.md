@@ -23,13 +23,16 @@ inside the entry, in its LOGBOOK drawer, switched on per subtree by a
 - An item added to a state, or moved into one from anywhere, gets a line in
   its own `Logbook:` child. That child is the item's last, made folded the
   first time; with two of them, made by two devices offline, the first takes
-  the line.
+  the line. A blank item added to a state waits for its first move, since a
+  child would keep it from being blank, and Backspace, paste and Enter treat a
+  blank item as nothing yet.
 - A line is a child titled with the state entered, newest first. It carries
   `:entered:`, the time in UTC to the minute as `2026-12-09 14:03Z`, and
   `:from:`, the link `[[id:<parent>][<its title>]]` to the parent it left; an
-  added item has none. The time is a property, never a date in the title,
-  which would put the line on the agenda. The key is not `at`, which is a
-  setting of capture templates.
+  added item has none, and nor has a card that left a private parent for a
+  public place, whose title the link would publish. The time is a property,
+  never a date in the title, which would put the line on the agenda. The key
+  is not `at`, which is a setting of capture templates.
 - The device that makes the move writes the line in the same change, in
   `commit` in the app and in `Outline.save` in the CLI. Undo takes both back,
   and two moves made offline both keep their line. A typing commit, undo,

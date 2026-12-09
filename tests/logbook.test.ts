@@ -73,4 +73,17 @@ describe("the logbook", () => {
     const next = moveTo(board, id(board, "card"), id(board, "Elsewhere"), 0);
     expect(withMovesLogged(board, next, AT)).toBe(next);
   });
+
+  it("a blank item added to a state waits for its first move", () => {
+    const added = appendChild(board, id(board, "Inbox:"));
+    expect(withMovesLogged(board, added.doc, AT)).toBe(added.doc);
+  });
+
+  it("a line leaves out from when the parent left is private and the card no longer is", () => {
+    const withSecret = appendChild(board, id(board, "Elsewhere"), "secret plans");
+    const secret = setItemProperty(withSecret.doc, withSecret.id, "private", "mine");
+    const inside = moveTo(secret, id(secret, "card"), withSecret.id, 0);
+    const after = moved(inside, "card", "Next:");
+    expect(logbookOf(after, "card").lines[0].properties).toEqual({ entered: "2026-12-09 14:03Z" });
+  });
 });

@@ -1,6 +1,7 @@
 import { Doc, ItemId, SETTINGS, ViewFilter, ancestors, childrenInOrder, isDescendant, isShown, shownChildren } from "./model";
 import { readWrittenDate } from "./dates";
 import { onlyReference, resolveReference } from "./references";
+import { isLogbookItem } from "./logbook";
 import { Formula, FormulaError, PLAIN_ZERO, Scope, add, evaluate, parseFormula, positionMistypedAs } from "./formula";
 
 /*
@@ -133,7 +134,7 @@ export function inferredColumns(doc: Doc, top: ItemId): Column[] {
   const keys = new Set<string>();
   const walk = (id: ItemId) => {
     for (const key of Object.keys(doc.items[id].properties)) if (!SETTINGS.has(key)) keys.add(key);
-    doc.items[id].children.forEach(walk);
+    doc.items[id].children.filter((child) => !isLogbookItem(doc.items[child])).forEach(walk);
   };
   doc.items[top].children.forEach(walk);
   return [...keys].map((key) => ({ key, summary: "sum" }));
