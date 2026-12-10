@@ -200,3 +200,137 @@ test.describe("an attached text file", { tag: "@keys" }, () => {
     await expect(page.locator(".viewer")).toHaveCount(0);
   });
 });
+
+const RELEASE_NOTES = [
+  "---",
+  "name: release-notes",
+  "---",
+  "",
+  "# Release notes",
+  "",
+  "See [Upgrading](#upgrading) below, or the [tracking issue](https://github.com/example/repo/issues/42).",
+  "",
+  ...Array.from({ length: 60 }, (_, index) => `Paragraph ${index + 1} of the changes.\n`),
+  "## Upgrading",
+  "",
+  "1. Stop the service",
+  "2. Run `outline migrate --to 12`",
+  "",
+  ...Array.from({ length: 30 }, (_, index) => `After the upgrade ${index + 1}.\n`),
+  "",
+  "<script>window.ran = 1</script>",
+].join("\n");
+
+const rendered = (page: Page) => page.locator(".viewer-markdown");
+const sourceSwitch = (page: Page) => page.locator(".viewer-source");
+
+async function openMarkdown(page: Page, name = "release-notes.md"): Promise<void> {
+  await openWithFiles(page, `report\n  ${childOf(name, RELEASE_NOTES)}`, [RELEASE_NOTES]);
+  await label(page, name).click();
+  await expect(rendered(page)).toBeVisible();
+}
+
+test.describe("an attached markdown file", { tag: "@keys" }, () => {
+  test("opens rendered with its heading shown and nothing run", async ({ page }) => {
+    await openMarkdown(page);
+    await expect(rendered(page).locator("h1")).toHaveText("Release notes");
+    await expect(rendered(page).locator("pre.front-matter")).toHaveText("name: release-notes");
+    await expect(rendered(page)).toContainText("<script>window.ran = 1</script>");
+    await expect(page.locator(".viewer script")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { ran?: number }).ran)).toBeUndefined();
+    await expect(rendered(page)).toBeFocused();
+    await expect(shown(page)).toBeHidden();
+    await expect(sourceSwitch(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".viewer-wrap")).toBeHidden();
+  });
+
+  test("Source shows the file's text and Wrap, and pressed again shows it rendered", async ({ page }) => {
+    await openMarkdown(page);
+    await sourceSwitch(page).click();
+    await expect(sourceSwitch(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(rendered(page)).toBeHidden();
+    expect(await shown(page).evaluate((pre) => pre.textContent)).toBe(RELEASE_NOTES);
+    await expect(shown(page)).toBeFocused();
+    await expect(page.locator(".viewer-wrap")).toBeVisible();
+    await expect(page.locator(".viewer-bar button")).toHaveText(["Source", "Wrap", "Copy", "Download", ""]);
+    await sourceSwitch(page).click();
+    await expect(rendered(page)).toBeVisible();
+    await expect(page.locator(".viewer-wrap")).toBeHidden();
+  });
+
+  test("Copy in the rendered view puts the source on the clipboard", async ({ page }) => {
+    await recordClipboard(page);
+    await openMarkdown(page);
+    await page.locator(".viewer-copy").click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { written: string[] }).written.at(-1))).toBe(RELEASE_NOTES);
+  });
+
+  test("Mod+A selects the text of the view shown", async ({ page }) => {
+    await openMarkdown(page);
+    await page.keyboard.press("ControlOrMeta+a");
+    const selected = await page.evaluate(() => getSelection()!.toString());
+    expect(selected).toContain("Release notes");
+    expect(selected).not.toContain("# Release notes");
+    await sourceSwitch(page).click();
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(RELEASE_NOTES);
+  });
+
+  test("an anchor link scrolls to its heading, and Back then closes the viewer", async ({ page }) => {
+    await openMarkdown(page);
+    const address = page.url();
+    await rendered(page).getByRole("link", { name: "Upgrading" }).click();
+    const heading = rendered(page).locator("h2", { hasText: "Upgrading" });
+    await expect.poll(() => heading.evaluate((h2) => Math.abs(h2.getBoundingClientRect().top - h2.parentElement!.getBoundingClientRect().top))).toBeLessThan(1);
+    expect(page.url()).toBe(address);
+    await page.goBack();
+    await expect(page.locator(".viewer")).toHaveCount(0);
+    expect(page.url()).toBe(address);
+  });
+
+  test("an external link opens in a new tab", async ({ page }) => {
+    await openMarkdown(page);
+    const link = rendered(page).getByRole("link", { name: "tracking issue" });
+    await expect(link).toHaveAttribute("href", "https://github.com/example/repo/issues/42");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  test("each view keeps its scroll while the viewer is open", async ({ page }) => {
+    await openMarkdown(page);
+    await rendered(page).evaluate((article) => (article.scrollTop = 300));
+    await sourceSwitch(page).click();
+    await shown(page).evaluate((pre) => (pre.scrollTop = 120));
+    await sourceSwitch(page).click();
+    expect(await rendered(page).evaluate((article) => article.scrollTop)).toBe(300);
+    await sourceSwitch(page).click();
+    expect(await shown(page).evaluate((pre) => pre.scrollTop)).toBe(120);
+  });
+
+  test("a name ending in .MARKDOWN opens rendered too", async ({ page }) => {
+    await openMarkdown(page, "NOTES.MARKDOWN");
+    await expect(rendered(page).locator("h1")).toHaveText("Release notes");
+  });
+
+  test("a .txt file opens as plain text with no Source switch", async ({ page }) => {
+    await openText(page, "notes.txt", RELEASE_NOTES);
+    await expect(rendered(page)).toHaveCount(0);
+    await expect(sourceSwitch(page)).toHaveCount(0);
+    await expect(page.locator(".viewer-bar button")).toHaveText(["Wrap", "Copy", "Download", ""]);
+  });
+});
+
+test("on a phone every button of the markdown viewer's bar shows, and the name is cut short", { tag: "@touch" }, async ({ page }) => {
+  const name = "release-notes-for-the-attachments-migration.md";
+  await openMarkdown(page, name);
+  const width = page.viewportSize()!.width;
+  for (const view of ["rendered", "source"]) {
+    for (const button of await page.locator(".viewer-bar button:visible").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width, `${await button.textContent()} in the ${view} view`).toBeLessThanOrEqual(width);
+    }
+    expect(await page.locator(".viewer-name").evaluate((span) => span.scrollWidth > span.clientWidth)).toBe(true);
+    if (view === "rendered") await sourceSwitch(page).click();
+  }
+  await expect(page.locator(".viewer-bar button:visible")).toHaveCount(5);
+});
