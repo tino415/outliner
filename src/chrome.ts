@@ -110,16 +110,23 @@ function showHelp(): void {
 function paletteCommands(): Command[] {
   const editor = editorOf(document.activeElement);
   const editing = editor ? editorContext(editor) : null;
-  const keyed = keyCommands(editing);
+  const marked = editing ? null : markedItem();
+  const keyed = keyCommands(editing, marked);
   const labels = new Set(keyed.map((command) => command.label));
-  return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands().filter((command) => !labels.has(command.label))];
+  const onAnItem = editing !== null || marked !== null;
+  return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands(onAnItem).filter((command) => !labels.has(command.label))];
 }
 
-const menuEntriesWithShortcuts = new Set(["jump", "agenda", "capture", "toggle-completed", "toggle-columns", "copy-link", "bookmark-page", "open-bookmarks", "help"]);
+const menuEntriesWithShortcuts = new Set(["jump", "agenda", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
 
-function menuCommands(): Command[] {
+function isRunByAShortcut(action: string, onAnItem: boolean): boolean {
+  const copyLinkCopiesThePage = !onAnItem;
+  return menuEntriesWithShortcuts.has(action) || (action === "copy-link" && copyLinkCopiesThePage);
+}
+
+function menuCommands(onAnItem: boolean): Command[] {
   return [...ui.menu.querySelectorAll<HTMLElement>(".menu-item[data-action]")]
-    .filter((button) => !button.hidden && !menuEntriesWithShortcuts.has(button.dataset.action!))
+    .filter((button) => !button.hidden && !isRunByAShortcut(button.dataset.action!, onAnItem))
     .map((button) => {
       const section = button.closest(".menu-section")?.querySelector(".menu-label")?.textContent;
       const name = button.querySelector("span")!.textContent!;

@@ -50,6 +50,18 @@ test.describe("copy link", { tag: "@keys" }, () => {
     await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
   });
 
+  test("Copy link in the palette with an item marked copies a link to that item", async ({ page }) => {
+    await recordClipboard(page);
+    await freshOutline(page, "a\nb\n  b1");
+    await row(page, "b").locator(".bullet").click();
+    await expect(page.locator(".item.marked")).toHaveCount(1);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type(">copy link");
+    await expect(page.locator("#palette .palette-text")).toHaveText(["Copy link", "Copy link to this page"]);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i2`);
+  });
+
   test("the ⋯ menu copies a link to the page zoomed into, and offers none at the top", async ({ page }) => {
     await recordClipboard(page);
     await freshOutline(page, "a\nb\n  b1");
@@ -63,9 +75,11 @@ test.describe("copy link", { tag: "@keys" }, () => {
     await expect(page.locator("#toast")).toContainText("Link copied");
   });
 
-  test("the palette has the command", async ({ page }) => {
+  test("the palette has the command, which copies the page's link with no item marked", async ({ page }) => {
     await recordClipboard(page);
     await freshOutline(page, "a\nb");
+    await page.mouse.click(2, page.viewportSize()!.height - 2);
+    await expect(page.locator(".item.marked")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+k");
     await page.locator("#palette input").fill("copy link");
     await page.keyboard.press("Enter");

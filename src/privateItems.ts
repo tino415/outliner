@@ -68,7 +68,7 @@ export function choosePrivacy(id: ItemId): void {
   if (refusedAsReadOnly([id], "properties")) return;
   const current = privateKeyOf(doc().items[id]);
   openPalette<KeyChoice>({
-    placeholder: "Make private with the key…",
+    placeholder: "Encrypt with the key…",
     hint: "The item stays readable; its note and everything under it are encrypted when synced",
     candidates: (query) => {
       const wanted = query.trim();

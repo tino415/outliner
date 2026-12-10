@@ -155,7 +155,7 @@ const KEPT_ITEMS: KeptItem[] = [
       lines: [
         {
           text: "Set a shortcut",
-          children: [{ text: "Add an item here named after a command, such as tag, and write its keys in the key column" }, { text: "⋯ → Help shows each command's name beside its keys" }],
+          children: [{ text: "Add an item here named as a command, such as Add a tag, and write its keys in the key column" }, { text: "⋯ → Keyboard shortcuts lists every command by its name" }],
         },
         {
           text: "How keys are written",
