@@ -162,10 +162,16 @@ function caretInFocusedEditor(): typeof caretToRestore {
 function restoreCaret(): void {
   const saved = caretToRestore;
   caretToRestore = null;
-  if (!saved || !saved.editor.isConnected) return;
+  if (!saved || !saved.editor.isConnected) return leaveNothingFocusedInside();
   saved.editor.focus({ preventScroll: true });
   if (saved.editor instanceof HTMLInputElement) saved.editor.setSelectionRange(saved.start, saved.end);
   else select(saved.editor, saved.start, saved.end);
+}
+
+/** WebKit keeps focus in a closed dialog, where the keys of a mark or a selection would not reach the page. */
+function leaveNothingFocusedInside(): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && dialog.contains(focused)) focused.blur();
 }
 
 /** The close event comes a task later; when a choice opened the palette again for a next step, the caret stays put. */
