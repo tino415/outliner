@@ -1270,4 +1270,14 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
     await expect(page.locator("#tree .item.marked")).toHaveCount(1);
     await expect(page.locator("#menu-button")).not.toBeFocused();
   });
+
+  test("an item menu opened over the ⋯ menu keeps its focus", async ({ page }) => {
+    await openPlan(page, "tree");
+    await page.locator("#menu-button").click();
+    await row(page, "b").locator(".bullet").click({ button: "right" });
+    await expect(page.locator("#item-menu")).toBeVisible();
+    await expect(page.locator("#menu")).toBeHidden();
+    await expect(page.locator("#item-menu [data-item-action]").first()).toBeFocused();
+    await expect(page.locator("#tree .item.marked")).toHaveCount(0);
+  });
 });

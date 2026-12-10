@@ -281,31 +281,31 @@ function bindSearchBox(): void {
 
 const menuActions: Record<string, () => void> = {
   agenda: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     openAgenda();
   },
   jump: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     searchEverything(paletteCommands());
   },
   "copy-link": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     copyLinkToPage();
   },
   capture: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     openCapture();
   },
   insert: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     insertFromListOn(state.zoom);
   },
   "bookmark-page": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     bookmarkThisPage();
   },
   "open-bookmarks": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     openBookmarkList();
   },
   "toggle-columns": () => toggleColumnView(),
@@ -316,12 +316,12 @@ const menuActions: Record<string, () => void> = {
   "expand-all": () => commitAndRender(setCollapsedEverywhere(doc(), state.zoom, false), null),
   "collapse-all": () => commitAndRender(setCollapsedEverywhere(doc(), state.zoom, true), null),
   "clear-page": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     const items = doc().items[state.zoom].children;
     if (items.length > 0) deleteItems(items);
   },
   "delete-completed": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     const result = removeCompleted(doc(), state.zoom);
     if (result.count === 0) {
       toast("Nothing completed on this page");
@@ -336,19 +336,19 @@ const menuActions: Record<string, () => void> = {
     download(`outliner-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json", exportJson(doc())),
   import: () => ui.importFile.click(),
   help: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     showHelp();
   },
   "private-keys": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     openPrivateKeys();
   },
   plugins: () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     void openPlugins();
   },
   "formula-help": () => {
-    ui.menu.hidePopover();
+    closeMenuForAnAction();
     formulaHelp().showModal();
   },
   "clear-search": () => setQuery(""),
@@ -357,6 +357,17 @@ const menuActions: Record<string, () => void> = {
     if (id && doc().items[id]) zoomTo(id);
   },
 };
+
+let menuClosedForAnAction = false;
+
+function closeMenuForAnAction(): void {
+  menuClosedForAnAction = true;
+  ui.menu.hidePopover();
+}
+
+function focusLeftWithTheMenu(): boolean {
+  return document.activeElement === document.body || document.activeElement === $("menu-button");
+}
 
 // ---- formula help -------------------------------------------------------------------
 
@@ -395,7 +406,9 @@ function bindMenu(): void {
   });
 
   ui.menu.addEventListener("toggle", (event) => {
-    if ((event as ToggleEvent).newState === "closed") markFirstItemUnderAPointer();
+    if ((event as ToggleEvent).newState !== "closed") return;
+    if (!menuClosedForAnAction && focusLeftWithTheMenu()) markFirstItemUnderAPointer();
+    menuClosedForAnAction = false;
   });
 
   ui.menu.addEventListener("click", (event) => {
