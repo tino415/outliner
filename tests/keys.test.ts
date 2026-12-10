@@ -299,3 +299,16 @@ describe("the palette on a mark and on several selected items", () => {
     expect(named(keyCommands(null, null, 1), "Complete / uncomplete")?.detail).toBe("1 selected item");
   });
 });
+
+describe("the palette on a mark with columns shown", () => {
+  afterEach(() => {
+    view.withColumns = false;
+  });
+
+  it("leaves out the cell commands, which walk the caret", () => {
+    view.withColumns = true;
+    const commands = keyCommands(null, "id").map((command) => command.label);
+    expect(commands).not.toContain("Next cell");
+    expect(commands).not.toContain("Previous cell");
+  });
+});

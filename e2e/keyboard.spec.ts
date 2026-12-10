@@ -374,3 +374,15 @@ test("New first child from the palette on a marked item starts editing the new c
   await expectOutline(page, "one\n  x\ntwo");
   await expect(page.locator(".item.marked")).toHaveCount(0);
 });
+
+test("a click on Complete / uncomplete in the palette completes the three selected items", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "a\nb\nc\nd");
+  await clickEnd(page, "a");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+Shift+k");
+  await page.keyboard.type("uncomplete");
+  await page.locator("#palette li.active").click();
+  await expectOutline(page, "a [x]\nb [x]\nc [x]\nd");
+  await expect(page.locator(".item.selected")).toHaveCount(3);
+});

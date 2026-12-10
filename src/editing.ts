@@ -182,7 +182,7 @@ export function bindEditorEvents(): void {
     const editor = editorOf(target);
     const clickedRow = editor && inSelectableRows(editor) && !isNoteEditor(editor) ? editor : null;
     if (event.shiftKey && clickedRow && shiftClickRow(clickedRow)) return event.preventDefault();
-    if (!target.closest("#toolbar, #toast")) clearSelection();
+    if (!target.closest("#toolbar, #toast, #palette")) clearSelection();
     if (!editor || document.activeElement === editor) return;
     if (target.closest("a.link, .tag, .kind, .ref, .date")) event.preventDefault();
     else if (isNoteEditor(editor) && editor.querySelector(".prop-line")) placeCaretBeforeLinesAppear(event, editor);
