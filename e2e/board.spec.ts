@@ -686,3 +686,20 @@ test.describe("the mark on a board", { tag: "@keys" }, () => {
     await expect(marked(page)).toHaveText("a1");
   });
 });
+
+test("a card dragged to another column gets a Logbook line, and undo takes both back", async ({ page }) => {
+  await openBoard(page, "Project | :logging: moves\n  To do\n    write\n    test\n  Doing\n  Done");
+  await drag(page, centre((await bulletOf(card(page, "write")).boundingBox())!), centre((await page.locator(".board-column").nth(1).locator(".board-cards").boundingBox())!));
+  await expectBoard(page, "To do: test\nDoing: write\nDone: ");
+  await expect(card(page, "write").locator(".item.logbook > .row .text")).toHaveText("Logbook:");
+  const linesOfWrite = async () => {
+    const items = (await storedValue(page, "doc"))?.items ?? {};
+    const logbook = Object.values(items).find((item: any) => item.parent === "i2" && item.text === "Logbook:") as any;
+    return logbook ? logbook.children.map((line: string) => [items[line].text, items[line].properties.from]) : [];
+  };
+  await expect.poll(linesOfWrite).toEqual([["Doing", "[[id:i1][To do]]"]]);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectBoard(page, "To do: write, test\nDoing: \nDone: ");
+  await expect.poll(linesOfWrite).toEqual([]);
+});

@@ -109,3 +109,4 @@ file that says so.
 100. [A markdown attachment opens rendered](0100-a-markdown-attachment-opens-rendered.md) (amends 86)
 101. [Node types are a type property and a registry; a quote is the first](0101-node-types-are-a-type-property-and-a-registry.md) (extends 32 and 44)
 102. [A command has one name, the one the palette shows](0102-a-command-has-one-name-the-one-the-palette-shows.md) (supersedes part of 40)
+103. [A Logbook: child logs the states an item entered](0103-a-logbook-child-logs-the-states-an-item-entered.md) (extends 31 and 71)

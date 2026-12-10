@@ -13,6 +13,7 @@ import { isByTouch } from "./clicks";
 import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
+import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
@@ -154,7 +155,7 @@ function cardHtml(id: ItemId): string {
 
 function cardChildHtml(id: ItemId): string {
   const item = doc().items[id];
-  const classes = ["item", "board-child", item.completed && "completed", state.results?.matches.has(id) && "match", ...attachmentClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-child", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...attachmentClasses(id), cardType(id)?.rowClass];
   const toggle = isPictureOnCard(id) ? foldToggle(!item.collapsed) : "";
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +

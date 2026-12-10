@@ -5,6 +5,7 @@ import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
+import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
 import { escape, itemLabel, renderCode, renderInline, renderItemText, renderNote, shortLabel } from "./inline";
 import { NODE_TYPES, NodeType, typeOf } from "./nodeTypes";
@@ -328,6 +329,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("completed", item.completed);
   li.classList.toggle("mirror", mirror !== null);
   li.classList.toggle("checks", isChecksItem(item));
+  li.classList.toggle("logbook", isLogbookItem(item));
   li.classList.toggle("settings-item", isSettingsItem(item));
   li.classList.toggle("check-bad", rowProblem !== "");
   li.classList.toggle("has-children", hasChildren);
@@ -362,7 +364,7 @@ function renderItem(id: ItemId): HTMLLIElement {
 
 /** A node of the tree or the map view shows the count in its round fold button, which has room for a number only. */
 function foldedCountLabel(item: Item, shown: ItemId[]): string {
-  return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children);
+  return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children.filter((child) => !isLogbookItem(doc().items[child])));
 }
 
 function attachmentSizeLabel(attachment: AttachmentTitle | null): string {

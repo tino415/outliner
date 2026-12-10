@@ -753,6 +753,10 @@ code {
   color: var(--overdue);
 }
 
+.item.logbook .prop-chip .prop-value.past {
+  color: inherit;
+}
+
 .kind {
   color: var(--kind);
   background: var(--kind-bg);
@@ -1515,6 +1519,7 @@ code {
 }
 
 .item.checks > .row .text,
+.item.logbook > .row .text,
 .item.settings-item > .row .text {
   color: var(--muted);
 }

@@ -26,6 +26,7 @@ import { liveMirrorTarget } from "./mirrors";
 import { boardDrops } from "./board";
 import { keepBookmarksItem, refusedAsKept } from "./bookmarking";
 import { markFirstItemUnderAPointer, startSelection } from "./selection";
+import { withMovesLogged } from "./logbook";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -188,7 +189,8 @@ export function commitShownEdit(next: Doc, id: ItemId, caretBefore: Caret | null
 }
 
 function commit(next: Doc, typingKey: string | null = null, caretBefore = caretNow()): Map<ItemId, ItemId> {
-  return commitAs("edit", next, (named) => state.history.commit(named, caretBefore, typingKey));
+  const logged = typingKey ? next : withMovesLogged(doc(), next, new Date());
+  return commitAs("edit", logged, (named) => state.history.commit(named, caretBefore, typingKey));
 }
 
 /** A plugin's answer to an event joins the undo step of the change that fired it, if nothing came in between; returns the history's version after it. */

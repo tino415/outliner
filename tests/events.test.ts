@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, duplicate, moveTo, remove, setItemProperty, setText, toggleCompleted } from "../src/model";
+import { Doc, ItemId, appendChild, duplicate, moveTo, remove, setItemProperty, setText, toggleCompleted } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { eventsBetween } from "../src/events";
 
@@ -25,6 +25,13 @@ describe("outline events", () => {
     expect(eventsBetween(board, toggleCompleted(board, card))).toEqual([{ event: "completed", id: card, from: null, to: null }]);
     expect(eventsBetween(board, setText(board, card, "card 2"))).toEqual([{ event: "changed", id: card, from: null, to: null }]);
     expect(eventsBetween(board, setItemProperty(board, card, "effort", "1h"))).toEqual([{ event: "changed", id: card, from: null, to: null }]);
+  });
+
+  it("a Logbook: child and its lines fire no event", () => {
+    const logbook = appendChild(board, id(board, "card"), "Logbook:");
+    const line = appendChild(logbook.doc, logbook.id, "Done:");
+    expect(eventsBetween(board, line.doc)).toEqual([]);
+    expect(eventsBetween(logbook.doc, setItemProperty(line.doc, line.id, "entered", "2026-12-09 14:03Z"))).toEqual([]);
   });
 
   it("says nothing of a reorder within one parent or a removal", () => {
