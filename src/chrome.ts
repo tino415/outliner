@@ -407,7 +407,7 @@ function bindMenu(): void {
 
   ui.menu.addEventListener("toggle", (event) => {
     if ((event as ToggleEvent).newState !== "closed") return;
-    if (!menuClosedForAnAction && focusLeftWithTheMenu()) markFirstItemUnderAPointer();
+    if (!menuClosedForAnAction && focusLeftWithTheMenu()) markFirstItemUnderAPointer({ scroll: false });
     menuClosedForAnAction = false;
   });
 

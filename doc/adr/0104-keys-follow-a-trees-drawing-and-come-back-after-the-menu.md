@@ -30,5 +30,6 @@ on its button and no navigation key reached the page until a click.
 ## Consequences
 
 - The item marked before the menu opened is not remembered: the click on ⋯
-  already ends the mark. A page scrolled far down scrolls back to its first
-  item when the menu is dismissed.
+  already ends the mark. The page does not scroll to the first item: a page
+  scrolled far down stays where it is, and the next key moves the mark from the
+  first item.
