@@ -5,6 +5,7 @@ import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./n
 import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
 import { SCHEMA, migratedDoc } from "./migrations";
+import { propertiesNotDrawnByType, readTypedLine, typedTitle } from "./nodeTypes";
 
 export function exportJson(doc: Doc): string {
   return JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA, doc }, null, 2);
@@ -60,9 +61,9 @@ export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, ite
   const walk = (id: ItemId, depth: number) => {
     const item = written(doc, doc.items[id]);
     const pad = "  ".repeat(depth);
-    const title = titleWithTags(item);
+    const title = typedTitle(titleWithTags(item), item);
     lines.push(`${pad}- ${item.completed ? `~~${title}~~` : title}`);
-    for (const noteLine of [...propertyLines(item.properties), ...item.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
+    for (const noteLine of [...propertyLines(propertiesNotDrawnByType(item)), ...item.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
     for (const child of item.children) walk(child, depth + 1);
   };
   for (const root of roots) walk(root, 0);
@@ -129,8 +130,11 @@ export function parseIndentedText(text: string): Doc {
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
       const content = line.trim().replace(BULLET, "");
       const struck = /^~~(.+)~~$/.exec(content);
-      const created = append(stack[stack.length - 1].item, struck ? struck[1] : content);
+      const title = struck ? struck[1] : content;
+      const typed = readTypedLine(title);
+      const created = append(stack[stack.length - 1].item, typed?.text ?? title);
       created.completed = Boolean(struck);
+      if (typed) created.properties = typed.properties;
       stack.push({ indent, item: created, bulleted });
     }
   });

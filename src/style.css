@@ -25,6 +25,8 @@
   --border: light-dark(#e3dfd7, #2e2f35);
   --hover: light-dark(#efece5, #27282e);
   --code-bg: light-dark(#ebe8e0, #2a2b31);
+  --quote: light-dark(#c9b78f, #7d6f52);
+  --quote-bg: light-dark(#f3efe4, #22211d);
   --shadow: 0 12px 32px light-dark(rgb(40 32 16 / 0.13), rgb(0 0 0 / 0.45)),
     0 2px 6px light-dark(rgb(40 32 16 / 0.06), rgb(0 0 0 / 0.3));
 
@@ -1700,7 +1702,7 @@ code {
   padding: 7px 4px 7px 0;
 }
 
-.board-card > .row > :is(.props, .note, .board-inside) {
+.board-card > .row > :is(.type-field, .props, .note, .board-inside) {
   grid-column: 3;
   font-size: 0.86em;
 }
@@ -1723,7 +1725,7 @@ code {
   column-gap: 2px;
 }
 
-.board-child > .row > :is(.props, .note, .board-inside) {
+.board-child > .row > :is(.type-field, .props, .note, .board-inside) {
   grid-column: 2;
   font-size: 0.9em;
 }
@@ -1912,6 +1914,57 @@ body:has(.page.with-board) {
 
 .code-node:not(.has-children) > .row:not(:hover) .toggle {
   opacity: 0.55;
+}
+
+.quote-mark {
+  color: var(--quote);
+  font: 700 1.35em / 1 Georgia, "Times New Roman", serif;
+  transform: translateY(0.18em);
+}
+
+.item.quote > .row .body {
+  margin: 3px 0;
+  padding: 3px 10px 4px 12px;
+  border-left: 3px solid var(--quote);
+  border-radius: 0 6px 6px 0;
+  background: var(--quote-bg);
+}
+
+.item.quote > .row:has(> .body) > .bullet {
+  margin-top: 3px;
+}
+
+.board-card.quote {
+  border-left: 3px solid var(--quote);
+  border-radius: 0 8px 8px 0;
+  background: var(--quote-bg);
+}
+
+.board-child.quote > .row {
+  border-left: 3px solid var(--quote);
+  border-radius: 0 6px 6px 0;
+  background: var(--quote-bg);
+}
+
+.item.quote > .row .text {
+  font-style: italic;
+}
+
+.type-field {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8em;
+  cursor: pointer;
+}
+
+.type-field::before {
+  content: "— ";
+}
+
+@media (max-width: 520px) {
+  .item.quote > .row .body {
+    padding: 2px 8px 3px 10px;
+  }
 }
 
 .code-wrap {

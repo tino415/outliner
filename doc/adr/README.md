@@ -107,3 +107,4 @@ file that says so.
 98. [Writing on a short touch screen hides the top bar](0098-writing-on-a-short-touch-screen-hides-the-top-bar.md)
 99. [On a touch, a bullet drags after a hold and a first tap marks](0099-on-a-touch-a-bullet-drags-after-a-hold-and-a-first-tap-marks.md) (extends 52 and 97)
 100. [A markdown attachment opens rendered](0100-a-markdown-attachment-opens-rendered.md) (amends 86)
+101. [Node types are a type property and a registry; a quote is the first](0101-node-types-are-a-type-property-and-a-registry.md) (extends 32 and 44)

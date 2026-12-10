@@ -1,6 +1,7 @@
 import { Item, SETTINGS, tagsProperty } from "./model";
 import { escape, onlyUrl } from "./inline";
 import { MIRROR } from "./mirrors";
+import { keysDrawnByType } from "./nodeTypes";
 import { Cell } from "./properties";
 import { onlyReference } from "./references";
 import { DATE_PROPERTIES, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
@@ -14,11 +15,12 @@ export function propertyChipsHtml(
   computed: ReadonlyMap<string, Cell> = new Map(),
   breaking: ReadonlyMap<string, string> = new Map(),
 ): string {
+  const drawn = keysDrawnByType(item);
   const tags = shownElsewhere.has("tags") ? [] : tagsProperty(item).filter(Boolean).map(tagChipHtml);
   const chips = [
     ...tags,
     ...Object.keys(item.properties)
-      .filter((key) => key !== "approved" && key !== MIRROR && key !== "tags" && !shownElsewhere.has(key))
+      .filter((key) => key !== "approved" && key !== MIRROR && key !== "tags" && !shownElsewhere.has(key) && !drawn.has(key))
       .sort((a, b) => Number(SETTINGS.has(a)) - Number(SETTINGS.has(b)) || a.localeCompare(b))
       .map((key) => chipHtml(key, item.properties[key], computed.get(key), breaking.get(key))),
   ];

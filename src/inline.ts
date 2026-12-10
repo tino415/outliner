@@ -59,12 +59,12 @@ const TOKEN = new RegExp(
   "gu",
 );
 
-export function renderInline(text: string): string {
+export function renderInline(text: string, dates: "as chips" | "as text" = "as chips"): string {
   let html = "";
   let last = 0;
   for (const match of text.matchAll(TOKEN)) {
     html += escape(text.slice(last, match.index));
-    html += renderToken(match.groups!, match[0]);
+    html += dates === "as text" && match.groups!.date ? escape(match[0]) : renderToken(match.groups!, match[0]);
     last = match.index! + match[0].length;
   }
   return html + escape(text.slice(last));

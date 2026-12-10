@@ -66,6 +66,13 @@ describe("the query language", () => {
     expect(found(doc, "has:effort")).toEqual(["Call mum"]);
   });
 
+  it("finds the items of a type by is:<type>, after the date words", () => {
+    const doc = outline(OUTLINE, (doc, idOf) => setItemProperty(setItemProperty(doc, idOf("Call mum"), "type", "quote"), idOf("Draft #feature"), "type", "other"));
+    expect(found(doc, "is:quote")).toEqual(["Call mum"]);
+    expect(found(doc, "is:other OR is:quote")).toEqual(["Draft #feature", "Call mum"]);
+    expect(found(doc, "is:overdue")).toEqual(["Fence 2026-10-15 #todo"]);
+  });
+
   it("finds code nodes, not items whose note mixes a sentence and a block", () => {
     const doc = outline(OUTLINE, (doc, idOf) => setNote(setNote(doc, idOf("Call mum"), "```sh\ncall mum\n```"), idOf("Draft #feature"), "The draft:\n```\ntext\n```"));
     expect(found(doc, "is:code")).toEqual(["Call mum"]);

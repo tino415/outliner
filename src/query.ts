@@ -106,6 +106,7 @@ function wordTest(word: string, now: Day): Matcher {
   }
   const byDateWord = dateFilter(word, now);
   if (byDateWord) return (doc, id) => byDateWord(doc.items[id]);
+  if (operator?.[1].toLowerCase() === "is") return ofType(unquote(operator[2]).toLowerCase());
   return (doc, id) => `${doc.items[id].text}\n${doc.items[id].note}`.toLowerCase().includes(lower);
 }
 
@@ -117,6 +118,11 @@ function operatorTest(operator: string, value: string): Matcher | null {
   if (operator === "has") return (doc, id) => (doc.items[id].properties[lower] ?? "").trim() !== "";
   if (operator === "under") return underPath(lower.split("/").map((part) => part.trim()).filter(Boolean));
   return null;
+}
+
+/** `is:quote` matches the `type` property (doc/adr/0101), after the other `is:` words. */
+function ofType(name: string): Matcher {
+  return (doc, id) => doc.items[id].properties.type?.trim().toLowerCase() === name;
 }
 
 /** Below an item whose path ends with these texts: `under:Outliner` and `under:"Projects/Outliner"` both find the cards there. */
