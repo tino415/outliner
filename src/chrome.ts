@@ -8,7 +8,7 @@ import { PREFIX } from "./shortcuts";
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canBeQuoted, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
-import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem } from "./selection";
+import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
@@ -111,7 +111,7 @@ function paletteCommands(): Command[] {
   const editor = editorOf(document.activeElement);
   const editing = editor ? editorContext(editor) : null;
   const marked = editing ? null : markedItem();
-  const keyed = keyCommands(editing, marked);
+  const keyed = keyCommands(editing, marked, editing ? 0 : selectedRootCount());
   const labels = new Set(keyed.map((command) => command.label));
   const onAnItem = editing !== null || marked !== null;
   return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands(onAnItem).filter((command) => !labels.has(command.label))];

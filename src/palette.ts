@@ -1,7 +1,6 @@
 import { escape, plainText, renderItemText } from "./inline";
 import { select, selectionIn } from "./caret";
-import { ItemId } from "./model";
-import { keepingTheMark, markItem, markedItem } from "./selection";
+import { keepingTheMark, markedItem } from "./selection";
 
 export interface PaletteOption {
   text: string;
@@ -38,7 +37,6 @@ export function openPalette<O extends PaletteOption>(request: PaletteRequest<O>)
   current = request as unknown as PaletteRequest<PaletteOption>;
   mode = request.mode ?? request.modes?.[0] ?? "";
   caretToRestore = caretInFocusedEditor();
-  markToRestore = markedItem();
   input.value = "";
   input.placeholder = request.placeholder;
   refresh();
@@ -140,7 +138,7 @@ function choose(index: number): void {
   const option = shown[index];
   if (!option || !current) return;
   const request = current;
-  const mark = markToRestore;
+  const mark = markedItem();
   dialog.close();
   restoreCaret();
   if (mark) keepingTheMark(() => request.choose(option, mode));
@@ -153,9 +151,6 @@ function choose(index: number): void {
  */
 let caretToRestore: { editor: HTMLElement; start: number; end: number } | null = null;
 
-/** The palette takes focus, which ends the mark; a choice or Escape puts it back. */
-let markToRestore: ItemId | null = null;
-
 function caretInFocusedEditor(): typeof caretToRestore {
   const editor = document.activeElement;
   if (editor instanceof HTMLInputElement && editor !== input && editor.selectionStart !== null) return { editor, start: editor.selectionStart, end: editor.selectionEnd ?? editor.selectionStart };
@@ -165,19 +160,12 @@ function caretInFocusedEditor(): typeof caretToRestore {
 }
 
 function restoreCaret(): void {
-  restoreMark();
   const saved = caretToRestore;
   caretToRestore = null;
   if (!saved || !saved.editor.isConnected) return;
   saved.editor.focus({ preventScroll: true });
   if (saved.editor instanceof HTMLInputElement) saved.editor.setSelectionRange(saved.start, saved.end);
   else select(saved.editor, saved.start, saved.end);
-}
-
-function restoreMark(): void {
-  const mark = markToRestore;
-  markToRestore = null;
-  if (mark) markItem(mark);
 }
 
 /** The close event comes a task later; when a choice opened the palette again for a next step, the caret stays put. */
