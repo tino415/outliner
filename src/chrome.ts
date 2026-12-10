@@ -8,7 +8,7 @@ import { PREFIX } from "./shortcuts";
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canBeQuoted, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
-import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markItem, markedItem } from "./selection";
+import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
@@ -392,6 +392,10 @@ function bindMenu(): void {
   $("view-choice").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLElement>("[data-view]");
     if (button) showPageAs(button.dataset.view as View);
+  });
+
+  ui.menu.addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState === "closed") markFirstItemUnderAPointer();
   });
 
   ui.menu.addEventListener("click", (event) => {
