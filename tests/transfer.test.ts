@@ -68,6 +68,14 @@ describe("properties in exports", () => {
     expect(again.items[again.items[ROOT].children[0]]).toMatchObject({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review", effort: "5m" } });
     expect(exportOpml(base, ROOT)).toContain('text="not x" _note=":type: quote&#10;:source: 2026-11-30, payout review&#10;:effort: 5m"');
   });
+
+  it("writes a query node as its title and property lines and reads it back as a query node", () => {
+    const base = parseIndentedText("- Open bugs\n  :type: query\n  :query: #bug is:open");
+    const written = exportMarkdown(base, ROOT);
+    expect(written).toBe("- Open bugs\n  :type: query\n  :query: #bug is:open\n");
+    const again = parseIndentedText(written);
+    expect(again.items[again.items[ROOT].children[0]]).toMatchObject({ text: "Open bugs", properties: { type: "query", query: "#bug is:open" } });
+  });
 });
 
 describe("round trips", () => {

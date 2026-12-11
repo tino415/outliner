@@ -6,7 +6,7 @@ import { FORMULA_EXAMPLES, FormulaExample, formulaHelpHtml, withExampleLinkingIt
 import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlone, keyCommands, keyString, keysAfter, keysAsText, prettySequence, runSequenceOnMark, sequenceContinues, extendSequence } from "./keys";
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
-import { EditorContext, actions, canBeQuoted, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
+import { EditorContext, actions, canTakeType, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
 import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
@@ -495,8 +495,11 @@ export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean):
   menu.querySelector('[data-item-action="complete"] span')!.textContent = item.completed ? "Uncomplete" : "Complete";
   menu.querySelector('[data-item-action="note"] span')!.textContent = item.note ? "Edit note" : "Add a note";
   const quote = menu.querySelector<HTMLElement>('[data-item-action="quote"]')!;
-  quote.hidden = !canBeQuoted(id);
+  quote.hidden = !canTakeType(id);
   quote.querySelector("span")!.textContent = typeOf(item)?.name === "quote" ? "Unquote" : "Quote";
+  const query = menu.querySelector<HTMLElement>('[data-item-action="query"]')!;
+  query.hidden = !canTakeType(id);
+  query.querySelector("span")!.textContent = typeOf(item)?.name === "query" ? "Plain item" : "Query";
   const fold = menu.querySelector<HTMLElement>('[data-item-action="fold"]')!;
   fold.hidden = !isFoldable(item) || Boolean(state.results) || !foldShows(id);
   fold.querySelector("span")!.textContent = item.collapsed ? "Expand" : "Collapse";
@@ -532,6 +535,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
   note: (c) => actions.toggleNote(c),
   complete: (c) => actions.complete(c),
   quote: (c) => actions.quote(c),
+  query: (c) => actions.query(c),
   insert: (c) => insertFromListOn(c.id),
   duplicate: (c) => actions.duplicate(c),
   move: (c) => actions.moveToPicker(c),

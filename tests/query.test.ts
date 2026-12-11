@@ -91,14 +91,24 @@ describe("the query language", () => {
 });
 
 describe("a query item", () => {
-  it("is an item with a :query:, grouped by parent unless :group: says date", () => {
-    const doc = outline("Features\nPlain", (doc, idOf) => setItemProperty(setItemProperty(doc, idOf("Features"), "query", "#feature"), idOf("Features"), "group", "Date"));
-    const features = Object.values(doc.items).find((item) => item.text === "Features")!;
-    const plain = Object.values(doc.items).find((item) => item.text === "Plain")!;
-    expect(queryOf(features)).toBe("#feature");
-    expect(groupingOf(features)).toBe("date");
-    expect(queryOf(plain)).toBeNull();
-    expect(groupingOf(plain)).toBe("parent");
+  it("is an item of type query, its search the query property, grouped by parent unless :group: says date", () => {
+    const doc = outline("- Features\n  :type: query\n  :query: #feature\n  :group: Date\n- Unset\n  :type: Query\n- Plain");
+    const item = (text: string) => Object.values(doc.items).find((each) => each.text === text)!;
+    expect(queryOf(item("Features"))).toBe("#feature");
+    expect(groupingOf(item("Features"))).toBe("date");
+    expect(queryOf(item("Unset"))).toBe("");
+    expect(queryOf(item("Plain"))).toBeNull();
+    expect(groupingOf(item("Plain"))).toBe("parent");
+  });
+
+  it("is never an item with a :query: and no type", () => {
+    const doc = outline("- Debug\n  :query: is:open");
+    expect(queryOf(Object.values(doc.items).find((item) => item.text === "Debug")!)).toBeNull();
+  });
+
+  it("is what is:query matches, and nothing else", () => {
+    const doc = outline("- Bugs\n  :type: query\n  :query: #bug\n- Debug\n  :query: is:open\n- Quote\n  :type: quote\n- Plain");
+    expect(found(doc, "is:query")).toEqual(["Bugs"]);
   });
 
   it("does not list itself", () => {

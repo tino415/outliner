@@ -55,7 +55,7 @@ test("typing !! on the phone picks a date, and a tap on its chip changes it", { 
 
 test("in a query view by date, the phone toolbar does not move items", { tag: "@touch" }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 9, 19, 12));
-  await freshOutline(page, "This week | :query: date:<=+7d; :group: date\nHome\n  Pay rent 2026-10-15\n  Water plants 2026-10-21");
+  await freshOutline(page, "This week | :type: query; :query: date:<=+7d; :group: date\nHome\n  Pay rent 2026-10-15\n  Water plants 2026-10-21");
   await page.goto("./#/i0");
   await expect(page.locator("#listing .listed-section h2")).toHaveText(["Overdue", "Wed 21 Oct"]);
   await page.locator("#listing .listed-item .text", { hasText: "Water plants" }).tap({ position: { x: 4, y: 8 } });

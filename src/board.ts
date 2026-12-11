@@ -129,7 +129,7 @@ function columnHtml(id: ItemId): string {
   const cards = shownOnBoard(id);
   return (
     `<section class="item board-column${item.completed ? " completed" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
-    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children)}</span>${propertyButton()}${chips(id)}${noteEditor(id)}</div>` +
+    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children)}</span>${propertyButton()}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
     `<ol class="board-cards">${cards.map(cardHtml).join("")}</ol>` +
     `<button type="button" class="board-new-card" data-board-new-card="${escape(id)}">+ Add a card</button></section>`
   );

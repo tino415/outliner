@@ -55,7 +55,7 @@ test("Quote in the / commands turns an item into a quote and back", async ({ pag
 });
 
 test("is:quote in a query view lists exactly the quote items", async ({ page }) => {
-  await freshOutline(page, "Quotes | :query: is:quote\nNotes\n  said x | :type: quote\n  plain\n  said y | :type: quote; :source: review\n  other | :type: other");
+  await freshOutline(page, "Quotes | :type: query; :query: is:quote\nNotes\n  said x | :type: quote\n  plain\n  said y | :type: quote; :source: review\n  other | :type: other");
   await page.goto("./#/i0");
   await expect(page.locator("#listing .listed-item .text")).toHaveText(["said x", "said y"]);
   await expect(page.locator("#listing .listed-item.quote .type-field")).toHaveText(["review"]);

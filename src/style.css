@@ -1626,6 +1626,7 @@ code {
   font-weight: 650;
 }
 
+.board-column-head .type-field,
 .board-column-head .props,
 .board-column-head .note {
   grid-column: 2 / -1;
@@ -1964,6 +1965,32 @@ body:has(.page.with-board) {
 
 .type-field::before {
   content: "— ";
+}
+
+/* ---- a query node (doc/adr/0108) ---- */
+
+.query-mark {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--bullet);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.type-field.query {
+  margin-top: 1px;
+  font: 0.78em / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.type-field.query::before {
+  content: none;
+}
+
+.type-field.placeholder {
+  color: var(--faint);
+  font-style: italic;
 }
 
 @media (max-width: 520px) {

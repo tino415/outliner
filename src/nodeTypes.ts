@@ -11,14 +11,23 @@ export interface TypedLine {
   properties: Record<string, string>;
 }
 
+export interface LineForm {
+  read(line: string): TypedLine | null;
+  write(title: string, item: Item): string;
+}
+
 export interface NodeType {
   name: string;
   rowClass: string;
   bulletHtml: string;
   /** Properties the row draws itself, under the text, instead of as chips. */
   ownKeys: readonly string[];
-  readLine(line: string): TypedLine | null;
-  writeLine(title: string, item: Item): string;
+  /** What an own key with no value shows in its place. */
+  placeholders?: Readonly<Record<string, string>>;
+  /** Own fields shown as written, with no tag, link or date drawn in them. */
+  fieldsAsWritten?: boolean;
+  /** The one line the CLI and Markdown write the item as; a type without one is written as its property lines. */
+  line?: LineForm;
 }
 
 const SOURCE_SEPARATOR = " — ";
@@ -29,19 +38,22 @@ const quote: NodeType = {
   rowClass: "quote",
   bulletHtml: `<span class="quote-mark">“</span>`,
   ownKeys: ["source"],
-  readLine(line): TypedLine | null {
-    const words = line === ">" ? "" : /^> (.*)$/.exec(line)?.[1];
-    if (words === undefined) return null;
-    const at = words.lastIndexOf(SOURCE_SEPARATOR);
-    if (at === -1) return { text: unescaped(words.trim()), properties: { type: "quote" } };
-    const source = unescaped(words.slice(at + SOURCE_SEPARATOR.length).trim());
-    return { text: unescaped(words.slice(0, at).trim()), properties: { type: "quote", source } };
-  },
-  writeLine(title, item) {
-    const source = item.properties.source;
-    return source ? `> ${escaped(title)}${SOURCE_SEPARATOR}${escaped(source)}` : `> ${escaped(title)}`;
-  },
+  line: { read: readQuoteLine, write: writeQuoteLine },
 };
+
+function readQuoteLine(line: string): TypedLine | null {
+  const words = line === ">" ? "" : /^> (.*)$/.exec(line)?.[1];
+  if (words === undefined) return null;
+  const at = words.lastIndexOf(SOURCE_SEPARATOR);
+  if (at === -1) return { text: unescaped(words.trim()), properties: { type: "quote" } };
+  const source = unescaped(words.slice(at + SOURCE_SEPARATOR.length).trim());
+  return { text: unescaped(words.slice(0, at).trim()), properties: { type: "quote", source } };
+}
+
+function writeQuoteLine(title: string, item: Item): string {
+  const source = item.properties.source;
+  return source ? `> ${escaped(title)}${SOURCE_SEPARATOR}${escaped(source)}` : `> ${escaped(title)}`;
+}
 
 /** A dash inside the words or the source is written escaped, so only the separator splits the line read back. */
 function escaped(text: string): string {
@@ -52,7 +64,17 @@ function unescaped(text: string): string {
   return text.replaceAll(ESCAPED_SEPARATOR, SOURCE_SEPARATOR);
 }
 
-export const NODE_TYPES: readonly NodeType[] = [quote];
+/** A query node (doc/adr/0108) is the one kind of item whose page lists the items its `query` matches. */
+const query: NodeType = {
+  name: "query",
+  rowClass: "query",
+  bulletHtml: `<svg class="query-mark" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4"/><path d="M9.2 9.2L12.5 12.5"/></svg>`,
+  ownKeys: ["query"],
+  placeholders: { query: "search…" },
+  fieldsAsWritten: true,
+};
+
+export const NODE_TYPES: readonly NodeType[] = [quote, query];
 
 export function typeOf(item: Pick<Item, "properties">): NodeType | null {
   const name = item.properties.type?.trim().toLowerCase();
@@ -63,7 +85,7 @@ export function typeOf(item: Pick<Item, "properties">): NodeType | null {
 export function readTypedLine(line: string): TypedLine | null {
   if (line.startsWith("\\") && readTypedLine(line.slice(1))) return { text: line.slice(1), properties: {} };
   for (const type of NODE_TYPES) {
-    const read = type.readLine(line);
+    const read = type.line?.read(line);
     if (read) return read;
   }
   return null;
@@ -71,8 +93,8 @@ export function readTypedLine(line: string): TypedLine | null {
 
 /** The item's title in its type's line form, or the title as it is, escaped when it would read as a typed line. */
 export function typedTitle(title: string, item: Item): string {
-  const type = typeOf(item);
-  if (type) return type.writeLine(title, item);
+  const line = typeOf(item)?.line;
+  if (line) return line.write(title, item);
   return readTypedLine(title) ? `\\${title}` : title;
 }
 
@@ -82,7 +104,8 @@ export function keysDrawnByType(item: Pick<Item, "properties">): ReadonlySet<str
   return new Set(type ? ["type", ...type.ownKeys] : []);
 }
 
-export function propertiesNotDrawnByType(item: Item): Record<string, string> {
-  const drawn = keysDrawnByType(item);
-  return Object.fromEntries(Object.entries(item.properties).filter(([key]) => !drawn.has(key)));
+/** The properties written as property lines, leaving out those the type's line form already carries. */
+export function propertiesNotInLineForm(item: Item): Record<string, string> {
+  const inLine = typeOf(item)?.line ? keysDrawnByType(item) : new Set<string>();
+  return Object.fromEntries(Object.entries(item.properties).filter(([key]) => !inLine.has(key)));
 }

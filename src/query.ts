@@ -1,6 +1,7 @@
 import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isShown, tagsOf } from "./model";
 import { Day, ItemDate, dateFilter, datesOf, today } from "./dates";
 import { codeNodeOf } from "./codeNodes";
+import { typeOf } from "./nodeTypes";
 
 /*
  * Query views (doc/adr/0044): `#feature is:open OR under:"Projects/Outliner" -draft`.
@@ -24,8 +25,7 @@ export function queryMatches(doc: Doc, top: ItemId, matches: Matcher, filter: Vi
 }
 
 export function queryOf(item: Item): string | null {
-  const query = item.properties.query?.trim();
-  return query ? query : null;
+  return typeOf(item)?.name === "query" ? (item.properties.query?.trim() ?? "") : null;
 }
 
 export type Grouping = "parent" | "date";

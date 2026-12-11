@@ -305,18 +305,27 @@ nothing changes.
 
 ## Query views
 
-An item with a `:query:` property is a view: its page lists the items that
-match from all over the outline, under the path to where they live, in
-place of its children (doc/adr/0044). `:group: date` lists them by date
-instead: the open items whose dates have all passed, then each coming day,
-then those without a date, then the completed ones whose dates have
-passed; the line under each row says where it lives and goes there. The
-rows are the items themselves: edit, complete or date them in place. Keys that would move an item in the outline do nothing in
-a view.
+A query node is a view: an item with `:type: query` and its search in
+`:query:` (doc/adr/0108). Its page lists the items that match from all over
+the outline, under the path to where they live, in place of its children
+(doc/adr/0044). `:group: date` lists them by date instead: the open items
+whose dates have all passed, then each coming day, then those without a
+date, then the completed ones whose dates have passed; the line under each
+row says where it lives and goes there. The rows are the items themselves:
+edit, complete or date them in place. Keys that would move an item in the
+outline do nothing in a view. In the tree the node has a magnifier for a
+bullet and its search on a line under its name; a click on the line edits
+the search. Query in the / commands or the item menu makes an item a query
+node, and Plain item in the menu turns it back. A `:query:` on an item of
+no type makes no view.
 
 ```
-:query: #feature is:open under:"Projects/Outliner" -draft
-:query: #bug OR #todo due:<+7d
+Open features
+  :type: query
+  :query: #feature is:open under:"Projects/Outliner" -draft
+Due soon
+  :type: query
+  :query: #bug OR #todo due:<+7d
 ```
 
 This one lists, by date, the open items with a date up to a week from
@@ -324,14 +333,15 @@ today, overdue ones included, and every open `#todo` item. An item sits
 under its next date, which can be further ahead:
 
 ```text
+:type: query
 :query: is:open date:<=+7d OR is:open #todo
 :group: date
 ```
 
-Plain words, `#tag`, `is:open`, `is:done`, `is:overdue`, `has:key`,
-`under:A/B`, the date words of search, `-` before any of them, and `OR`
-between alternatives. `outline find QUERY --query` answers the same
-language.
+Plain words, `#tag`, `is:open`, `is:done`, `is:overdue`, `is:query` and
+the other types, `has:key`, `under:A/B`, the date words of search, `-`
+before any of them, and `OR` between alternatives. `outline find QUERY
+--query` answers the same language.
 
 ## Order of new and completed items
 

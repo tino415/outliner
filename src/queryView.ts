@@ -1,5 +1,5 @@
 import { doc, filter, state, ui } from "./app";
-import { ItemId, ROOT } from "./model";
+import { Item, ItemId, ROOT } from "./model";
 import { DateSection, Group, byDate, byParent, groupingOf, parseQuery, queryMatches, queryOf } from "./query";
 import { Day, dayLabel, fullDayLabel, today } from "./dates";
 import { escape, plainText } from "./inline";
@@ -8,7 +8,7 @@ import { pathOf } from "./search";
 import { zoomTo } from "./navigation";
 
 /*
- * A query view (doc/adr/0044): zoomed into an item with a `:query:`, the
+ * A query view (doc/adr/0044, 0108): zoomed into a query node, the
  * page lists the items that match from all over the outline, edited and
  * completed where they live; what would move them in the outline does
  * nothing here, since the view does not show where they would go.
@@ -28,13 +28,18 @@ export function bindQueryView(): void {
 
 export function renderQueryView(): void {
   const view = doc().items[state.zoom];
+  const search = queryOf(view)!;
+  ui.listing.innerHTML = search === "" ? `<p class="listed-empty">No search yet. Click the line under the title to write one.</p>` : matchesHtml(view, search);
+}
+
+function matchesHtml(view: Item, search: string): string {
   const now = today();
-  const ids = queryMatches(doc(), ROOT, parseQuery(queryOf(view)!, now), filter(), view.id);
+  const ids = queryMatches(doc(), ROOT, parseQuery(search, now), filter(), view.id);
   const sections =
     groupingOf(view) === "date"
       ? byDate(doc(), ids, now).map((group) => sectionHtml(dateTitle(group.section, now), group, group.section.kind))
       : byParent(doc(), ids).map((group) => sectionHtml(parentTitle(group.section), group, "parent", group.section));
-  ui.listing.innerHTML = ids.length ? sections.join("") : `<p class="listed-empty">Nothing matches ${escape(queryOf(view)!)}.</p>`;
+  return ids.length ? sections.join("") : `<p class="listed-empty">Nothing matches ${escape(search)}.</p>`;
 }
 
 function sectionHtml(title: string, { ids }: Group<unknown>, kind: string, link?: ItemId): string {

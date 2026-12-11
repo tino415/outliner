@@ -32,6 +32,7 @@ export const COMMAND_NAMES = [
   "Code language",
   "Move code blocks to children",
   "Quote",
+  "Query",
   "Add a tag",
   "Set a property…",
   "Set the kind…",
