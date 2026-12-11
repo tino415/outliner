@@ -628,7 +628,7 @@ export function childrenInOrder(doc: Doc, id: ItemId): ItemId[] {
   return [...children.filter((child) => !isCompleted(child)), ...children.filter(isCompleted)];
 }
 
-/** Rows under Shortcuts are shown in the order of their keys, so moving one among its siblings is refused (doc/adr/0104). */
+/** Rows under Shortcuts are shown in the order of their keys, so moving one among its siblings is refused (doc/adr/0106). */
 export const ROWS_IN_ORDER = "Rows under Shortcuts stay in alphabetical order";
 
 export function keepsRowsInOrder(doc: Doc, id: ItemId): boolean {

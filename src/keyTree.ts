@@ -3,7 +3,7 @@ import { Doc, Item, ItemId, SHORTCUTS, isAboutItem } from "./model";
 import { isChecksItem } from "./checks";
 
 /*
- * Settings / Shortcuts is a tree of keys (doc/adr/0104). A row is one piece:
+ * Settings / Shortcuts is a tree of keys (doc/adr/0106). A row is one piece:
  * a modifier, a key or a machine. A key under a modifier is pressed with it,
  * a key under a key is pressed after it, and a Mac or PC row under a key says
  * what the key runs on that machine. A row's command column names what it runs.

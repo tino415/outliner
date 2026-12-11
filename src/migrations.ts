@@ -129,7 +129,7 @@ const NAME_OF_OLD_ID: ReadonlyMap<string, string> = new Map([
 /**
  * Migration 3: a Settings / Shortcuts row naming a command with keys in its key
  * column becomes rows of the key tree, and the keys the command came with are
- * set to none, as the keys written replaced them (doc/adr/0104). A row whose
+ * set to none, as the keys written replaced them (doc/adr/0106). A row whose
  * keys cannot be read as rows is left as it was.
  */
 export function shortcutRowsAsKeyTree(doc: Doc): Doc {
