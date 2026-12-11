@@ -60,7 +60,6 @@ import { privateHolderOf, referenceTo, resolveReference } from "./references";
 import { isInCode } from "./notes";
 import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
-import { agendaShown } from "./agenda";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
 import { isCaretOnFirstLine, isCaretOnLastLine, caretRect, offsetAtPoint, select, selectionIn } from "./caret";
 import { graft, noteListsToChildren, parseIndentedText } from "./transfer";
@@ -513,7 +512,7 @@ export interface EditorContext {
   id: ItemId;
   inNote: boolean;
   isTitle: boolean;
-  inAgenda: boolean;
+  inListing: boolean;
   start: number;
   end: number;
   length: number;
@@ -529,7 +528,7 @@ export function editorContext(editor: HTMLElement): EditorContext {
     id: editor.dataset.id!,
     inNote: isNoteEditor(editor),
     isTitle: editor === ui.title || editor === ui.titleNote,
-    inAgenda: ui.agenda.contains(editor),
+    inListing: ui.listing.contains(editor),
     start,
     end,
     length,
@@ -574,11 +573,11 @@ const onItem =
     if (!c.isTitle) return run(c);
   };
 
-/** Actions that change where an item sits; on the page title and in the agenda, which shows items from all over, they do nothing. */
+/** Actions that change where an item sits; on the page title and in a query view, which shows items from all over, they do nothing. */
 const inPlace =
   (run: Action): Action =>
   (c) => {
-    if (!c.isTitle && !c.inAgenda) return run(c);
+    if (!c.isTitle && !c.inListing) return run(c);
   };
 
 export const actions = {
@@ -590,7 +589,7 @@ export const actions = {
       return;
     }
     if (isMirrorText(c.editor)) return openMirrored(c.id);
-    if (c.inAgenda || (c.isTitle && queryViewShown())) return actions.blur(c);
+    if (c.inListing || (c.isTitle && queryViewShown())) return actions.blur(c);
     if (c.isTitle || isColumn(c.id)) {
       if (refusedAsReadOnly([c.id], "children")) return;
       const created = insertShownChild(doc(), c.id, 0);
@@ -639,7 +638,7 @@ export const actions = {
       actions.toggleNote(c);
       return;
     }
-    if (c.inAgenda) return false;
+    if (c.inListing) return false;
     const previous = neighbourEditor(c.editor, -1);
     if (isBlank(doc().items[c.id])) {
       if (refusedAsKept([c.id])) return;
@@ -657,7 +656,7 @@ export const actions = {
   },
 
   deleteForward(c: EditorContext): boolean | void {
-    if (c.inNote || c.isTitle || c.inAgenda || !c.atEnd) return false;
+    if (c.inNote || c.isTitle || c.inListing || !c.atEnd) return false;
     const next = neighbourEditor(c.editor, 1);
     if (!next || !joinStaysInColumn(next.dataset.id!, c.id)) return;
     if (refusedAsKept([next.dataset.id!, c.id])) return;
@@ -734,12 +733,12 @@ export const actions = {
 
   indent(c: EditorContext): void {
     if (inCodeBlock(c)) insertText("  ");
-    else if (!c.isTitle && !c.inAgenda && mapDrawsChildrenOf(c.id) && !refusedAsKept([c.id])) commitAndRender(indent(doc(), c.id, filter()), keepCaret(c));
+    else if (!c.isTitle && !c.inListing && mapDrawsChildrenOf(c.id) && !refusedAsKept([c.id])) commitAndRender(indent(doc(), c.id, filter()), keepCaret(c));
   },
 
   outdent(c: EditorContext): void {
     if (inCodeBlock(c)) takeBackIndentation(c);
-    else if (!c.isTitle && !c.inAgenda) commitAndRender(outdent(doc(), c.id, state.zoom), keepCaret(c));
+    else if (!c.isTitle && !c.inListing) commitAndRender(outdent(doc(), c.id, state.zoom), keepCaret(c));
   },
 
   toColumn(c: EditorContext, direction: -1 | 1): void {
@@ -754,7 +753,7 @@ export const actions = {
       return;
     }
     if (c.id !== ROOT && item.text === "" && item.note === "" && item.children.length === 0) return turnIntoCodeNode(c.id, "");
-    if (c.inAgenda) return;
+    if (c.inListing) return;
     if (refusedAsReadOnly([c.id], "children")) return;
     const created = insertChild(setCollapsed(doc(), c.id, false), c.id, newChildIndex(doc(), c.id));
     commitAndRender(setNote(created.doc, created.id, emptyCodeNote("")), { id: created.id, offset: 0, inNote: true });
@@ -866,7 +865,7 @@ export const actions = {
   }),
 
   insertFromList(c: EditorContext): void {
-    if (!c.inAgenda) insertFromListOn(c.isTitle ? state.zoom : c.id);
+    if (!c.inListing) insertFromListOn(c.isTitle ? state.zoom : c.id);
   },
 
   insertDate(c: EditorContext): void {
@@ -914,7 +913,7 @@ export const actions = {
 
   blur(c: EditorContext): void {
     c.editor.blur();
-    if (!c.isTitle && !c.inAgenda) markItem(c.id);
+    if (!c.isTitle && !c.inListing) markItem(c.id);
   },
 
   moveToPicker: onItem((c) => {
@@ -954,19 +953,19 @@ export const actions = {
 
 
   selectUp(c: EditorContext): boolean | void {
-    if (c.inNote || c.isTitle || c.inAgenda || c.start !== 0 || !isCaretOnFirstLine(c.editor)) return false;
+    if (c.inNote || c.isTitle || c.inListing || c.start !== 0 || !isCaretOnFirstLine(c.editor)) return false;
     const previous = neighbourEditor(c.editor, -1);
     startSelection(c.id, previous && previous !== ui.title ? previous.dataset.id! : c.id);
   },
 
   selectAll(c: EditorContext): boolean | void {
     const wholeTextSelected = c.start === 0 && c.end === c.length;
-    if (c.inNote || c.isTitle || c.inAgenda || !wholeTextSelected) return false;
+    if (c.inNote || c.isTitle || c.inListing || !wholeTextSelected) return false;
     selectWholePage();
   },
 
   selectDown(c: EditorContext): boolean | void {
-    if (c.inNote || c.isTitle || c.inAgenda || c.end !== c.length || !isCaretOnLastLine(c.editor)) return false;
+    if (c.inNote || c.isTitle || c.inListing || c.end !== c.length || !isCaretOnLastLine(c.editor)) return false;
     startSelection(c.id, neighbourEditor(c.editor, 1)?.dataset.id ?? c.id);
   },
 };
@@ -988,9 +987,9 @@ interface ListPick extends PaletteOption {
   id: ItemId;
 }
 
-/** The agenda and a query view show items from all over, where what is added under one would not show. */
+/** A query view shows items from all over, where what is added under one would not show. */
 function showsItemsFromAllOver(): boolean {
-  return agendaShown() || queryViewShown();
+  return queryViewShown();
 }
 
 export function canInsertFromList(at: ItemId): boolean {
@@ -1291,7 +1290,7 @@ function animateOpening(id: ItemId): void {
 }
 
 function neighbourEditor(editor: HTMLElement, direction: -1 | 1): HTMLElement | null {
-  const editors = ui.agenda.contains(editor) ? treeEditors() : [ui.title, ...treeEditors()];
+  const editors = ui.listing.contains(editor) ? treeEditors() : [ui.title, ...treeEditors()];
   const textEditor = isNoteEditor(editor) ? (textEditorFor(editor.dataset.id!) ?? editor) : editor;
   return editors[editors.indexOf(textEditor) + direction] ?? null;
 }

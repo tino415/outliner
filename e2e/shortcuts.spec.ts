@@ -46,7 +46,7 @@ test("the help says where keys are set", async ({ page }) => {
   await freshOutline(page, "task");
   await page.keyboard.press("?");
   await expect(page.locator("#help-grid > :last-child")).toHaveText(
-    "Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. Ctrl → j → g with Agenda; none takes a key away.",
+    "Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. Ctrl → j → u with Show the path; none takes a key away.",
   );
 });
 

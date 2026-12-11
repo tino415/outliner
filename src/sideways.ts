@@ -1,6 +1,5 @@
 import { state, doc, ui } from "./app";
 import { Doc, ItemId, indexInParent, isDescendant, isSidewaysTree } from "./model";
-import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 import { showPageAs } from "./board";
 import { Drop, DropPlaces } from "./bullets";
@@ -13,7 +12,7 @@ import { itemElementFor } from "./render";
  */
 
 export function sidewaysShown(): boolean {
-  return !agendaShown() && !queryViewShown() && isSidewaysTree(doc().items[state.zoom]);
+  return !queryViewShown() && isSidewaysTree(doc().items[state.zoom]);
 }
 
 export function toggleSideways(): void {

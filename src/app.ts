@@ -39,7 +39,7 @@ export const ui = {
   titleLanguage: $<HTMLButtonElement>("title-code-language"),
   tree: $<HTMLUListElement>("tree"),
   board: $("board"),
-  agenda: $("agenda"),
+  listing: $("listing"),
   addItem: $<HTMLButtonElement>("add-item"),
   search: $<HTMLInputElement>("search"),
   searchSummary: $("search-summary"),

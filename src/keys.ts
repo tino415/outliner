@@ -4,7 +4,6 @@ import { globalActions } from "./chrome";
 import { escape } from "./inline";
 import { Platform, isMac, platform } from "./platform";
 import { View, editChecksOfPage, shownView, toggleBoard } from "./board";
-import { openAgenda } from "./agenda";
 import { toggleSideways } from "./sideways";
 import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
@@ -261,7 +260,6 @@ const BINDINGS: Binding[] = [
   global("Show this page as a board", [], "anywhere", () => toggleBoard()),
   global("Show this page as a tree", [], "anywhere", () => toggleSideways()),
   global("Show this page as a map", [], "anywhere", () => toggleMap()),
-  withHint("overdue, today and the next 7 days", global("Agenda", [], "anywhere", () => openAgenda())),
   global("Capture…", [], "anywhere", () => globalActions.capture()),
   global("Go to a capture target…", [], "anywhere", () => globalActions.goToTarget()),
   withHint(COPY_LINK_HINT, global("Copy link", [], "outsideFields", () => copyLinkToPage())),
@@ -536,7 +534,7 @@ export function shortcutFor(label: string): string {
 export function describeKeys(): string {
   return (
     describeCommands() +
-    `<p class="help-how">Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. <code>Ctrl → j → g</code> with <code>Agenda</code>; <code>none</code> takes a key away.</p>`
+    `<p class="help-how">Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. <code>Ctrl → j → u</code> with <code>Show the path</code>; <code>none</code> takes a key away.</p>`
   );
 }
 

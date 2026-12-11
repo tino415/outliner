@@ -23,7 +23,6 @@ import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
 import { boardShown, foldShows, moveSideways, stopAcrossColumns, stopInColumn } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
-import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 
 /** Where a move key takes the mark: down and up the shown rows, forward into an item and back out of it. */
@@ -191,7 +190,7 @@ function markedEditor(): HTMLElement | null {
   return marked ? textEditorFor(marked) : null;
 }
 
-/** The agenda and query views list items from all over and keep their own keys, so nothing is marked there. */
+/** A query view lists items from all over and keeps its own keys, so nothing is marked there. */
 export function markItem(id: ItemId, { scroll = true } = {}): boolean {
   const row = rowToMark(id);
   if (!row) return false;
@@ -207,7 +206,7 @@ export function canMark(id: ItemId): boolean {
 }
 
 function rowToMark(id: ItemId): HTMLElement | null {
-  if (id === state.zoom || agendaShown() || queryViewShown()) return null;
+  if (id === state.zoom || queryViewShown()) return null;
   return itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row") ?? null;
 }
 

@@ -15,11 +15,10 @@ import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
 import { goToTargetCommands, openCapture, openGoToTarget } from "./capturing";
 import { View, bindBoard, foldShows, foldsInsideShow, isCard, moveSideways, otherColumns, pageAbove, showPageAs, shownView } from "./board";
-import { agendaShown, bindAgenda, openAgenda } from "./agenda";
 import { bookmarkThisPage, openBookmarkList } from "./bookmarking";
 import { bindPropertyChips } from "./propertyPicker";
 import { bindAddMenu } from "./addMenu";
-import { queryViewShown } from "./queryView";
+import { bindQueryView, queryViewShown } from "./queryView";
 import { bindCrumbs, showPath } from "./crumbs";
 import { bindPrivateKeys, openPrivateKeys } from "./privateItems";
 import { bindPlugins, openPlugins, pluginCommands, pluginTarget } from "./pluginHost";
@@ -34,7 +33,7 @@ export function bindChrome(): void {
   endSelectionWhenSomethingTakesFocus();
   bindColumnCells();
   bindBoard();
-  bindAgenda();
+  bindQueryView();
   bindPropertyChips();
   bindAddMenu();
   bindCrumbs();
@@ -80,7 +79,7 @@ export const globalActions = {
   },
   markFirstItem: (): boolean => markFirstItem(),
   enterPage: ({ makesAnItem }: { makesAnItem: boolean }): boolean | void => {
-    if (agendaShown() || queryViewShown()) return startEditingFirstListed();
+    if (queryViewShown()) return startEditingFirstListed();
     if (markFirstItem()) return;
     if (!makesAnItem) return false;
     ui.addItem.click();
@@ -94,7 +93,7 @@ export const globalActions = {
   showPath: () => showPath(),
 };
 
-/** The agenda and query views keep the keys they had: Enter and ↓ put the caret in the first item listed. */
+/** A query view keeps the keys it had: Enter and ↓ put the caret in the first item listed. */
 function startEditingFirstListed(): boolean | void {
   const first = treeEditors()[0];
   if (!first) return false;
@@ -116,7 +115,7 @@ function paletteCommands(): Command[] {
   return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands(onAnItem).filter((command) => !labels.has(command.label))];
 }
 
-const menuEntriesWithShortcuts = new Set(["jump", "agenda", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
+const menuEntriesWithShortcuts = new Set(["jump", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
 
 function isRunByAShortcut(action: string, onAnItem: boolean): boolean {
   const copyLinkCopiesThePage = !onAnItem;
@@ -286,10 +285,6 @@ function bindSearchBox(): void {
 }
 
 const menuActions: Record<string, () => void> = {
-  agenda: () => {
-    closeMenuForAnAction();
-    openAgenda();
-  },
   jump: () => {
     closeMenuForAnAction();
     searchEverything(paletteCommands());
@@ -593,7 +588,7 @@ export function renderMenuState(): void {
   ui.completedSwitch.classList.toggle("on", state.prefs.showCompleted);
   $("columns-switch").classList.toggle("on", columnViewShown());
   const view = shownView();
-  $("view-section").hidden = agendaShown() || queryViewShown();
+  $("view-section").hidden = queryViewShown();
   for (const button of $("view-choice").querySelectorAll<HTMLElement>("[data-view]")) button.setAttribute("aria-checked", String(button.dataset.view === view));
   for (const entry of ui.menu.querySelectorAll<HTMLElement>("[data-where]")) entry.hidden = !entry.dataset.where!.split(" ").includes(view);
 }

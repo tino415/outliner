@@ -2953,31 +2953,17 @@ body.dragging {
   color: var(--muted);
 }
 
-/* The agenda (doc/adr/0037): its own heading in place of the page's, rows without a fold toggle. */
-.page.with-agenda .page-head,
-.page.with-agenda .add-item,
-.page.with-agenda .columns-head {
-  display: none;
-}
-
-.agenda-title,
-.agenda-range,
-.agenda-section h2,
-.agenda-empty {
+/* The rows a query view lists (doc/adr/0044): items from all over, without a fold toggle. */
+.listed-section h2,
+.listed-empty {
   padding-left: calc(var(--bullet-col) - 2px);
 }
 
-.agenda-range {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.agenda-section {
+.listed-section {
   margin-top: 22px;
 }
 
-.agenda-section h2 {
+.listed-section h2 {
   margin: 0 0 4px;
   font-size: 13px;
   font-weight: 650;
@@ -2985,21 +2971,21 @@ body.dragging {
   color: var(--muted);
 }
 
-.agenda-overdue h2 {
+.listed-overdue h2 {
   color: var(--overdue);
 }
 
-.agenda-items {
+.listed-items {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.agenda-item > .row {
+.listed-item > .row {
   grid-template-columns: var(--bullet-col) minmax(0, 1fr);
 }
 
-.agenda-path {
+.listed-path {
   display: block;
   overflow: hidden;
   color: var(--muted);
@@ -3010,11 +2996,11 @@ body.dragging {
   text-overflow: ellipsis;
 }
 
-.agenda-path:hover {
+.listed-path:hover {
   color: var(--accent);
 }
 
-.agenda-empty {
+.listed-empty {
   margin-top: 22px;
   color: var(--muted);
 }
@@ -3112,12 +3098,12 @@ body.dragging {
   display: none;
 }
 
-.page.with-query .agenda-section h2 a {
+.page.with-query .listed-section h2 a {
   color: inherit;
   text-decoration: none;
 }
 
-.page.with-query .agenda-section h2 a:hover {
+.page.with-query .listed-section h2 a:hover {
   color: var(--accent);
 }
 
