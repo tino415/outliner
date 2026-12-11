@@ -5,6 +5,7 @@ import { caretRect, select, selectionIn } from "./caret";
 import { escape } from "./inline";
 import { insertText, liftTagPickedAt } from "./editing";
 import { kindsIn } from "./kinds";
+import { isDefaultShortcutRow } from "./keyTree";
 
 /*
  * A small list under the caret that finishes what is being typed: property
@@ -129,7 +130,7 @@ const finishTag = (tag: string) => `#${tag} `;
 const finishKind = (kind: string) => `${kind}: `;
 
 function keysIn(doc: Doc): string[] {
-  return byUse(Object.values(doc.items).flatMap((item) => Object.keys(item.properties)));
+  return byUse(Object.values(doc.items).filter((item) => !isDefaultShortcutRow(item.id)).flatMap((item) => Object.keys(item.properties)));
 }
 
 export function tagsIn(doc: Doc): string[] {

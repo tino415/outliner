@@ -1,3 +1,4 @@
+import { isUnderShortcuts } from "./keyTree";
 import { queryViewShown } from "./queryView";
 import {
   Doc,
@@ -152,6 +153,7 @@ export function bindEditorEvents(): void {
     }
     if (editor) liftTypedLists(editor.dataset.id!);
     if (editor) liftTypedTags(editor.dataset.id!);
+    if (editor && isUnderShortcuts(doc(), editor.dataset.id!)) renderAfterThisEvent();
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();

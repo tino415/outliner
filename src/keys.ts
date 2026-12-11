@@ -553,7 +553,7 @@ function hintShown(hint: string | undefined): string {
 
 function keysShown(keys: string[]): string {
   if (keys.length === 0) return `<span class="help-or">none</span>`;
-  return keys.slice(0, 2).map(pretty).join(`<span class="help-or">or</span>`);
+  return keys.map(pretty).join(`<span class="help-or">or</span>`);
 }
 
 const STARTS_EDITING: CommandName[] = ["Add or leave a note", "New first child", "Link to an item", "Mirror here", "Insert from a list…", "Insert a date…"];

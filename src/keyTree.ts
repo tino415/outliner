@@ -176,7 +176,7 @@ function rowsOf(defaults: DefaultKey[]): Map<ItemId, Item> {
     const parent = path.length === 1 ? SHORTCUTS : rowAt(path.slice(0, -1)).id;
     const row: Item = { id, text: path.at(-1)!, note: "", properties: {}, parent, children: [], collapsed: false, completed: false, updated: 0 };
     rows.set(id, row);
-    if (parent !== SHORTCUTS) rows.get(parent)!.children.push(id);
+    if (parent !== SHORTCUTS) foldedWith(rows.get(parent)!, id);
     return row;
   };
   for (const each of defaults) {
@@ -185,6 +185,11 @@ function rowsOf(defaults: DefaultKey[]): Map<ItemId, Item> {
     if (each.kept) row.note = each.kept.reason;
   }
   return rows;
+}
+
+function foldedWith(parent: Item, child: ItemId) {
+  parent.children.push(child);
+  parent.collapsed = true;
 }
 
 export function topDefaultRows(): ItemId[] {
@@ -246,7 +251,10 @@ function defaultItems(): Doc["items"] {
 }
 
 export function shortcutRowsUnder(items: Doc["items"], id: ItemId): Item[] {
-  return items[id].children.map((child) => items[child]).filter((row) => row && !isAboutItem(row.id) && !isChecksItem(row) && row.text.trim() !== "");
+  return items[id].children
+    .map((child) => items[child])
+    .filter((row) => row && !isAboutItem(row.id) && !isChecksItem(row) && row.text.trim() !== "")
+    .sort(compareShortcutRows);
 }
 
 function readRows(items: Doc["items"], parent: ItemId, place: Place, keys: Map<Keys, SetKey>, refused: Map<ItemId, string>): void {
