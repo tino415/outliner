@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, isAboutItem, setItemProperty, withKeptParts, withSettingsItems, withoutKeptAbouts } from "../src/model";
-import { MIGRATIONS, Migration, SCHEMA, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown, shortcutRowsAsKeyTree } from "../src/migrations";
+import { MIGRATIONS, Migration, SCHEMA, migratedDoc, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown, shortcutRowsAsKeyTree } from "../src/migrations";
 import { Clock } from "../src/sync/clock";
 import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, materialize, merge } from "../src/sync/replica";
-import { isDefaultShortcutRow, keysOn, readKeyTree } from "../src/keyTree";
+import { isDefaultShortcutRow, keysOn, readKeyTree, shortcutRowId } from "../src/keyTree";
 
 const sealedNote = "🔒private:1:home:QUJDRA==";
 
@@ -173,6 +173,13 @@ describe("migration 3", () => {
     const doc = withShortcutRows([["Zoom in", "ctrl+shift+."], ["Zoom out", "Mod+Shift+Tab, Mod+Alt+up"]]);
     const pc = keysAfter(doc, "PC");
     expect([pc.get("Ctrl+Shift+."), pc.get("Ctrl+Shift+Tab"), pc.get("Ctrl+Alt+ArrowUp"), pc.get("Ctrl+[")]).toEqual(["Zoom in", "Zoom out", "Zoom out", undefined]);
+  });
+
+  it("turns toggle-sideways with Mod+j s t into the two paths, after migration 2 names it, and removes the row", () => {
+    const migrated = migratedDoc(withShortcutRows([["toggle-sideways", "Mod+j s t"]]), 1);
+    expect(migrated.items[shortcutRowId(["Ctrl", "j", "s", "t"])].properties.command).toBe("Show this page as a tree");
+    expect(migrated.items[shortcutRowId(["Cmd", "j", "s", "t"])].properties.command).toBe("Show this page as a tree");
+    expect(oldRows(migrated)).toEqual([]);
   });
 
   it("takes every key of a command set to none, and removes the row", () => {

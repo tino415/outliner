@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, SHORTCUTS, SHORTCUTS_ABOUT, appendChild, childrenInOrder, isReadOnly, keptNotice, moveTo, remove, setItemProperty, setText, withSettingsItems, withoutKeptAbouts } from "../src/model";
+import { Doc, ItemId, ROOT, SHORTCUTS, SHORTCUTS_ABOUT, appendChild, childrenInOrder, isReadOnly, keptNotice, moveTo, remove, setItemProperty, setText, withSettingsItems, withoutKeptAbouts } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
-import { keysOn, readKeyTree, refusalOfShortcutRow, shortcutRowId } from "../src/keyTree";
+import { defaultShortcutRows, keysOn, readKeyTree, refusalOfShortcutRow, shortcutRowId } from "../src/keyTree";
 
 const settings = () => withSettingsItems(parseIndentedText("Garden"));
 
@@ -38,6 +38,17 @@ describe("the keys the app comes with", () => {
 
   it("say in the note of a kept key why the app keeps it", () => {
     expect(settings().items[CTRL_C].note).toBe("copy, cut and paste use it");
+  });
+
+  it("are a row for each default key in a new outline", () => {
+    const doc = settings();
+    expect([...defaultShortcutRows().keys()].filter((id) => !doc.items[id])).toEqual([]);
+  });
+
+  it("set nothing from an item with shortcuts: on", () => {
+    const mine = appendChild(settings(), ROOT, "My keys");
+    const doc = setItemProperty(setItemProperty(mine.doc, mine.id, "shortcuts", "on"), mine.id, "bold", "Ctrl+g");
+    expect(keys(doc, "PC")).toEqual(keys(settings(), "PC"));
   });
 });
 
@@ -84,6 +95,18 @@ describe("a row that cannot be used", () => {
     const first = withRow(settings(), CTRL, "F7", "Bold");
     expect(refusal(withRow(first.doc, CTRL, "F7", "Italic"))).toBe("already set above");
     expect(refusal({ doc: withRow(settings(), CTRL_B, "x", "Italic").doc, id: CTRL_B })).toBe("starts a sequence, so it runs nothing itself");
+  });
+
+  it("refuses Alt above Ctrl", () => {
+    const alt = withRow(settings(), SHORTCUTS, "Alt");
+    expect(refusal(alt)).toBe("Alt goes under Ctrl or Cmd");
+    expect(keys(withRow(withRow(alt.doc, alt.id, "Ctrl").doc, alt.id, "k", "Bold").doc, "PC").has("Alt+Ctrl+k")).toBe(false);
+  });
+
+  it("gives Ctrl → t the note the browser keeps it for windows and tabs, and refuses a command on it", () => {
+    const ctrlT = shortcutRowId(["Ctrl", "t"]);
+    expect(settings().items[ctrlT].note).toBe("the browser keeps it for windows and tabs");
+    expect(refusal({ doc: setItemProperty(settings(), ctrlT, "command", "Bold"), id: ctrlT })).toBe("the browser keeps it for windows and tabs");
   });
 
   it("refuses rows under a Mac or PC row", () => {

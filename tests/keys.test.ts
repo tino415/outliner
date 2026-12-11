@@ -335,10 +335,14 @@ describe("keys set under Settings / Shortcuts", () => {
   afterEach(() => followShortcutSettings(withSettingsItems(parseIndentedText("Garden"))));
 
   function withKey(path: string[], command: string): void {
-    const doc = withSettingsItems(parseIndentedText("Garden"));
-    const parent = shortcutRowId(path.slice(0, -1));
-    const added = doc.items[shortcutRowId(path)] ? { doc, id: shortcutRowId(path) } : appendChild(doc, parent, path.at(-1));
-    followShortcutSettings(setItemProperty(added.doc, added.id, "command", command));
+    const row = path.reduce(
+      ({ doc, id }, piece, depth) => {
+        const known = shortcutRowId(path.slice(0, depth + 1));
+        return doc.items[known] ? { doc, id: known } : appendChild(doc, id, piece);
+      },
+      { doc: withSettingsItems(parseIndentedText("Garden")), id: "shortcuts" },
+    );
+    followShortcutSettings(setItemProperty(row.doc, row.id, "command", command));
   }
 
   it("run their command in the editor, on a marked item and outside an item", () => {
@@ -355,6 +359,28 @@ describe("keys set under Settings / Shortcuts", () => {
     withKey(["Ctrl", "b"], "none");
     expect(bindingFor(ctrl("b"), "editor", "other")).toBeNull();
     expect(bindingFor(ctrl("b"), "editor", "mac")?.label).toBe("Back a character");
+  });
+
+  it("run Ctrl → j → s → t on Ctrl+j, s, t and not when Ctrl is held on s", () => {
+    withKey(["Ctrl", "j", "s", "t"], "Show this page as a tree");
+    const released = extendSequence(extendSequence(keyString(ctrl("j")), press({ key: "s" })), press({ key: "t" }));
+    const held = extendSequence(extendSequence(keyString(ctrl("j")), ctrl("s")), press({ key: "t" }));
+    expect(bindingForKeys(released, "global", "other")?.label).toBe("Show this page as a tree");
+    expect(bindingForKeys(held, "global", "other")).toBeNull();
+  });
+
+  it("run Cmd → A on Cmd with Shift and a, and Cmd → 1 on a press that types 1 with Shift held", () => {
+    withKey(["Cmd", "A"], "Agenda");
+    expect(bindingFor(press({ key: "A", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
+    withKey(["Cmd", "1"], "Agenda");
+    expect(bindingFor(press({ key: "1", code: "Digit1", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
+  });
+
+  it("run Ctrl → Shift+Tab on Ctrl with Shift and Tab, and Ctrl → j → Space on Ctrl+j, Space", () => {
+    withKey(["Ctrl", "Shift+Tab"], "Agenda");
+    expect(bindingFor(press({ key: "Tab", ctrl: true, shift: true }), "global", "other")?.label).toBe("Agenda");
+    withKey(["Ctrl", "j", "Space"], "Agenda");
+    expect(bindingForKeys(extendSequence("Ctrl+j", press({ key: " ", code: "Space" })), "global", "other")?.label).toBe("Agenda");
   });
 
   it("show in the help and the palette as the new keys", () => {
