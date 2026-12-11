@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-  it("prints a query node as its title with :type: query and :query: under it, in no one-line form", async () => {
-    const id = await outline('add "Open bugs"');
-    await outline(`set ${id} type query`);
-    await outline(`set ${id} query is:open`);
-    expect(await outline(`show ${id}`)).toBe("- Open bugs\n  :type: query\n  :query: is:open");
-  });
 import { AddressInfo } from "node:net";
 import { Server } from "node:http";
 import { createSyncServer } from "../server/app";
@@ -77,6 +71,13 @@ describe("outline CLI", () => {
     expect(JSON.parse(await outline(`show ${id} --json`)).properties).toEqual({ type: "quote" });
     await outline(`edit ${id} "plain words"`);
     expect(await outline(`show ${id}`)).toBe("- > plain words");
+  });
+
+  it("prints a query node as its title with :type: query and :query: under it, in no one-line form", async () => {
+    const id = await outline('add "Open bugs"');
+    await outline(`set ${id} type query`);
+    await outline(`set ${id} query is:open`);
+    expect(await outline(`show ${id}`)).toBe("- Open bugs\n  :type: query\n  :query: is:open");
   });
 
   it("adds items, nests them by path and shows the outline", async () => {

@@ -140,3 +140,10 @@ test("Plain item in the item menu takes the type off a query node and leaves its
   await expect(row(page, "Bugs").locator(".props .prop-chip")).toHaveText(["query is:open"]);
   await expect(row(page, "Bugs").locator(".query-mark")).toHaveCount(0);
 });
+
+test("a query node that is a board column shows its search under its name", async ({ page }) => {
+  await freshOutline(page, "Project | :view: board\n  Open work | :type: query; :query: is:open\n    card\n  Done");
+  await page.goto("./#/i0");
+  const column = page.locator(".board-column").filter({ has: page.locator(".board-column-head .text", { hasText: "Open work" }) });
+  await expect(column.locator(".board-column-head .type-field.query")).toHaveText("is:open");
+});

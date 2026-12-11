@@ -405,7 +405,7 @@ export function typeFieldsHtml(item: Item, type: NodeType | null): string {
   if (!type) return "";
   return type.ownKeys
     .map((key) => {
-      const value = item.properties[key];
+      const value = item.properties[key]?.trim();
       if (value) return `<div class="type-field ${type.rowClass}" data-key="${escape(key)}" title="${escape(`${key}: ${value}`)}">${type.fieldsAsWritten ? escape(value) : renderInline(value, "as text")}</div>`;
       const placeholder = type.placeholders?.[key];
       return placeholder ? `<div class="type-field ${type.rowClass} placeholder" data-key="${escape(key)}" title="${escape(key)}">${escape(placeholder)}</div>` : "";
