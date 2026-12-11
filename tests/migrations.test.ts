@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, setItemProperty, withSettingsItems } from "../src/model";
-import { MIGRATIONS, Migration, SCHEMA, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown } from "../src/migrations";
+import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, isAboutItem, setItemProperty, withKeptParts, withSettingsItems, withoutKeptAbouts } from "../src/model";
+import { MIGRATIONS, Migration, SCHEMA, migratedDoc, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown, shortcutRowsAsKeyTree } from "../src/migrations";
 import { Clock } from "../src/sync/clock";
 import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, materialize, merge } from "../src/sync/replica";
+import { isDefaultShortcutRow, keysOn, readKeyTree, shortcutRowId } from "../src/keyTree";
 
 const sealedNote = "🔒private:1:home:QUJDRA==";
 
@@ -113,7 +114,7 @@ describe("migration 2", () => {
   }
 
   function rowsOf(doc: Doc): [string, string][] {
-    return doc.items[SHORTCUTS].children.slice(1).map((id) => [doc.items[id].text, doc.items[id].properties.key]);
+    return doc.items[SHORTCUTS].children.filter((id) => !isAboutItem(id) && !isDefaultShortcutRow(id)).map((id) => [doc.items[id].text, doc.items[id].properties.key]);
   }
 
   it("titles a Shortcuts row named with an old id by the command's name, and keeps its key", () => {
@@ -132,6 +133,84 @@ describe("migration 2", () => {
     const once = nameShortcutRowsAsShown(doc);
     expect(once.items[mine.id]).toBe(doc.items[mine.id]);
     expect(nameShortcutRowsAsShown(once)).toBe(once);
+  });
+});
+
+describe("migration 3", () => {
+  function withShortcutRows(rows: [string, string][]): Doc {
+    const doc = rows.reduce((doc, [text, key]) => {
+      const added = appendChild(doc, SHORTCUTS, text);
+      return setItemProperty(added.doc, added.id, "key", key);
+    }, withSettingsItems(parseIndentedText("Garden")));
+    return setItemProperty(withoutKeptAbouts(doc), SHORTCUTS, "columns", "key");
+  }
+
+  function keysAfter(doc: Doc, machine: "Mac" | "PC"): Map<string, string> {
+    return keysOn(readKeyTree(withKeptParts(shortcutRowsAsKeyTree(doc))), machine);
+  }
+
+  function oldRows(doc: Doc): string[] {
+    return doc.items[SHORTCUTS].children.filter((id) => doc.items[id].properties.key !== undefined).map((id) => doc.items[id].text);
+  }
+
+  it("puts the keys of a Mod row under Ctrl and Cmd, and takes the keys the command came with", () => {
+    const doc = withShortcutRows([["Bold", "Mod+k"]]);
+    const pc = keysAfter(doc, "PC");
+    const mac = keysAfter(doc, "Mac");
+    expect([pc.get("Ctrl+k"), mac.get("Cmd+k"), mac.get("Ctrl+k")]).toEqual(["Bold", "Bold", "Bold"]);
+    expect([pc.get("Ctrl+b"), mac.get("Cmd+b")]).toEqual([undefined, undefined]);
+    expect(mac.get("Ctrl+b")).toBe("Back a character");
+  });
+
+  it("writes a sequence as a key under a key, and a Ctrl row under Ctrl only", () => {
+    const doc = withShortcutRows([["Agenda", "Mod+j q g"], ["Italic", "Ctrl+Shift+k"]]);
+    const mac = keysAfter(doc, "Mac");
+    expect([mac.get("Ctrl+j q g"), mac.get("Cmd+j q g"), mac.get("Ctrl+j g")]).toEqual(["Agenda", "Agenda", undefined]);
+    expect([mac.get("Ctrl+K"), mac.get("Cmd+K"), mac.get("Cmd+i")]).toEqual(["Italic", "Run a command", undefined]);
+  });
+
+  it("names keys as rows do: Shift with a named key or the period is one row, and old names are read", () => {
+    const doc = withShortcutRows([["Zoom in", "ctrl+shift+."], ["Zoom out", "Mod+Shift+Tab, Mod+Alt+up"]]);
+    const pc = keysAfter(doc, "PC");
+    expect([pc.get("Ctrl+Shift+."), pc.get("Ctrl+Shift+Tab"), pc.get("Ctrl+Alt+ArrowUp"), pc.get("Ctrl+[")]).toEqual(["Zoom in", "Zoom out", "Zoom out", undefined]);
+  });
+
+  it("turns toggle-sideways with Mod+j s t into the two paths, after migration 2 names it, and removes the row", () => {
+    const migrated = migratedDoc(withShortcutRows([["toggle-sideways", "Mod+j s t"]]), 1);
+    expect(migrated.items[shortcutRowId(["Ctrl", "j", "s", "t"])].properties.command).toBe("Show this page as a tree");
+    expect(migrated.items[shortcutRowId(["Cmd", "j", "s", "t"])].properties.command).toBe("Show this page as a tree");
+    expect(oldRows(migrated)).toEqual([]);
+  });
+
+  it("leaves a command its keys and its row when none of the keys written can run it", () => {
+    const doc = withShortcutRows([["Bold", "Mod+c, Mod+j"], ["Italic", "Mod+b x"]]);
+    const pc = keysAfter(doc, "PC");
+    expect([pc.get("Ctrl+b"), pc.get("Ctrl+i"), pc.get("Ctrl+c")]).toEqual(["Bold", "Italic", undefined]);
+    expect(oldRows(shortcutRowsAsKeyTree(doc))).toEqual(["Bold", "Italic"]);
+    expect(keysAfter(withShortcutRows([["Bold", "Ctrl+b"]]), "Mac").get("Cmd+b")).toBe("Bold");
+  });
+
+  it("takes every key of a command set to none, and removes the row", () => {
+    const doc = withShortcutRows([["Bold", "none"]]);
+    const migrated = shortcutRowsAsKeyTree(doc);
+    expect([keysAfter(doc, "PC").get("Ctrl+b"), keysAfter(doc, "Mac").get("Cmd+b")]).toEqual([undefined, undefined]);
+    expect(oldRows(migrated)).toEqual([]);
+  });
+
+  it("leaves a row whose keys are no rows, keeps the note of a row it moves and the first row of a command wins", () => {
+    const doc = withShortcutRows([["Italic", "Hyper+k"], ["Bold", "Mod+k"], ["Bold", "Mod+l"]]);
+    const noted = doc.items[SHORTCUTS].children.find((id) => doc.items[id].properties.key === "Mod+k")!;
+    const migrated = shortcutRowsAsKeyTree({ items: { ...doc.items, [noted]: { ...doc.items[noted], note: "mine" } } });
+    expect(oldRows(migrated)).toEqual(["Italic"]);
+    expect(migrated.items[noted]).toMatchObject({ text: "Bold", note: "mine", properties: {} });
+    expect(keysAfter(doc, "PC").get("Ctrl+l")).toBeUndefined();
+  });
+
+  it("gives Shortcuts the command column, saves only the rows it changed and changes nothing run a second time", () => {
+    const migrated = shortcutRowsAsKeyTree(withShortcutRows([["Bold", "Mod+k"]]));
+    expect(migrated.items[SHORTCUTS].properties.columns).toBe("command");
+    expect(Object.keys(withoutKeptAbouts(withKeptParts(migrated)).items).filter((id) => id.startsWith("key.")).sort()).toEqual(["key.Cmd", "key.Cmd.b", "key.Cmd.k", "key.Ctrl", "key.Ctrl.b", "key.Ctrl.k"]);
+    expect(shortcutRowsAsKeyTree(migrated).items).toEqual(migrated.items);
   });
 });
 

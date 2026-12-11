@@ -13,13 +13,15 @@ import { selectShownText } from "./attachments";
 import { Doc, ItemId } from "./model";
 import { treeWithColumnsShown } from "./render";
 import { walkBackFromText, walkFromText } from "./columns";
-import { CommandName, LostKeys, PREFIX, Refusal, applyShortcuts, chooseShortcuts, shortcutSettingsIn } from "./shortcuts";
+import { CommandName } from "./shortcuts";
+import { KEYS_BY_POSITION, KeyTree, Keys, NAMED_KEYS, keysOn, readKeyTree } from "./keyTree";
 
 /** Where a global shortcut applies, judged by what has focus. */
 export type Reach = "anywhere" | "outsideFields" | "onPage" | "inViewer";
 
 interface Shortcut {
   name?: CommandName;
+  /** Keys no row under Settings / Shortcuts sets: the ones without Ctrl or Cmd, and the ones the app keeps. A named binding also runs on every key its command is set on. */
   keys: string[];
   label: string;
   hint?: string;
@@ -59,7 +61,7 @@ const editor = (name: CommandName, keys: string[], run: EditorBinding["run"]): E
   where: "any",
 });
 
-/** A command whose keys no setting changes. */
+/** A command with no name of its own, so no row sets its keys. */
 const fixed = (keys: string[], label: string, run: EditorBinding["run"]): EditorBinding => ({
   context: "editor",
   keys,
@@ -69,7 +71,7 @@ const fixed = (keys: string[], label: string, run: EditorBinding["run"]): Editor
   where: "any",
 });
 
-/** Keys that type or move the caret: in the shortcut list, but not commands of their own. */
+/** Keys that type or move the caret: in the shortcut list, but not in the palette. */
 const typing = (keys: string[], label: string, run: EditorBinding["run"], hidden = false): EditorBinding => ({
   context: "editor",
   keys,
@@ -80,7 +82,9 @@ const typing = (keys: string[], label: string, run: EditorBinding["run"], hidden
   where: "any",
 });
 
-/** A named selection key follows the command of that name when a setting changes it. */
+const caretMove = (name: CommandName, run: EditorBinding["run"]): EditorBinding => ({ ...typing([], name, run), name });
+
+/** A named selection key runs on every key its command is set on. */
 const selection = (name: CommandName | undefined, keys: string[], run: SelectionBinding["run"], label = ""): SelectionBinding => ({
   context: "selection",
   name,
@@ -92,7 +96,7 @@ const selection = (name: CommandName | undefined, keys: string[], run: Selection
 });
 
 /** The editor command of that name, run on the marked item. */
-const onMark = (name: CommandName, keys: string[]): SelectionBinding => selection(name, keys, () => selectionActions.onMark(editorRun(name)));
+const onMark = (name: CommandName, keys: string[] = []): SelectionBinding => selection(name, keys, () => selectionActions.onMark(editorRun(name)));
 
 /** The editor command of that name, run with the caret put at the end of the marked item's text. */
 const editingMark = (name: CommandName, keys: string[]): SelectionBinding => selection(name, keys, () => selectionActions.editMarkWith(editorRun(name)));
@@ -140,67 +144,68 @@ const notOnBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: [
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-const defaultBindings: Binding[] = [
+/** What each command does; which keys run it is in the rows of Settings / Shortcuts, the defaults in src/keyTree.ts. */
+const BINDINGS: Binding[] = [
   typing(["Enter"], "New item, or split at the caret", (c) => actions.enter(c)),
-  whereTabIndents(fixed(["Tab"], "Indent", (c) => actions.indent(c))),
-  whereTabIndents(fixed(["Shift+Tab"], "Outdent", (c) => actions.outdent(c))),
+  whereTabIndents(editor("Indent", ["Tab"], (c) => actions.indent(c))),
+  whereTabIndents(editor("Outdent", ["Shift+Tab"], (c) => actions.outdent(c))),
   inColumns(fixed(["Tab"], "Next cell", (c) => (c.inNote ? actions.indent(c) : walkFromText(c)))),
   inColumns(fixed(["Shift+Tab"], "Previous cell", (c) => (c.inNote ? actions.outdent(c) : walkBackFromText(c)))),
-  whereRowsNest(fixed(["Mod+j Tab"], "Indent", (c) => actions.indent(c))),
-  whereRowsNest(fixed(["Mod+j Shift+Tab"], "Outdent", (c) => actions.outdent(c))),
+  whereRowsNest(editor("Indent", [], (c) => actions.indent(c))),
+  whereRowsNest(editor("Outdent", [], (c) => actions.outdent(c))),
   onBoard(fixed(["Tab"], "To the column on the right", (c) => actions.toColumn(c, 1))),
   onBoard(fixed(["Shift+Tab"], "To the column on the left", (c) => actions.toColumn(c, -1))),
   typing(["Backspace"], "At the start: join with the item above", (c) => actions.backspace(c)),
   typing(["Delete"], "At the end: pull the next item up", (c) => actions.deleteForward(c), true),
   editor("Add or leave a note", ["Shift+Enter"], (c) => actions.toggleNote(c)),
   editor("New first child", ["Alt+Shift+Enter"], (c) => actions.newFirstChild(c)),
-  editor("Complete / uncomplete", ["Mod+Enter"], (c) => actions.complete(c)),
-  editor("Move up", ["Alt+Shift+ArrowUp", "Mod+Shift+ArrowUp"], (c) => actions.moveUp(c)),
-  editor("Move down", ["Alt+Shift+ArrowDown", "Mod+Shift+ArrowDown"], (c) => actions.moveDown(c)),
+  editor("Complete / uncomplete", [], (c) => actions.complete(c)),
+  editor("Move up", ["Alt+Shift+ArrowUp"], (c) => actions.moveUp(c)),
+  editor("Move down", ["Alt+Shift+ArrowDown"], (c) => actions.moveDown(c)),
   onBoard(editor("To the column on the left", ["Alt+Shift+ArrowLeft"], (c) => actions.toColumn(c, -1))),
   onBoard(editor("To the column on the right", ["Alt+Shift+ArrowRight"], (c) => actions.toColumn(c, 1))),
-  editor("Fold / unfold", ["Ctrl+."], (c) => actions.toggleFold(c)),
-  editor("Collapse / expand everything inside", ["Ctrl+Shift+."], (c) => actions.toggleInside(c)),
+  editor("Fold / unfold", [], (c) => actions.toggleFold(c)),
+  editor("Collapse / expand everything inside", [], (c) => actions.toggleInside(c)),
   editor("Collapse everything inside", [], (c) => actions.collapseInside(c)),
   editor("Expand everything inside", [], (c) => actions.expandInside(c)),
-  editor("Collapse", ["Mod+ArrowUp"], (c) => actions.collapse(c)),
-  editor("Expand", ["Mod+ArrowDown"], (c) => actions.expand(c)),
-  editor("Up to the parent item", ["Ctrl+u"], (c) => actions.upToParent(c)),
-  editor("Zoom in", ["Ctrl+]"], (c) => actions.zoomIn(c)),
-  editor("Zoom out", ["Ctrl+["], (c) => actions.zoomOut(c)),
-  editor("Delete item", ["Mod+Shift+Backspace"], (c) => actions.deleteItem(c)),
-  editor("Duplicate item", ["Mod+j d", "Mod+Shift+d"], (c) => actions.duplicate(c)),
-  editor("Move item to…", ["Mod+j m"], (c) => actions.moveToPicker(c)),
-  onBoard(editor("Send to column…", ["Mod+j o"], (c) => actions.sendToColumnPicker(c))),
-  editor("Bold", ["Mod+b"], (c) => actions.bold(c)),
-  editor("Italic", ["Mod+i"], (c) => actions.italic(c)),
-  editor("Code", ["Mod+e"], (c) => actions.code(c)),
-  editor("Code block", ["Mod+Shift+e"], (c) => actions.codeBlock(c)),
+  editor("Collapse", [], (c) => actions.collapse(c)),
+  editor("Expand", [], (c) => actions.expand(c)),
+  editor("Up to the parent item", [], (c) => actions.upToParent(c)),
+  editor("Zoom in", [], (c) => actions.zoomIn(c)),
+  editor("Zoom out", [], (c) => actions.zoomOut(c)),
+  editor("Delete item", [], (c) => actions.deleteItem(c)),
+  editor("Duplicate item", [], (c) => actions.duplicate(c)),
+  editor("Move item to…", [], (c) => actions.moveToPicker(c)),
+  onBoard(editor("Send to column…", [], (c) => actions.sendToColumnPicker(c))),
+  editor("Bold", [], (c) => actions.bold(c)),
+  editor("Italic", [], (c) => actions.italic(c)),
+  editor("Code", [], (c) => actions.code(c)),
+  editor("Code block", [], (c) => actions.codeBlock(c)),
   editor("Code language", [], (c) => actions.codeLanguage(c)),
   editor("Move code blocks to children", [], (c) => actions.codeToChildren(c)),
   editor("Quote", [], (c) => actions.quote(c)),
-  editor("Add a tag", ["Mod+j t"], (c) => actions.addTag(c)),
-  editor("Set a property…", ["Mod+j p"], (c) => actions.setProperty(c)),
-  withHint("Question:, Needs you: …", editor("Set the kind…", ["Mod+j k"], (c) => actions.setKind(c))),
-  editor("Link to an item", ["Mod+j l"], (c) => actions.insertReference(c)),
-  editor("Mirror here", ["Mod+j r"], (c) => actions.mirrorHere(c)),
-  editor("Insert from a list…", ["Mod+j i i"], (c) => actions.insertFromList(c)),
-  { ...editor("Insert a date…", ["Mod+j i d"], (c) => actions.insertDate(c)), typed: "!!" },
-  editor("Attach a file…", ["Mod+j a"], (c) => actions.attachFile(c)),
-  editor("Encrypt…", ["Mod+j x"], (c) => actions.makePrivate(c)),
-  withHint(COPY_LINK_HINT, editor("Copy link", ["Mod+j y"], (c) => copyLink(c.id))),
-  editor("Undo", ["Mod+z"], () => globalActions.undo()),
-  editor("Redo", ["Mod+Shift+z", "Mod+y"], () => globalActions.redo()),
+  editor("Add a tag", [], (c) => actions.addTag(c)),
+  editor("Set a property…", [], (c) => actions.setProperty(c)),
+  withHint("Question:, Needs you: …", editor("Set the kind…", [], (c) => actions.setKind(c))),
+  editor("Link to an item", [], (c) => actions.insertReference(c)),
+  editor("Mirror here", [], (c) => actions.mirrorHere(c)),
+  editor("Insert from a list…", [], (c) => actions.insertFromList(c)),
+  { ...editor("Insert a date…", [], (c) => actions.insertDate(c)), typed: "!!" },
+  editor("Attach a file…", [], (c) => actions.attachFile(c)),
+  editor("Encrypt…", [], (c) => actions.makePrivate(c)),
+  withHint(COPY_LINK_HINT, editor("Copy link", [], (c) => copyLink(c.id))),
+  editor("Undo", [], () => globalActions.undo()),
+  editor("Redo", [], () => globalActions.redo()),
   typing(["Escape"], "Stop editing", (c) => actions.blur(c)),
   typing(["Shift+ArrowUp"], "Select items (at the start or end)", (c) => actions.selectUp(c)),
   typing(["Shift+ArrowDown"], "Select items (at the start or end)", (c) => actions.selectDown(c)),
-  withHint("press twice", editor("Select all items", ["Mod+a"], (c) => actions.selectAll(c))),
-  typing(["Ctrl+n"], "Next item", (c) => actions.nextItem(c)),
-  typing(["Ctrl+p"], "Previous item", (c) => actions.previousItem(c)),
-  typing(["Ctrl+f"], "Forward a character", (c) => actions.forwardChar(c)),
-  typing(["Ctrl+b"], "Back a character", (c) => actions.backwardChar(c)),
-  typing(["Ctrl+a"], "Start of the item", (c) => actions.startOfItem(c)),
-  typing(["Ctrl+e"], "End of the item", (c) => actions.endOfItem(c)),
+  withHint("press twice", editor("Select all items", [], (c) => actions.selectAll(c))),
+  caretMove("Next item", (c) => actions.nextItem(c)),
+  caretMove("Previous item", (c) => actions.previousItem(c)),
+  caretMove("Forward a character", (c) => actions.forwardChar(c)),
+  caretMove("Back a character", (c) => actions.backwardChar(c)),
+  caretMove("Start of the item", (c) => actions.startOfItem(c)),
+  caretMove("End of the item", (c) => actions.endOfItem(c)),
   typing(["ArrowUp"], "", (c) => actions.arrowUp(c), true),
   typing(["ArrowDown"], "", (c) => actions.arrowDown(c), true),
   typing(["ArrowLeft"], "", (c) => actions.arrowLeft(c), true),
@@ -208,186 +213,183 @@ const defaultBindings: Binding[] = [
 
   selection(undefined, ["Shift+ArrowUp"], () => selectionActions.extend(-1)),
   selection(undefined, ["Shift+ArrowDown"], () => selectionActions.extend(1)),
-  selection(undefined, ["Ctrl+n", "ArrowDown"], () => selectionActions.step("next"), "Next item"),
-  selection(undefined, ["Ctrl+p", "ArrowUp"], () => selectionActions.step("previous"), "Previous item"),
-  notOnBoard(selection(undefined, ["Ctrl+b", "ArrowLeft"], () => selectionActions.step("back"), "Fold, or to the parent")),
-  notOnBoard(selection(undefined, ["Ctrl+f", "ArrowRight"], () => selectionActions.step("forward"), "Unfold, or to the first child")),
+  selection("Next item", ["ArrowDown"], () => selectionActions.step("next"), "Next item"),
+  selection("Previous item", ["ArrowUp"], () => selectionActions.step("previous"), "Previous item"),
+  notOnBoard(selection("Back a character", ["ArrowLeft"], () => selectionActions.step("back"), "Fold, or to the parent")),
+  notOnBoard(selection("Forward a character", ["ArrowRight"], () => selectionActions.step("forward"), "Unfold, or to the first child")),
   notOnBoard(selection(undefined, ["Shift+Tab"], () => selectionActions.tab(-1), "Fold, or to the parent")),
   notOnBoard(selection(undefined, ["Tab"], () => selectionActions.tab(1), "Unfold, or to the first child")),
-  onBoard(selection(undefined, ["Ctrl+b", "ArrowLeft"], () => selectionActions.step("back"), "The column on the left")),
-  onBoard(selection(undefined, ["Ctrl+f", "ArrowRight"], () => selectionActions.step("forward"), "The column on the right")),
+  onBoard(selection("Back a character", ["ArrowLeft"], () => selectionActions.step("back"), "The column on the left")),
+  onBoard(selection("Forward a character", ["ArrowRight"], () => selectionActions.step("forward"), "The column on the right")),
   onBoard(selection(undefined, ["Shift+Tab"], () => selectionActions.tab(-1), "The column on the left")),
   onBoard(selection(undefined, ["Tab"], () => selectionActions.tab(1), "The column on the right")),
   selection(undefined, ["Enter"], () => selectionActions.edit(), "Edit the item"),
   selection(undefined, ["Escape"], () => selectionActions.escape()),
-  selection("Move up", ["Alt+Shift+ArrowUp", "Mod+Shift+ArrowUp"], () => selectionActions.moveUp()),
-  selection("Move down", ["Alt+Shift+ArrowDown", "Mod+Shift+ArrowDown"], () => selectionActions.moveDown()),
+  selection("Move up", ["Alt+Shift+ArrowUp"], () => selectionActions.moveUp()),
+  selection("Move down", ["Alt+Shift+ArrowDown"], () => selectionActions.moveDown()),
   onBoard(selection("To the column on the left", ["Alt+Shift+ArrowLeft"], () => selectionActions.toColumn(-1))),
   onBoard(selection("To the column on the right", ["Alt+Shift+ArrowRight"], () => selectionActions.toColumn(1))),
-  selection("Complete / uncomplete", ["Mod+Enter"], () => selectionActions.complete()),
+  selection("Complete / uncomplete", [], () => selectionActions.complete()),
   selection(undefined, ["Backspace", "Delete"], () => selectionActions.removeSeveral()),
-  selection("Delete item", ["Mod+Shift+Backspace"], () => selectionActions.remove()),
-  selection(undefined, ["Mod+c"], () => selectionActions.copy()),
-  selection(undefined, ["Mod+x"], () => selectionActions.cut()),
-  selection("Select all items", ["Mod+a"], () => selectionActions.selectPage()),
-  selection("Undo", ["Mod+z"], () => selectionActions.onMarkWithoutItem(() => globalActions.undo())),
-  selection("Redo", ["Mod+Shift+z", "Mod+y"], () => selectionActions.onMarkWithoutItem(() => globalActions.redo())),
-  onMark("Fold / unfold", ["Ctrl+."]),
-  onMark("Collapse / expand everything inside", ["Ctrl+Shift+."]),
-  onMark("Collapse", ["Mod+ArrowUp"]),
-  onMark("Expand", ["Mod+ArrowDown"]),
-  onMark("Zoom in", ["Ctrl+]"]),
-  onMark("Zoom out", ["Ctrl+["]),
-  selection("Up to the parent item", ["Ctrl+u"], () => selectionActions.toParent()),
+  selection("Delete item", [], () => selectionActions.remove()),
+  selection(undefined, ["Ctrl+c", "Cmd+c"], () => selectionActions.copy()),
+  selection(undefined, ["Ctrl+x", "Cmd+x"], () => selectionActions.cut()),
+  selection("Select all items", [], () => selectionActions.selectPage()),
+  selection("Undo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.undo())),
+  selection("Redo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.redo())),
+  onMark("Fold / unfold"),
+  onMark("Collapse / expand everything inside"),
+  onMark("Collapse"),
+  onMark("Expand"),
+  onMark("Zoom in"),
+  onMark("Zoom out"),
+  selection("Up to the parent item", [], () => selectionActions.toParent()),
   editingMark("Add or leave a note", ["Shift+Enter"]),
   editingMark("New first child", ["Alt+Shift+Enter"]),
-  selection("Add a tag", ["Mod+j t"], () => selectionActions.tagMark()),
-  selection(undefined, [" "], () => selectionActions.swallow()),
+  selection("Add a tag", [], () => selectionActions.tagMark()),
+  selection(undefined, ["Space"], () => selectionActions.swallow()),
 
-  global("Search items and commands", ["Mod+k"], "anywhere", () => globalActions.jump()),
-  global("Run a command", ["Mod+Shift+k"], "anywhere", () => globalActions.runCommand()),
-  global("Jump to an item", ["Mod+j j"], "anywhere", () => globalActions.jumpToItem()),
-  global("Search", ["Mod+f"], "anywhere", () => globalActions.search()),
+  global("Search items and commands", [], "anywhere", () => globalActions.jump()),
+  global("Run a command", [], "anywhere", () => globalActions.runCommand()),
+  global("Jump to an item", [], "anywhere", () => globalActions.jumpToItem()),
+  global("Search", [], "anywhere", () => globalActions.search()),
   global("Search", ["/"], "outsideFields", () => globalActions.search()),
-  global("Show shortcuts", ["Mod+/"], "anywhere", () => globalActions.help()),
+  global("Show shortcuts", [], "anywhere", () => globalActions.help()),
   global("Show shortcuts", ["?"], "outsideFields", () => globalActions.help()),
-  global("Show / hide completed", ["Mod+o"], "anywhere", () => globalActions.toggleCompleted()),
-  inOutline(global("Show / hide columns", ["Mod+j c"], "anywhere", () => globalActions.toggleColumns())),
-  global("Show this page as a board", ["Mod+j b"], "anywhere", () => toggleBoard()),
+  global("Show / hide completed", [], "anywhere", () => globalActions.toggleCompleted()),
+  inOutline(global("Show / hide columns", [], "anywhere", () => globalActions.toggleColumns())),
+  global("Show this page as a board", [], "anywhere", () => toggleBoard()),
   global("Show this page as a tree", [], "anywhere", () => toggleSideways()),
   global("Show this page as a map", [], "anywhere", () => toggleMap()),
-  withHint("overdue, today and the next 7 days", global("Agenda", ["Mod+j g"], "anywhere", () => openAgenda())),
-  global("Capture…", ["Mod+j n"], "anywhere", () => globalActions.capture()),
-  global("Go to a capture target…", ["Mod+j w"], "anywhere", () => globalActions.goToTarget()),
-  withHint(COPY_LINK_HINT, global("Copy link", ["Mod+j y"], "outsideFields", () => copyLinkToPage())),
-  ...DIGITS.map((digit) => global(`Open bookmark ${digit}` as CommandName, [`Mod+j ${digit}`], "anywhere", () => openBookmark(digit))),
-  global("Open Bookmarks", ["Mod+j 0"], "anywhere", () => openBookmarkList()),
+  withHint("overdue, today and the next 7 days", global("Agenda", [], "anywhere", () => openAgenda())),
+  global("Capture…", [], "anywhere", () => globalActions.capture()),
+  global("Go to a capture target…", [], "anywhere", () => globalActions.goToTarget()),
+  withHint(COPY_LINK_HINT, global("Copy link", [], "outsideFields", () => copyLinkToPage())),
+  ...DIGITS.map((digit) => global(`Open bookmark ${digit}` as CommandName, [], "anywhere", () => openBookmark(digit))),
+  global("Open Bookmarks", [], "anywhere", () => openBookmarkList()),
   global("Bookmark this page", [], "anywhere", () => bookmarkThisPage()),
   global("Edit checks of this page", [], "anywhere", () => editChecksOfPage()),
   global("Edit Insert lists of this page", [], "anywhere", () => editInsertListsOfPage()),
-  global("Undo", ["Mod+z"], "outsideFields", () => globalActions.undo(), true),
-  global("Redo", ["Mod+Shift+z", "Mod+y"], "outsideFields", () => globalActions.redo(), true),
+  global("Undo", [], "outsideFields", () => globalActions.undo(), true),
+  global("Redo", [], "outsideFields", () => globalActions.redo(), true),
   pageKey(["Escape"], "Clear search", "outsideFields", () => globalActions.clearSearch()),
   pageKey(["Enter"], "Mark the first item, or make one", "onPage", () => globalActions.enterPage({ makesAnItem: true })),
   pageKey(["ArrowDown"], "Mark the first item", "onPage", () => globalActions.enterPage({ makesAnItem: false })),
-  pageKey(["Ctrl+n", "Ctrl+p", "Ctrl+f", "Ctrl+b", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "Shift+Tab"], "Mark the first item", "onPage", () => globalActions.markFirstItem()),
-  global("Zoom out", ["Ctrl+["], "outsideFields", () => globalActions.zoomOut()),
-  global("Show the path", ["Mod+j u"], "anywhere", () => globalActions.showPath()),
-  global("Select all items", ["Mod+a"], "inViewer", () => selectShownText(), true),
+  pageKey(["ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "Shift+Tab"], "Mark the first item", "onPage", () => globalActions.markFirstItem()),
+  ...(["Next item", "Previous item", "Forward a character", "Back a character"] as const).map((name) => global(name, [], "onPage", () => globalActions.markFirstItem(), true)),
+  global("Zoom out", [], "outsideFields", () => globalActions.zoomOut()),
+  global("Show the path", [], "anywhere", () => globalActions.showPath()),
+  global("Select all items", [], "inViewer", () => selectShownText(), true),
 ];
 
-let bindings: Binding[] = defaultBindings;
-let lostKeys: LostKeys[] = [];
-let refusedSettings: Refusal[] = [];
-let settingsRead = "[]";
+// ---- the keys set under Settings / Shortcuts --------------------------------------------
+
+type KeysOfCommands = Record<Platform, ReadonlyMap<CommandName, Keys[]>>;
+
+let keysOfCommands: KeysOfCommands = keysOfCommandsIn(readKeyTree(null));
+let treeRead: KeyTree | null = null;
 
 export function followShortcutSettings(doc: Doc): void {
-  const written = shortcutSettingsIn(doc);
-  if (JSON.stringify(written) === settingsRead) return;
-  settingsRead = JSON.stringify(written);
-  const chosen = chooseShortcuts(written, keysOfUnnamedCommands());
-  const applied = applyShortcuts(defaultBindings, chosen.keys, isMac);
-  bindings = applied.bindings;
-  lostKeys = applied.lost;
-  refusedSettings = chosen.refused;
+  const tree = readKeyTree(doc);
+  if (tree === treeRead) return;
+  treeRead = tree;
+  keysOfCommands = keysOfCommandsIn(tree);
 }
 
-function keysOfUnnamedCommands(): string[] {
-  return defaultBindings.filter((binding) => !binding.name && binding.context !== "selection").flatMap((binding) => binding.keys);
+function keysOfCommandsIn(tree: KeyTree): KeysOfCommands {
+  const byCommand = (platform: Platform) => {
+    const keys = new Map<CommandName, Keys[]>();
+    const runs = [...keysOn(tree, platform === "mac" ? "Mac" : "PC")].sort(([a], [b]) => (platform === "mac" ? cmdFirst(a, b) : 0));
+    for (const [pressed, name] of runs) keys.set(name, [...(keys.get(name) ?? []), pressed]);
+    return keys;
+  };
+  return { mac: byCommand("mac"), other: byCommand("other") };
+}
+
+function cmdFirst(a: Keys, b: Keys): number {
+  return Number(a.startsWith("Ctrl+")) - Number(b.startsWith("Ctrl+"));
+}
+
+function keysOf(binding: Binding, on: Platform = platform): string[] {
+  const set = binding.name ? (keysOfCommands[on].get(binding.name) ?? []) : [];
+  return [...binding.keys, ...set];
 }
 
 /** The bindings that mean something in the view shown: the outline's structure keys are not offered on a board, nor the board's in the outline. */
 function bindingsHere(): Binding[] {
   const place = placeShown();
-  return bindings.filter((binding) => binding.where === "any" || binding.where.includes(place));
+  return BINDINGS.filter((binding) => binding.where === "any" || binding.where.includes(place));
 }
 
 function placeShown(): Place {
   return treeWithColumnsShown() ? "columns" : shownView();
 }
 
-/**
- * "Mod" is Ctrl or ⌘ alike; "Ctrl" bindings are for the Ctrl key itself, as
- * Emacs habits expect. On a Mac the Ctrl key is free, so its bindings come
- * first. Elsewhere Ctrl is Mod, and a Ctrl binding only gets the keys no Mod
- * binding wants, so Ctrl-F stays search and Ctrl-B bold.
- */
 export function bindingFor<C extends Binding["context"]>(event: KeyboardEvent, context: C, on: Platform = platform): BindingIn<C> | null {
-  const keys = keyString(event);
-  if (!pressesCtrlItself(event)) return bindingForKeys(keys, context);
-  const ctrlKeys = keys.replace(/^Mod\+/, "Ctrl+");
-  if (on === "mac") return bindingForKeys(ctrlKeys, context) ?? bindingForKeys(keys, context);
-  return isShadowed(ctrlKeys, on) ? bindingForKeys(keys, context) : (bindingForKeys(keys, context) ?? bindingForKeys(ctrlKeys, context));
+  return bindingForKeys(keyString(event), context, on);
 }
 
-function pressesCtrlItself(event: KeyboardEvent): boolean {
-  return event.ctrlKey && !event.metaKey;
-}
-
-function isShadowed(keys: string, on: Platform = platform): boolean {
-  if (on === "mac" || !keys.startsWith("Ctrl+")) return false;
-  const asMod = keys.replace(/^Ctrl\+/, "Mod+");
-  return bindings.some((binding) => binding.keys.includes(asMod));
-}
-
-export function bindingForKeys<C extends Binding["context"]>(keys: string, context: C): BindingIn<C> | null {
-  const found = bindingsHere().find((binding) => binding.context === context && binding.keys.includes(keys));
+export function bindingForKeys<C extends Binding["context"]>(keys: string, context: C, on: Platform = platform): BindingIn<C> | null {
+  const found = bindingsHere().find((binding) => binding.context === context && keysOf(binding, on).includes(keys));
   return (found as BindingIn<C> | undefined) ?? null;
 }
 
+// ---- naming a press as the rows name it ----------------------------------------------------
+
+/** A press as a chord of rows: Ctrl, Cmd and Alt held, then the key, named by the character it types. */
 export function keyString(event: KeyboardEvent): string {
-  const key = baseKey(event);
-  const isSymbol = key.length === 1 && !/[a-z0-9]/.test(key);
-  const parts: string[] = [];
-  if (event.ctrlKey || event.metaKey) parts.push("Mod");
-  if (event.altKey) parts.push("Alt");
-  if (event.shiftKey && (!isSymbol || event.code === "Period")) parts.push("Shift");
-  parts.push(key);
-  return parts.join("+");
+  const held = [event.ctrlKey && "Ctrl", event.metaKey && "Cmd", event.altKey && "Alt"].filter(Boolean);
+  return [...held, keyName(event)].join("+");
 }
 
 /**
- * Letters follow the layout (Ctrl+Z is Z on QWERTZ too). Only when the key
- * does not produce a Latin letter, as on Cyrillic layouts or with Option on
- * a Mac, does the physical key position decide. Brackets fall back to their
- * position because many layouts put them behind AltGr. The period key stays
- * "." with Shift held, so Ctrl-Shift-. reads the same on every layout.
+ * A key is the character the press types, so one row fits every layout:
+ * Shift with a is A, and whatever types 1 is 1. A letter is read from the
+ * key's position only when the press types no Latin letter, as on Cyrillic
+ * layouts or with Option on a Mac. The period and the brackets are read by
+ * their position, as many layouts put them behind AltGr or Shift; / and ?
+ * are read by what they type, as / and ? open search and the help.
  */
-function baseKey(event: KeyboardEvent): string {
-  const typed = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (/^[a-z]$/.test(typed)) return typed;
-  if (event.code.startsWith("Key")) return event.code.slice(3).toLowerCase();
-  if (["[", "]", "/", "?"].includes(typed)) return typed;
-  if (event.code === "BracketLeft") return "[";
-  if (event.code === "BracketRight") return "]";
-  if (event.code === "Period") return ".";
+function keyName(event: KeyboardEvent): string {
+  const shift = event.shiftKey ? "Shift+" : "";
+  const named = event.key === " " ? "Space" : event.key;
+  if (NAMED_KEYS.includes(named)) return shift + named;
+  if (TYPED_WHEREVER_THEY_SIT.includes(event.key)) return event.key;
+  const byPosition = POSITION_OF_CODE[event.code];
+  if (byPosition && !/^[a-z]$/i.test(event.key)) return shift + byPosition;
+  if (/^[a-z]$/i.test(event.key)) return letter(event.key, event.shiftKey);
+  if (event.code.startsWith("Key") && event.code.length === 4) return letter(event.code.slice(3), event.shiftKey);
+  if (event.altKey && /^Digit\d$/.test(event.code)) return event.code.slice(5);
   return event.key;
 }
 
-// ---- the prefix: ⌘J or Ctrl-J, then a key, as C-x in Emacs ----------------------------
+const TYPED_WHEREVER_THEY_SIT = ["/", "?"];
 
-export function isPrefix(event: KeyboardEvent): boolean {
-  return keyString(event) === PREFIX;
+const POSITION_OF_CODE: Record<string, string> = { Period: KEYS_BY_POSITION[0], BracketLeft: KEYS_BY_POSITION[1], BracketRight: KEYS_BY_POSITION[2] };
+
+function letter(key: string, shift: boolean): string {
+  return shift ? key.toUpperCase() : key.toLowerCase();
 }
+
+// ---- sequences: a key under Ctrl or Cmd with keys after it, as C-x in Emacs ---------------------
 
 export function isModifierAlone(event: KeyboardEvent): boolean {
   return ["Shift", "Control", "Meta", "Alt", "AltGraph", "CapsLock"].includes(event.key);
 }
 
-/** The keys pressed so far, with the key just pressed added; holding ⌘ or Ctrl for it means the same, as C-x C-s does. */
 export function extendSequence(sofar: string, event: KeyboardEvent): string {
-  return `${sofar} ${keyString(event).replace(/^Mod\+/, "")}`;
+  return `${sofar} ${keyString(event)}`;
 }
 
 export function sequenceContinues(sofar: string): boolean {
-  return bindingsHere().some((binding) => binding.keys.some((keys) => keys.startsWith(`${sofar} `)));
+  return bindingsHere().some((binding) => keysOf(binding).some((keys) => keys.startsWith(`${sofar} `)));
 }
 
 /** What can follow the keys pressed so far, for the panel shown while it waits. */
 export function keysAfter(sofar: string): { key: string; label: string; needsItem: boolean }[] {
   const listed = new Map<string, { key: string; label: string; needsItem: boolean }>();
   for (const binding of bindingsHere().filter((binding) => binding.context !== "selection")) {
-    for (const keys of binding.keys.filter((keys) => keys.startsWith(`${sofar} `))) {
+    for (const keys of keysOf(binding).filter((keys) => keys.startsWith(`${sofar} `))) {
       const entry = { key: pretty(keys.slice(sofar.length + 1)), label: binding.label, needsItem: binding.context === "editor" };
       const sameCommand = listed.get(`${entry.key} ${entry.label}`);
       listed.set(`${entry.key} ${entry.label}`, sameCommand ? { ...entry, needsItem: sameCommand.needsItem && entry.needsItem } : entry);
@@ -404,27 +406,41 @@ function pretty(keys: string): string {
   return keys.split(" ").map(prettyChord).join(" ");
 }
 
-function prettyChord(keys: string): string {
-  return keys
-    .split("+")
-    .map((part) => {
-      const label =
-        {
-          Mod: isMac ? "⌘" : "Ctrl",
-          Ctrl: isMac ? "⌃" : "Ctrl",
-          Alt: isMac ? "⌥" : "Alt",
-          Shift: "⇧",
-          ArrowUp: "↑",
-          ArrowDown: "↓",
-          ArrowLeft: "←",
-          ArrowRight: "→",
-          Backspace: isMac ? "⌫" : "Backspace",
-          Enter: "Enter",
-          Escape: "Esc",
-        }[part] ?? (part.length === 1 ? part.toUpperCase() : part);
-      return `<kbd>${escape(label)}</kbd>`;
-    })
+const HELD_LABELS: Record<string, string> = { Ctrl: isMac ? "⌃" : "Ctrl", Cmd: "⌘", Alt: isMac ? "⌥" : "Alt", Shift: "⇧" };
+
+const KEY_LABELS: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Backspace: isMac ? "⌫" : "Backspace",
+  Enter: "Enter",
+  Escape: "Esc",
+};
+
+function prettyChord(chord: string): string {
+  return chordLabels(chord)
+    .map((label) => `<kbd>${escape(label)}</kbd>`)
     .join("");
+}
+
+/** Keys as a toast names them, e.g. ⌘J S, or Ctrl J S. */
+export function keysAsText(keys: string): string {
+  return keys
+    .split(" ")
+    .map((chord) => chordLabels(chord).join(isMac ? "" : " "))
+    .join(" ");
+}
+
+function chordLabels(chord: string): string[] {
+  const held: string[] = [];
+  let rest = chord;
+  for (let modifier = /^(Ctrl|Cmd|Alt|Shift)\+(?=.)/.exec(rest); modifier; modifier = /^(Ctrl|Cmd|Alt|Shift)\+(?=.)/.exec(rest)) {
+    held.push(modifier[1]);
+    rest = rest.slice(modifier[0].length);
+  }
+  const shifted = /^[A-Z]$/.test(rest);
+  return [...held.map((each) => HELD_LABELS[each]), ...(shifted ? [HELD_LABELS.Shift] : []), KEY_LABELS[rest] ?? (rest.length === 1 ? rest.toUpperCase() : rest)];
 }
 
 export interface Command {
@@ -507,55 +523,41 @@ export function editorCommands(context: () => EditorContext): Command[] {
     .map((binding) => ({ label: binding.label, shortcut: shortcutFor(binding.label), run: () => binding.run(context()) }));
 }
 
-function shortcutFor(label: string): string {
+/** The first key of a command, as the palettes and the bookmark list show it. */
+export function shortcutFor(label: string): string {
   const typed = bindingsHere().find((binding) => binding.label === label && binding.typed)?.typed;
   if (typed) return `or type <kbd>${escape(typed)}</kbd>`;
-  const keys = bindingsHere().filter((binding) => binding.label === label).flatMap((binding) => usableKeys(binding));
+  const keys = bindingsHere()
+    .filter((binding) => binding.label === label)
+    .flatMap((binding) => keysOf(binding));
   return keys.length ? pretty(keys[0]) : "";
 }
 
-function usableKeys(binding: Binding): string[] {
-  return binding.keys.filter((keys) => !isShadowed(keys));
-}
-
 export function describeKeys(): string {
-  return describeCommands() + describeRefusals() + `<p class="help-how">Set your own under Settings → Shortcuts: an item named as a command is here, with its keys in the key column, e.g. <code>Add a tag</code> with <code>Mod+j g</code>; several keys separated by commas, <code>none</code> to unbind. An item with the property <code>shortcuts: on</code> still works anywhere: one property per command.</p>`;
+  return (
+    describeCommands() +
+    `<p class="help-how">Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. <code>Ctrl → j → g</code> with <code>Agenda</code>; <code>none</code> takes a key away.</p>`
+  );
 }
 
 function describeCommands(): string {
-  const shown = new Map<string, { name?: CommandName; hint?: string; keys: string[] }>();
-  for (const binding of bindingsHere().filter((binding) => !binding.hidden && binding.label && (binding.name || usableKeys(binding).length))) {
+  const shown = new Map<string, { hint?: string; keys: string[] }>();
+  for (const binding of bindingsHere().filter((binding) => !binding.hidden && binding.label && (binding.name || keysOf(binding).length))) {
     const row = shown.get(binding.label) ?? { keys: [] };
-    row.name ??= binding.name;
     row.hint ??= binding.hint;
-    row.keys.push(...usableKeys(binding).filter((keys) => !row.keys.includes(keys)));
+    row.keys.push(...keysOf(binding).filter((keys) => !row.keys.includes(keys)));
     shown.set(binding.label, row);
   }
-  return [...shown]
-    .map(([label, { name, hint, keys }]) => `<div class="help-label">${escape(label)}${hintShown(hint)}${name ? lostKeysShown(name) : ""}</div><div class="help-keys">${keysShown(keys)}</div>`)
-    .join("");
+  return [...shown].map(([label, { hint, keys }]) => `<div class="help-label">${escape(label)}${hintShown(hint)}</div><div class="help-keys">${keysShown(keys)}</div>`).join("");
 }
 
 function hintShown(hint: string | undefined): string {
   return hint ? ` <span class="help-hint">${escape(hint)}</span>` : "";
 }
 
-function lostKeysShown(name: CommandName): string {
-  return lostKeys
-    .filter((each) => each.name === name)
-    .map((each) => `<div class="help-note">${pretty(each.keys)} now runs ${escape(each.to)}</div>`)
-    .join("");
-}
-
 function keysShown(keys: string[]): string {
   if (keys.length === 0) return `<span class="help-or">none</span>`;
-  return keys.slice(0, 2).map(pretty).join(`<span class="help-or">or</span>`);
-}
-
-function describeRefusals(): string {
-  if (refusedSettings.length === 0) return "";
-  const rows = refusedSettings.map(({ name, keys, reason }) => `<li><code>${escape(name)}: ${escape(keys)}</code> ${escape(reason)}</li>`);
-  return `<div class="help-refused"><h3>Not used from your shortcuts</h3><ul>${rows.join("")}</ul></div>`;
+  return keys.map(pretty).join(`<span class="help-or">or</span>`);
 }
 
 const STARTS_EDITING: CommandName[] = ["Add or leave a note", "New first child", "Link to an item", "Mirror here", "Insert from a list…", "Insert a date…"];

@@ -3,8 +3,7 @@ import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
 import { FORMULA_EXAMPLES, FormulaExample, formulaHelpHtml, withExampleLinkingItsOwnItems } from "./formulaHelp";
-import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlone, isPrefix, keyCommands, keysAfter, prettySequence, runSequenceOnMark, sequenceContinues, extendSequence } from "./keys";
-import { PREFIX } from "./shortcuts";
+import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlone, keyCommands, keyString, keysAfter, keysAsText, prettySequence, runSequenceOnMark, sequenceContinues, extendSequence } from "./keys";
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canBeQuoted, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
@@ -159,7 +158,7 @@ function isOutsideOverlays(target: FocusTarget): boolean {
 function bindGlobalKeys(): void {
   window.addEventListener("keydown", (event) => runPrefixedKeys(event), true);
   window.addEventListener("keyup", () => (heldAfterSequence = null), true);
-  const cancelPrefix = () => waitingAfterPrefix && stopWaitingAfterPrefix();
+  const cancelPrefix = () => waitingInSequence && stopWaitingInSequence();
   window.addEventListener("blur", cancelPrefix);
   document.addEventListener("mousedown", cancelPrefix, true);
   document.addEventListener("focusin", cancelPrefix, true);
@@ -176,10 +175,10 @@ function bindGlobalKeys(): void {
   });
 }
 
-// ---- the prefix key: ⌘J / Ctrl-J, then a letter ------------------------------------------
+// ---- sequences: a key under Ctrl or Cmd, then the keys under it -------------------------------
 
-let waitingAfterPrefix = false;
-let keysSoFar = PREFIX;
+let waitingInSequence = false;
+let keysSoFar = "";
 let panelTimer: number | undefined;
 
 /** The key that finished a sequence, while it is held: its repeats neither type nor run it again. */
@@ -188,34 +187,36 @@ let heldAfterSequence: string | null = null;
 /*
  * On the window in the capture phase, so it sees the key before the editor
  * and the completion list; a click, another field or another window cancels
- * the wait, so a stray ⌘J cannot turn a later letter into a command.
+ * the wait, so a stray Ctrl J cannot turn a later letter into a command.
  */
 function runPrefixedKeys(event: KeyboardEvent): void {
-  if (event.isComposing || (waitingAfterPrefix && isModifierAlone(event))) return;
-  const repeatOfHeld = event.repeat && (event.code === heldAfterSequence || (waitingAfterPrefix && isPrefix(event)));
-  if (!repeatOfHeld && !waitingAfterPrefix && !(isPrefix(event) && isOutsideOverlays(focusTarget(event.target)))) return;
+  if (event.isComposing || (waitingInSequence && isModifierAlone(event))) return;
+  const chord = keyString(event);
+  const repeatOfHeld = event.repeat && (event.code === heldAfterSequence || (waitingInSequence && keysSoFar.split(" ").at(-1) === chord));
+  const startsSequence = !waitingInSequence && sequenceContinues(chord) && isOutsideOverlays(focusTarget(event.target));
+  if (!repeatOfHeld && !waitingInSequence && !startsSequence) return;
   event.preventDefault();
   event.stopPropagation();
   if (repeatOfHeld) return;
-  if (!waitingAfterPrefix) return waitAfterKeys(PREFIX);
-  if (event.key === "Escape") return stopWaitingAfterPrefix();
+  if (!waitingInSequence) return waitAfterKeys(chord);
+  if (event.key === "Escape") return stopWaitingInSequence();
   const keys = extendSequence(keysSoFar, event);
   if (!bindingForKeys(keys, "editor") && !bindingForKeys(keys, "global") && sequenceContinues(keys)) return waitAfterKeys(keys);
-  stopWaitingAfterPrefix();
+  stopWaitingInSequence();
   heldAfterSequence = event.code;
   runSequence(keys, event.target);
 }
 
 function waitAfterKeys(keys: string): void {
-  waitingAfterPrefix = true;
+  waitingInSequence = true;
   keysSoFar = keys;
   window.clearTimeout(panelTimer);
   prefixPanel().hidden = true;
   panelTimer = window.setTimeout(showKeysAfterPrefix, 400);
 }
 
-function stopWaitingAfterPrefix(): void {
-  waitingAfterPrefix = false;
+function stopWaitingInSequence(): void {
+  waitingInSequence = false;
   window.clearTimeout(panelTimer);
   prefixPanel().hidden = true;
 }
@@ -231,7 +232,12 @@ function runSequence(keys: string, target: EventTarget | null): void {
   const forPage = bindingForKeys(keys, "global");
   if (forPage && reaches(forPage.reach, focusTarget(target))) forPage.run();
   else if (forItem) toast(`${forItem.label} works while editing an item`);
-  else toast(`Nothing follows ${isMac ? "⌘J" : "Ctrl J"} with ${keys.slice(keys.indexOf(" ") + 1)}; pause after ${isMac ? "⌘J" : "Ctrl J"} to see what does`);
+  else toast(nothingFollows(keys));
+}
+
+function nothingFollows(keys: string): string {
+  const first = keysAsText(keys.slice(0, keys.lastIndexOf(" ")));
+  return `Nothing follows ${first} with ${keysAsText(keys.slice(keys.lastIndexOf(" ") + 1))}; pause after ${first} to see what does`;
 }
 
 function showKeysAfterPrefix(): void {

@@ -173,13 +173,13 @@ describe("Plugins", () => {
 });
 
 describe("Shortcuts", () => {
-  it("is made fourth under Settings, with key as its columns and About Shortcuts first", () => {
+  it("is made fourth under Settings, with command as its columns and About Shortcuts first", () => {
     const doc = withSettingsItems(plainOutline().doc);
     expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS]);
-    expect(doc.items[SHORTCUTS]).toMatchObject({ text: "Shortcuts", parent: SETTINGS_ITEM, children: [SHORTCUTS_ABOUT] });
-    expect(doc.items[SHORTCUTS].properties.columns).toBe("key");
+    expect(doc.items[SHORTCUTS]).toMatchObject({ text: "Shortcuts", parent: SETTINGS_ITEM, children: [SHORTCUTS_ABOUT, "key.Ctrl", "key.Cmd"] });
+    expect(doc.items[SHORTCUTS].properties.columns).toBe("command");
     expect(doc.items[SHORTCUTS_ABOUT]).toMatchObject({ text: "About Shortcuts", collapsed: true });
-    expect(doc.items[`${SHORTCUTS_ABOUT}-1-1`].text).toBe("Add an item here named as a command, such as Add a tag, and write its keys in the key column");
+    expect(doc.items[`${SHORTCUTS_ABOUT}-1-1`].text).toBe("Each row is one piece: Ctrl, Cmd or Alt, a key, or Mac or PC");
   });
 
   it("is refused deletion and leaving Settings, and put back when renamed or completed", () => {

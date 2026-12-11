@@ -668,7 +668,7 @@ test("a key pressed right after a bullet click acts on the page the click zoomed
     bullet.dispatchEvent(new PointerEvent("pointerdown", pointer));
     bullet.dispatchEvent(new PointerEvent("pointerup", pointer));
     for (const key of ["j", "b"]) {
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, ctrlKey: key === "j", metaKey: key === "j", bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, ctrlKey: key === "j", bubbles: true, cancelable: true }));
     }
   });
   await expect(page.locator(".board-column")).toHaveCount(2);
@@ -1252,7 +1252,8 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
     });
   }
 
-  test("Ctrl-N in a leaf of a Tree page puts the caret in the node below", async ({ page }) => {
+  test("Ctrl-N in a leaf of a Tree page on a Mac puts the caret in the node below", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
     await openPlan(page, "tree");
     await clickEnd(page, "b");
     await page.keyboard.press("Control+n");

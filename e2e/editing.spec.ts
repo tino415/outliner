@@ -81,7 +81,8 @@ test.describe("keyboard editing", { tag: "@keys" }, () => {
     expect(await caret(page)).toEqual({ text: "three", offset: 0 });
   });
 
-  test("Ctrl-N and Ctrl-P walk to the next and previous item, as in Emacs", async ({ page }) => {
+  test("Ctrl-N and Ctrl-P walk to the next and previous item on a Mac, as in Emacs", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
     await freshOutline(page, "one\n  two\nthree");
     await clickEnd(page, "one");
     await page.keyboard.press("Control+n");
@@ -247,9 +248,9 @@ test.describe("selecting several items", { tag: "@keys" }, () => {
     await page.keyboard.press("ControlOrMeta+a");
     await expect(page.locator(".item.selected")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+a");
-    await expect(page.locator(".item.selected")).toHaveCount(12);
+    await expect(page.locator(".item.selected")).toHaveCount(14);
     await page.keyboard.press("Backspace");
-    await expect(page.locator(".tree .item")).toHaveCount(9);
+    await expect(page.locator(".tree .item")).toHaveCount(11);
     await expect(page.locator("#toast")).toContainText("Settings stays");
   });
 
@@ -257,7 +258,7 @@ test.describe("selecting several items", { tag: "@keys" }, () => {
     await freshOutline(page, "a\n  a1\nb");
     await page.locator("#menu-button").click();
     await page.getByRole("button", { name: "Clear this page" }).click();
-    await expect(page.locator(".tree .item")).toHaveCount(9);
+    await expect(page.locator(".tree .item")).toHaveCount(11);
     await page.locator("#toast button").click();
     await expectOutline(page, "a\n  a1\nb");
   });
@@ -370,7 +371,7 @@ test.describe("zoom and search", { tag: "@keys" }, () => {
     await expect(page.locator(".palette-modes .active")).toHaveText("Commands");
   });
 
-  test("Ctrl-J then a letter runs a command, a pause shows what can follow, and Ctrl-J twice jumps to an item", async ({ page }) => {
+  test("Ctrl-J then a letter runs a command, a pause shows what can follow, and Ctrl-J then j jumps to an item", async ({ page }) => {
     await freshOutline(page, "task\nother");
     await clickEnd(page, "task");
     await page.keyboard.press("ControlOrMeta+j");
@@ -382,7 +383,7 @@ test.describe("zoom and search", { tag: "@keys" }, () => {
 
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.locator("#prefix-keys")).toContainText("Add a tag");
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("j");
     await expect(page.locator("#prefix-keys")).toBeHidden();
     await expect(page.locator(".palette-modes .active")).toHaveText("Items");
   });

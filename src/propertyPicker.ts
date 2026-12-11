@@ -15,6 +15,8 @@ import { pickDate } from "./datePicker";
 import { onlyUrl } from "./inline";
 import { goToTargetOfItem } from "./capturing";
 import { setQuery } from "./navigation";
+import { COMMAND_KEY, NO_COMMAND, isUnderShortcuts } from "./keyTree";
+import { COMMAND_NAMES } from "./shortcuts";
 
 /*
  * Setting a property without typing it (doc/adr/0032): pick a key, then a
@@ -92,7 +94,7 @@ export function chooseValue(id: ItemId, key: string): void {
   const current = doc().items[id]?.properties[key];
   const check = checksFor(doc(), id).get(key);
   if (isDateProperty(key) || check?.type.kind === "date") return chooseDate(id, key, current);
-  const listed = check?.type.kind === "oneOf" ? check.type.values : null;
+  const listed = check?.type.kind === "oneOf" ? check.type.values : commandsFor(id, key);
   openPalette<Choice>({
     placeholder: `${key}: ${current ?? "value…"}`,
     hint: check ? describeCheck(doc(), check) : hintFor(key),
@@ -113,6 +115,11 @@ export function chooseValue(id: ItemId, key: string): void {
       else writeChecked(id, key, value);
     },
   });
+}
+
+/** A key row under Settings / Shortcuts runs one command, or none to take the key away. */
+function commandsFor(id: ItemId, key: string): string[] | null {
+  return key === COMMAND_KEY && isUnderShortcuts(doc(), id) ? [...COMMAND_NAMES, NO_COMMAND] : null;
 }
 
 function openValue(value: string): void {

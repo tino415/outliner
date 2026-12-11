@@ -16,8 +16,9 @@ is gitignored.
   `renderItem`, or the row will not be rebuilt. A change that edits the DOM
   directly instead of rendering goes through `commitShownEdit`, never bare
   history commits.
-- Shortcuts live in one table in `src/keys.ts`: editor, selection and global
-  bindings. Global ones say where they apply (`reach`) instead of being
+- Commands live in one table in `src/keys.ts`: editor, selection and global
+  bindings; the keys that run them are rows under Settings / Shortcuts, the
+  defaults in `src/keyTree.ts`. Global ones say where they apply (`reach`) instead of being
   special-cased in the handler.
 - Item text is raw text with markdown markers kept in the DOM
   (doc/adr/0003). `renderInline` output must have the raw text as its
@@ -103,6 +104,6 @@ is gitignored.
 - Settings that belong to the outline (column specs) live in the outline as
   `:key: value` lines, so they sync and the CLI sees them; settings of one
   device (theme, the Columns switch) live in `Prefs`.
-- "Mod" in `src/keys.ts` is Ctrl or ⌘ alike; "Ctrl" bindings are the Ctrl
-  key itself (Emacs habits on a Mac). Ctrl-N cannot be taken from Chrome on
-  Linux or Windows.
+- A default key is a row under Ctrl and one under Cmd, which is ⌘ and runs
+  on a Mac only; a `Mac` row under a Ctrl key gives a Mac its Emacs habit.
+  Ctrl-N, T and W cannot be taken from Chrome on Linux or Windows.

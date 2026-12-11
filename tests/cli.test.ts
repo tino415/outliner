@@ -659,6 +659,16 @@ describe("outline CLI", () => {
     expect(await outline("show capture-templates")).toContain("- About Capture templates");
   });
 
+  it("lists the default rows of Shortcuts, and saves one set by outline set", async () => {
+    await outline("show");
+    expect(await outline("show key.Ctrl.b")).toMatch(/^- b\n {2}:command: Bold\n {2}- Mac\n {4}:command: Back a character$/);
+    expect(store.changesAfter(0).some((each) => each.item.startsWith("key."))).toBe(false);
+    await outline("set key.Ctrl.b command Italic");
+    const saved = store.changesAfter(0).filter((each) => each.item === "key.Ctrl.b");
+    expect(saved.find((each) => each.field === "prop:command")?.value).toBe("Italic");
+    expect(await outline("show key.Ctrl.b")).toContain(":command: Italic");
+  });
+
   it("makes Plugins under Settings and refuses to remove or rename it", async () => {
     await outline("show");
     expect(await outline("show plugins")).toMatch(/^- Plugins\n {2}:columns: plugin\n {2}- About Plugins\n/);

@@ -13,7 +13,7 @@ export type Destination = { zoom: ItemId } | { url: string };
 
 export interface Bookmark {
   child: ItemId;
-  /** 1..9, from the child's `key` property: Mod+J and that digit open it. */
+  /** 1..9, from the child's `key` property: Ctrl-J or ⌘J and that digit open it. */
   digit: number | null;
   destination: Destination;
 }

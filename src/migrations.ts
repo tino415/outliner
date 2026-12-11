@@ -1,4 +1,6 @@
-import { Doc, ItemId, SHORTCUTS, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
+import { Doc, Item, ItemId, SHORTCUTS, isAboutItem, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
+import { COMMAND_KEY, KEYS_BY_POSITION, NAMED_KEYS, NO_COMMAND, defaultShortcutRows, pathTakesACommand, shortcutRowId } from "./keyTree";
+import { isCommandName } from "./shortcuts";
 import { problemWith } from "./checks";
 import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica";
 
@@ -13,7 +15,7 @@ import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica
 
 export type Migration = (doc: Doc) => Doc;
 
-export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown];
+export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown, shortcutRowsAsKeyTree];
 
 export const SCHEMA = MIGRATIONS.length;
 
@@ -123,6 +125,133 @@ const NAME_OF_OLD_ID: ReadonlyMap<string, string> = new Map([
   ["edit-checks", "Edit checks of this page"],
   ["edit-insert-lists", "Edit Insert lists of this page"],
 ]);
+
+/**
+ * Migration 3: a Settings / Shortcuts row naming a command with keys in its key
+ * column becomes rows of the key tree, and the keys the command came with are
+ * set to none, as the keys written replaced them (doc/adr/0106). A row whose
+ * keys cannot be read as rows is left as it was.
+ */
+export function shortcutRowsAsKeyTree(doc: Doc): Doc {
+  const shortcuts = doc.items[SHORTCUTS];
+  if (!shortcuts) return doc;
+  const items: Record<ItemId, Item> = { ...doc.items };
+  if (shortcuts.properties.columns === OLD_COLUMN) items[SHORTCUTS] = { ...shortcuts, properties: { ...shortcuts.properties, columns: COMMAND_KEY } };
+  const written = shortcuts.children.flatMap((id) => {
+    const row = doc.items[id];
+    const keys = row && !isAboutItem(id) ? pathsOfOldKeys(row.properties[OLD_COLUMN] ?? "") : null;
+    return row && keys && isCommandName(row.text.trim()) ? [{ row, name: row.text.trim(), keys }] : [];
+  });
+  const named = written.filter(({ name }, index) => written.findIndex((other) => other.name === name) === index);
+  const placed = withPathsFree(named);
+  for (const { name } of placed) for (const [id, row] of defaultShortcutRows()) if (row.properties[COMMAND_KEY] === name) setCommandAt(items, id, NO_COMMAND);
+  for (const { name, keys } of placed) for (const path of keys) setCommandAt(items, rowAtPath(items, path), name);
+  for (const { row, name } of written) if (placed.some((each) => each.name === name)) removeOldRow(items, row);
+  return { ...doc, items };
+}
+
+/** Each command keeps the paths that can hold it and no earlier command took; a command whose keys all went that way keeps its old row and its default keys. */
+function withPathsFree<T extends { keys: string[][] }>(named: T[]): T[] {
+  const taken = new Set<ItemId>();
+  const isFree = (path: string[]) => pathTakesACommand(path) && !taken.has(shortcutRowId(path));
+  return named.flatMap((each) => {
+    const keys = each.keys.filter(isFree);
+    keys.forEach((path) => taken.add(shortcutRowId(path)));
+    return keys.length > 0 || each.keys.length === 0 ? [{ ...each, keys }] : [];
+  });
+}
+
+const OLD_COLUMN = "key";
+
+function setCommandAt(items: Record<ItemId, Item>, id: ItemId, command: string): void {
+  const row = items[id] ?? items[rowOfDefault(items, id)];
+  items[id] = { ...row, properties: { ...row.properties, [COMMAND_KEY]: command } };
+}
+
+/** A default row, and the default rows above it, made in the outline where missing. */
+function rowOfDefault(items: Record<ItemId, Item>, id: ItemId): ItemId {
+  const row = defaultShortcutRows().get(id)!;
+  if (row.parent !== SHORTCUTS && !items[row.parent!]) rowOfDefault(items, row.parent!);
+  return putRow(items, { ...row, children: [] });
+}
+
+function rowAtPath(items: Record<ItemId, Item>, path: string[]): ItemId {
+  const id = shortcutRowId(path);
+  if (items[id]) return id;
+  if (defaultShortcutRows().has(id)) return rowOfDefault(items, id);
+  const parent = path.length === 1 ? SHORTCUTS : rowAtPath(items, path.slice(0, -1));
+  return putRow(items, { id, text: path.at(-1)!, note: "", properties: {}, parent, children: [], collapsed: false, completed: false, updated: items[parent].updated });
+}
+
+function putRow(items: Record<ItemId, Item>, row: Item): ItemId {
+  items[row.id] = row;
+  const parent = items[row.parent!];
+  if (!parent.children.includes(row.id)) items[row.parent!] = { ...parent, children: [...parent.children, row.id] };
+  return row.id;
+}
+
+/** The row goes once its keys are rows; a note or rows under it stay, without the key column. */
+function removeOldRow(items: Record<ItemId, Item>, row: Item): void {
+  if (row.note !== "" || row.children.length > 0) {
+    const { [OLD_COLUMN]: _gone, ...kept } = row.properties;
+    items[row.id] = { ...row, properties: kept };
+    return;
+  }
+  delete items[row.id];
+  const parent = items[row.parent!];
+  items[row.parent!] = { ...parent, children: parent.children.filter((child) => child !== row.id) };
+}
+
+/** The paths in the key tree of keys as the key column took them: Mod+j t is Ctrl → j → t and Cmd → j → t; null when one cannot be read. */
+function pathsOfOldKeys(written: string): string[][] | null {
+  if (written.trim().toLowerCase() === NO_COMMAND) return [];
+  const paths = written
+    .split(",")
+    .map((each) => each.trim())
+    .filter(Boolean)
+    .map(pathsOfOldSequence);
+  return paths.length > 0 && paths.every((each) => each !== null) ? (paths as string[][][]).flat() : null;
+}
+
+function pathsOfOldSequence(written: string): string[][] | null {
+  const chords = written.split(/\s+/).map(oldChord);
+  if (chords.some((chord) => chord === null)) return null;
+  const [first, ...rest] = chords as OldChord[];
+  if (!first.mod && !first.ctrl) return null;
+  if (rest.some((chord) => chord.alt)) return null;
+  const after = rest.map((chord) => chord.key);
+  const held = (modifier: string) => [modifier, ...(first.alt ? ["Alt"] : []), first.key, ...after];
+  return first.mod ? [held("Ctrl"), held("Cmd")] : [held("Ctrl")];
+}
+
+interface OldChord {
+  mod: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  key: string;
+}
+
+const OLD_MODIFIERS: Record<string, "mod" | "ctrl" | "alt" | "shift"> = { mod: "mod", cmd: "mod", command: "mod", meta: "mod", ctrl: "ctrl", control: "ctrl", alt: "alt", option: "alt", opt: "alt", shift: "shift" };
+
+const OLD_KEY_NAMES: Record<string, string> = { return: "Enter", esc: "Escape", del: "Delete", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight" };
+
+function oldChord(written: string): OldChord | null {
+  const plus = written.endsWith("++") ? written.length - 2 : written.lastIndexOf("+");
+  const modifiers = (plus < 0 ? [] : written.slice(0, plus).split("+")).map((each) => OLD_MODIFIERS[each.toLowerCase()]);
+  if (modifiers.some((each) => !each) || (modifiers.includes("mod") && modifiers.includes("ctrl"))) return null;
+  const key = pieceOfOldKey(plus < 0 ? written : written.slice(plus + 1), modifiers.includes("shift"));
+  return key ? { mod: modifiers.includes("mod"), ctrl: modifiers.includes("ctrl"), alt: modifiers.includes("alt"), key } : null;
+}
+
+/** A key as a row names it: Shift with a letter is the capital, Shift with a named key or a period or bracket is written before it. */
+function pieceOfOldKey(written: string, shift: boolean): string | null {
+  const named = OLD_KEY_NAMES[written.toLowerCase()] ?? NAMED_KEYS.find((name) => name.toLowerCase() === written.toLowerCase());
+  if (named) return shift ? `Shift+${named}` : named;
+  if ([...written].length !== 1) return null;
+  if (/^[a-z]$/i.test(written)) return shift ? written.toUpperCase() : written.toLowerCase();
+  if (KEYS_BY_POSITION.includes(written)) return shift ? `Shift+${written}` : written;
+  return shift ? null : written;
+}
 
 // ---- stamps --------------------------------------------------------------------------------
 

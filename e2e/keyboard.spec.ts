@@ -55,7 +55,7 @@ test.describe("Ctrl keys elsewhere", { tag: "@phone" }, () => {
     await freshOutline(page, "a");
     await page.keyboard.press("?");
     await expect(page.locator("#help")).toContainText("Next item");
-    await expect(page.locator("#help")).not.toContainText("End of the item");
+    await expect(page.locator("#help-grid .help-label").filter({ hasText: /^End of the item$/ }).locator("+ .help-keys")).toHaveText("none");
   });
 });
 

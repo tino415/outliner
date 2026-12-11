@@ -5,6 +5,7 @@ import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
+import { refusalOfShortcutRow } from "./keyTree";
 import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
 import { escape, itemLabel, renderCode, renderInline, renderItemText, renderNote, shortLabel } from "./inline";
@@ -308,7 +309,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   const foldedCode = code !== null && item.collapsed;
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);
-  const rowProblem = problemInCheckRow(doc(), id);
+  const rowProblem = problemInCheckRow(doc(), id) || refusalOfShortcutRow(doc(), id);
   const sizeLabel = mirror === null ? attachmentSizeLabel(attachment) : "";
   const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""}`;
 

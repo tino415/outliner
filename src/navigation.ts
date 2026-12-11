@@ -3,8 +3,7 @@ import { Candidate, SearchResult, findItems, isPathQuery, pathOf, search } from 
 import { openPalette } from "./palette";
 import { itemNamedBy } from "./itemLink";
 import { plainText } from "./inline";
-import { Command, prettySequence } from "./keys";
-import { PREFIX } from "./shortcuts";
+import { Command, shortcutFor } from "./keys";
 import { Bookmark, bookmarksIn } from "./bookmarks";
 import { goTo } from "./bookmarking";
 import { Focus, doc, filter, isUnder, state, ui } from "./app";
@@ -133,7 +132,7 @@ function candidateOf(id: ItemId): Candidate {
 }
 
 function bookmarkOption(bookmark: Bookmark): JumpOption {
-  const shortcut = bookmark.digit === null ? "" : prettySequence(`${PREFIX} ${bookmark.digit}`);
+  const shortcut = bookmark.digit === null ? "" : shortcutFor(`Open bookmark ${bookmark.digit}`);
   const { destination } = bookmark;
   const label = "zoom" in destination ? doc().items[destination.zoom].text : doc().items[bookmark.child].text;
   const path = "zoom" in destination ? pathOf(doc(), destination.zoom) : [];

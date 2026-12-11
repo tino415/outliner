@@ -43,7 +43,7 @@ Item pickers (jump, Move to, Mirror, Link to) match paths written with
 slashes, as `ID/IEx` for `PayoutID > IEx` (doc/adr/0064).
 Alt-Shift with a letter is left to typing, as many layouts need it.
 
-A page opens with its first item marked and no caret. Closing the ⋯ menu with Escape or a click beside it marks the first item too, so the keys reach the page again. Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B, or the arrows, move the mark, and Tab and Shift-Tab move it as Ctrl-F and Ctrl-B do; Enter edits the item and Escape goes back. While an item is marked, letters and Backspace change nothing: only chords do. Mod-J T on a marked item opens a list of tags: the one you pick is added and the item stays marked (doc/adr/0097).
+A page opens with its first item marked and no caret. Closing the ⋯ menu with Escape or a click beside it marks the first item too, so the keys reach the page again. The arrows move the mark, and so do Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B on a Mac, and Tab and Shift-Tab move it as Ctrl-F and Ctrl-B do; Enter edits the item and Escape goes back. While an item is marked, letters and Backspace change nothing: only chords do. Ctrl-J T on a marked item opens a list of tags: the one you pick is added and the item stays marked (doc/adr/0097).
 
 Typing `/` at the start of a title, or after a space in it, lists the item's
 commands, the way in on a phone (doc/adr/0081). Choosing one deletes the `/`
@@ -60,17 +60,19 @@ first; the rest go behind a button that opens the whole path, as Ctrl-J U
 does (doc/adr/0083). Ctrl-[ zooms out to the parent page.
 
 Shortcuts can be changed in the outline, so the change reaches every
-device. Under Settings / Shortcuts (doc/adr/0096), add an item named as a
-command, by the name the palette and ? show (doc/adr/0102), and write its
-keys in the key column: `Add a tag` with `Mod+j g`, `Zoom in` with `Ctrl+]`,
-several separated by commas, `none` to unbind. Mod is ⌘ on a Mac and Ctrl
-elsewhere. A setting replaces the command's keys and takes them from any
-command that had them. Keys that type, that the browser keeps (Mod-N, T, W),
-copy and paste, or `Mod+j` alone are refused; ? lists what was refused and
-why. From a shell: `outline add "Add a tag" --under shortcuts`, then
-`outline set "Settings/Shortcuts/Add a tag" key "Mod+j g"`. The other way is
-an item anywhere with the property `shortcuts: on` (doc/adr/0040), each other
-property on it a command name of one word and its keys: `Bold: Mod+g`.
+device. Settings / Shortcuts (doc/adr/0096) is a tree of keys
+(doc/adr/0106): each row is one piece, Ctrl, Cmd or Alt, a key, or Mac or
+PC. A key under a modifier is pressed with it, a key under a key after it,
+and the command column names what it runs, by the name the palette and ?
+show (doc/adr/0102); `none` takes the key away. `Ctrl → j → g` with
+`Agenda` opens the Agenda on Ctrl-J, then G. Cmd is ⌘, so its keys work on
+a Mac only. A key is the character it types: `A` is Shift with a, and
+Shift with a key that types nothing is one row, as `Shift+Tab`. A Mac or PC
+row under a key sets what it runs on that machine. Every key the app comes
+with is a row there, saved in the outline only once changed; the keys the
+browser, the clipboard or the caret keep say why in their note. A row that
+cannot be used shows red, with the reason when pointed at. From a shell:
+`outline set key.Ctrl.b command Italic`.
 
 ## Properties and columns
 

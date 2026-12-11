@@ -15,7 +15,10 @@ vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
 vi.mock("../src/render", () => ({ treeWithColumnsShown: () => view.withColumns }));
 vi.mock("../src/columns", () => ({ walkFromText: () => {}, walkBackFromText: () => {} }));
 
-const { bindingFor, bindingForKeys, describeKeys, extendSequence, isPrefix, keyCommands, keyString, keysAfter, sequenceContinues } = await import("../src/keys");
+const { bindingFor, bindingForKeys, describeKeys, extendSequence, followShortcutSettings, keyCommands, keyString, keysAfter, sequenceContinues } = await import("../src/keys");
+const { appendChild, setItemProperty, withSettingsItems } = await import("../src/model");
+const { parseIndentedText } = await import("../src/transfer");
+const { shortcutRowId } = await import("../src/keyTree");
 
 interface Press {
   key: string;
@@ -34,8 +37,8 @@ function press({ key, code, ctrl = false, meta = false, alt = false, shift = fal
 const ctrl = (key: string, code?: string) => press({ key, code, ctrl: true });
 const command = (key: string) => press({ key, meta: true });
 
-describe("Ctrl on Linux and Windows, where Ctrl is Mod", () => {
-  it("gives a Ctrl key to the Mod binding that wants it", () => {
+describe("Ctrl on Linux and Windows", () => {
+  it("gives Ctrl its commands", () => {
     expect(bindingFor(ctrl("b"), "editor", "other")?.label).toBe("Bold");
     expect(bindingFor(ctrl("e"), "editor", "other")?.label).toBe("Code");
     expect(bindingFor(ctrl("a"), "editor", "other")?.label).toBe("Select all items");
@@ -46,26 +49,27 @@ describe("Ctrl on Linux and Windows, where Ctrl is Mod", () => {
     expect(bindingFor(ctrl("f"), "global", "other")?.label).toBe("Search");
   });
 
-  it("gives the Emacs binding the Ctrl keys no Mod binding wants", () => {
-    expect(bindingFor(ctrl("n"), "editor", "other")?.label).toBe("Next item");
+  it("keeps Ctrl-N for the browser, as it opens a window there", () => {
+    expect(bindingFor(ctrl("n"), "editor", "other")).toBeNull();
+    expect(bindingFor(ctrl("n"), "editor", "mac")?.label).toBe("Next item");
   });
 });
 
 describe("Ctrl and ⌘ on a Mac", () => {
-  it("gives the Ctrl key itself to the Emacs bindings", () => {
+  it("gives the Ctrl keys of a Mac row to the Emacs moves", () => {
     expect(bindingFor(ctrl("a"), "editor", "mac")?.label).toBe("Start of the item");
     expect(bindingFor(ctrl("e"), "editor", "mac")?.label).toBe("End of the item");
     expect(bindingFor(ctrl("f"), "editor", "mac")?.label).toBe("Forward a character");
     expect(bindingFor(ctrl("b"), "editor", "mac")?.label).toBe("Back a character");
   });
 
-  it("keeps ⌘ for the Mod bindings", () => {
+  it("gives ⌘ the commands Ctrl has elsewhere", () => {
     expect(bindingFor(command("a"), "editor", "mac")?.label).toBe("Select all items");
     expect(bindingFor(command("b"), "editor", "mac")?.label).toBe("Bold");
     expect(bindingFor(command("f"), "global", "mac")?.label).toBe("Search");
   });
 
-  it("falls back to the Mod binding for a Ctrl key with no Emacs binding", () => {
+  it("leaves a Ctrl key with no Mac row its command", () => {
     expect(bindingFor(ctrl("z"), "editor", "mac")?.label).toBe("Undo");
   });
 });
@@ -83,41 +87,42 @@ describe("moving the mark with Ctrl keys", () => {
   });
 });
 
-describe("the Ctrl-J prefix", () => {
-  it("is Ctrl-J or ⌘J", () => {
-    expect(isPrefix(ctrl("j"))).toBe(true);
-    expect(isPrefix(command("j"))).toBe(true);
-    expect(isPrefix(press({ key: "j" }))).toBe(false);
+describe("sequences", () => {
+  it("start on a key under Ctrl with keys under it, and never on a key alone", () => {
+    expect(sequenceContinues(keyString(ctrl("j")))).toBe(true);
+    expect(sequenceContinues(keyString(ctrl("b")))).toBe(false);
+    expect(sequenceContinues(keyString(press({ key: "j" })))).toBe(false);
   });
 
-  it("keeps waiting while a longer sequence can follow, and runs the date on Mod+j i d", () => {
-    expect(sequenceContinues("Mod+j i")).toBe(true);
-    expect(sequenceContinues("Mod+j i d")).toBe(false);
-    expect(bindingForKeys("Mod+j i", "editor")).toBeNull();
-    expect(bindingForKeys("Mod+j i d", "editor")?.label).toBe("Insert a date…");
-    expect(extendSequence("Mod+j i", press({ key: "d" }))).toBe("Mod+j i d");
-    expect(bindingForKeys("Mod+;", "editor")).toBeNull();
+  it("keeps waiting while a longer sequence can follow, and runs the date on Ctrl+j i d", () => {
+    expect(sequenceContinues("Ctrl+j i")).toBe(true);
+    expect(sequenceContinues("Ctrl+j i d")).toBe(false);
+    expect(bindingForKeys("Ctrl+j i", "editor")).toBeNull();
+    expect(bindingForKeys("Ctrl+j i d", "editor")?.label).toBe("Insert a date…");
+    expect(extendSequence("Ctrl+j i", press({ key: "d" }))).toBe("Ctrl+j i d");
+    expect(bindingForKeys("Ctrl+;", "editor")).toBeNull();
   });
 
-  it("takes the next key with or without Ctrl held", () => {
-    expect(extendSequence("Mod+j", press({ key: "d" }))).toBe("Mod+j d");
-    expect(extendSequence("Mod+j", ctrl("d"))).toBe("Mod+j d");
-    expect(bindingForKeys("Mod+j d", "editor")?.label).toBe("Duplicate item");
+  it("run nothing while Ctrl is still held on the key after it", () => {
+    expect(extendSequence("Ctrl+j", press({ key: "d" }))).toBe("Ctrl+j d");
+    expect(extendSequence("Ctrl+j", ctrl("d"))).toBe("Ctrl+j Ctrl+d");
+    expect(bindingForKeys("Ctrl+j d", "editor")?.label).toBe("Duplicate item");
+    expect(bindingForKeys("Ctrl+j Ctrl+d", "editor")).toBeNull();
   });
 
   it("copies a link to the item being edited, or to the page when no field has the caret", () => {
-    expect(bindingForKeys("Mod+j y", "editor")?.name).toBe("Copy link");
-    expect(bindingForKeys("Mod+j y", "global")?.name).toBe("Copy link");
+    expect(bindingForKeys("Ctrl+j y", "editor")?.name).toBe("Copy link");
+    expect(bindingForKeys("Ctrl+j y", "global")?.name).toBe("Copy link");
   });
 
   it("lists Copy link once after the prefix, usable with no item being edited", () => {
-    expect(keysAfter("Mod+j").filter((entry) => entry.label === "Copy link")).toEqual([{ key: "<kbd>Y</kbd>", label: "Copy link", needsItem: false }]);
+    expect(keysAfter("Ctrl+j").filter((entry) => entry.label === "Copy link")).toEqual([{ key: "<kbd>Y</kbd>", label: "Copy link", needsItem: false }]);
   });
 });
 
 describe("the path of the page", () => {
-  it("shows the path on Mod+j u", () => {
-    expect(bindingForKeys("Mod+j u", "global")?.name).toBe("Show the path");
+  it("shows the path on Ctrl+j u", () => {
+    expect(bindingForKeys("Ctrl+j u", "global")?.name).toBe("Show the path");
   });
 
   it("offers Zoom out as a command with no item being edited", () => {
@@ -126,8 +131,8 @@ describe("the path of the page", () => {
 });
 
 describe("the viewer", () => {
-  it("selects the text shown on Mod+a, and only while a viewer is open", () => {
-    const binding = bindingForKeys("Mod+a", "global");
+  it("selects the text shown on Ctrl+a, and only while a viewer is open", () => {
+    const binding = bindingForKeys("Ctrl+a", "global");
     expect(binding?.name).toBe("Select all items");
     expect(binding?.reach).toBe("inViewer");
   });
@@ -139,9 +144,9 @@ describe("the viewer", () => {
 
 describe("bookmark keys", () => {
   it("opens bookmark 1..9 on the prefix and a digit, and the list on 0", () => {
-    expect(extendSequence("Mod+j", press({ key: "3" }))).toBe("Mod+j 3");
-    expect(bindingForKeys("Mod+j 3", "global")?.name).toBe("Open bookmark 3");
-    expect(bindingForKeys("Mod+j 0", "global")?.name).toBe("Open Bookmarks");
+    expect(extendSequence("Ctrl+j", press({ key: "3" }))).toBe("Ctrl+j 3");
+    expect(bindingForKeys("Ctrl+j 3", "global")?.name).toBe("Open bookmark 3");
+    expect(bindingForKeys("Ctrl+j 0", "global")?.name).toBe("Open Bookmarks");
   });
 
   it("offers Bookmark this page as a command with no key of its own", () => {
@@ -151,12 +156,12 @@ describe("bookmark keys", () => {
 
 describe("keyboard layouts", () => {
   it("follows the letter on QWERTZ, where Z and Y swap places", () => {
-    expect(keyString(ctrl("z", "KeyY"))).toBe("Mod+z");
-    expect(keyString(ctrl("y", "KeyZ"))).toBe("Mod+y");
+    expect(keyString(ctrl("z", "KeyY"))).toBe("Ctrl+z");
+    expect(keyString(ctrl("y", "KeyZ"))).toBe("Ctrl+y");
   });
 
   it("follows the key's position when it types no Latin letter, as on Cyrillic", () => {
-    expect(keyString(ctrl("я", "KeyZ"))).toBe("Mod+z");
+    expect(keyString(ctrl("я", "KeyZ"))).toBe("Ctrl+z");
     expect(bindingFor(ctrl("я", "KeyZ"), "editor", "other")?.label).toBe("Undo");
   });
 
@@ -169,9 +174,15 @@ describe("keyboard layouts", () => {
     expect(bindingFor(press({ key: "?", code: "Slash", shift: true }), "global", "other")?.label).toBe("Show shortcuts");
   });
 
+  it("reads / and ? by what they type, as AZERTY puts them on the period and M", () => {
+    expect(keyString(press({ key: "/", code: "Period", shift: true }))).toBe("/");
+    expect(keyString(press({ key: "?", code: "KeyM", shift: true }))).toBe("?");
+    expect(keyString(press({ key: "/", code: "Period", ctrl: true, shift: true }))).toBe("Ctrl+/");
+  });
+
   it("reads Ctrl-Shift-. as the period key whatever the layout types with Shift there", () => {
     const shiftedPeriod = (key: string) => press({ key, code: "Period", ctrl: true, shift: true });
-    expect(keyString(shiftedPeriod(">"))).toBe("Mod+Shift+.");
+    expect(keyString(shiftedPeriod(">"))).toBe("Ctrl+Shift+.");
     expect(bindingFor(shiftedPeriod(">"), "editor", "other")?.name).toBe("Collapse / expand everything inside");
     expect(bindingFor(shiftedPeriod(":"), "editor", "other")?.name).toBe("Collapse / expand everything inside");
     expect(bindingFor(shiftedPeriod(">"), "editor", "mac")?.name).toBe("Collapse / expand everything inside");
@@ -219,13 +230,13 @@ describe("the view shown", () => {
     expect(describeKeys()).not.toContain("Indent");
   });
 
-  it("puts Send to column… on Mod-J O on a board only, in the palette and the help too", () => {
+  it("puts Send to column… on Ctrl-J O on a board only, in the palette and the help too", () => {
     const labels = () => keyCommands(editing).map((command) => command.label);
-    expect(bindingForKeys("Mod+j o", "editor")).toBeNull();
+    expect(bindingForKeys("Ctrl+j o", "editor")).toBeNull();
     expect(labels()).not.toContain("Send to column…");
     expect(describeKeys()).not.toContain("Send to column…");
     view.shown = "board";
-    expect(bindingForKeys("Mod+j o", "editor")?.name).toBe("Send to column…");
+    expect(bindingForKeys("Ctrl+j o", "editor")?.name).toBe("Send to column…");
     expect(labels()).toContain("Send to column…");
     expect(describeKeys()).toContain("Send to column…");
   });
@@ -248,19 +259,19 @@ describe("the view shown", () => {
     expect(labels()).toContain("Show this page as a board");
   });
 
-  it("makes Tab walk the cells in column view and leaves indenting to Mod-J Tab", () => {
+  it("makes Tab walk the cells in column view and leaves indenting to Ctrl-J Tab", () => {
     expect(bindingFor(tab, "editor", "other")?.label).toBe("Indent");
-    expect(bindingForKeys("Mod+j Tab", "editor")?.label).toBe("Indent");
+    expect(bindingForKeys("Ctrl+j Tab", "editor")?.label).toBe("Indent");
     view.withColumns = true;
     expect(bindingFor(tab, "editor", "other")?.label).toBe("Next cell");
     expect(bindingFor(shiftTab, "editor", "other")?.label).toBe("Previous cell");
-    expect(bindingForKeys("Mod+j Tab", "editor")?.label).toBe("Indent");
-    expect(bindingForKeys("Mod+j Shift+Tab", "editor")?.label).toBe("Outdent");
+    expect(bindingForKeys("Ctrl+j Tab", "editor")?.label).toBe("Indent");
+    expect(bindingForKeys("Ctrl+j Shift+Tab", "editor")?.label).toBe("Outdent");
     expect(bindingForKeys("Tab", "selection")).not.toBeNull();
-    expect(bindingForKeys("Mod+j c", "global")?.label).toBe("Show / hide columns");
+    expect(bindingForKeys("Ctrl+j c", "global")?.label).toBe("Show / hide columns");
   });
 
-  it("lists Next cell on Tab and Indent on Mod-J Tab in the help of column view", () => {
+  it("lists Next cell on Tab and Indent on Ctrl-J Tab in the help of column view", () => {
     view.withColumns = true;
     const rows = describeKeys().split(`<div class="help-label">`);
     const indent = rows.find((each) => each.startsWith("Indent"))!;
@@ -310,5 +321,78 @@ describe("the palette on a mark with columns shown", () => {
     const commands = keyCommands(null, "id").map((command) => command.label);
     expect(commands).not.toContain("Next cell");
     expect(commands).not.toContain("Previous cell");
+  });
+});
+
+describe("naming a press as the rows do", () => {
+  it("names Shift with a letter by the capital, and Shift with a named key as one key", () => {
+    expect(keyString(press({ key: "A", ctrl: true, shift: true }))).toBe("Ctrl+A");
+    expect(keyString(press({ key: "Tab", ctrl: true, shift: true }))).toBe("Ctrl+Shift+Tab");
+    expect(keyString(press({ key: " ", code: "Space", ctrl: true }))).toBe("Ctrl+Space");
+    expect(keyString(press({ key: "k", meta: true, alt: true }))).toBe("Cmd+Alt+k");
+  });
+
+  it("reads a digit by its position while Alt is held, as Alt with a digit types a symbol on a Mac", () => {
+    expect(keyString(press({ key: "¡", code: "Digit1", ctrl: true, alt: true }))).toBe("Ctrl+Alt+1");
+  });
+});
+
+describe("keys set under Settings / Shortcuts", () => {
+  afterEach(() => followShortcutSettings(withSettingsItems(parseIndentedText("Garden"))));
+
+  function withKey(path: string[], command: string): void {
+    const row = path.reduce(
+      ({ doc, id }, piece, depth) => {
+        const known = shortcutRowId(path.slice(0, depth + 1));
+        return doc.items[known] ? { doc, id: known } : appendChild(doc, id, piece);
+      },
+      { doc: withSettingsItems(parseIndentedText("Garden")), id: "shortcuts" },
+    );
+    followShortcutSettings(setItemProperty(row.doc, row.id, "command", command));
+  }
+
+  it("run their command in the editor, on a marked item and outside an item", () => {
+    withKey(["Ctrl", "j", "q"], "Delete item");
+    expect(bindingForKeys("Ctrl+j q", "editor", "other")?.label).toBe("Delete item");
+    expect(bindingForKeys("Ctrl+j q", "selection", "other")?.name).toBe("Delete item");
+    withKey(["Ctrl", "j", "q"], "Agenda");
+    expect(bindingForKeys("Ctrl+j q", "global", "other")?.label).toBe("Agenda");
+  });
+
+  it("take a key from the command that came with it, and none takes it from every command", () => {
+    withKey(["Ctrl", "b"], "Italic");
+    expect(bindingFor(ctrl("b"), "editor", "other")?.label).toBe("Italic");
+    withKey(["Ctrl", "b"], "none");
+    expect(bindingFor(ctrl("b"), "editor", "other")).toBeNull();
+    expect(bindingFor(ctrl("b"), "editor", "mac")?.label).toBe("Back a character");
+  });
+
+  it("run Ctrl → j → s → t on Ctrl+j, s, t and not when Ctrl is held on s", () => {
+    withKey(["Ctrl", "j", "s", "t"], "Show this page as a tree");
+    const released = extendSequence(extendSequence(keyString(ctrl("j")), press({ key: "s" })), press({ key: "t" }));
+    const held = extendSequence(extendSequence(keyString(ctrl("j")), ctrl("s")), press({ key: "t" }));
+    expect(bindingForKeys(released, "global", "other")?.label).toBe("Show this page as a tree");
+    expect(bindingForKeys(held, "global", "other")).toBeNull();
+  });
+
+  it("run Cmd → A on Cmd with Shift and a, and Cmd → 1 on a press that types 1 with Shift held", () => {
+    withKey(["Cmd", "A"], "Agenda");
+    expect(bindingFor(press({ key: "A", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
+    withKey(["Cmd", "1"], "Agenda");
+    expect(bindingFor(press({ key: "1", code: "Digit1", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
+  });
+
+  it("run Ctrl → Shift+Tab on Ctrl with Shift and Tab, and Ctrl → j → Space on Ctrl+j, Space", () => {
+    withKey(["Ctrl", "Shift+Tab"], "Agenda");
+    expect(bindingFor(press({ key: "Tab", ctrl: true, shift: true }), "global", "other")?.label).toBe("Agenda");
+    withKey(["Ctrl", "j", "Space"], "Agenda");
+    expect(bindingForKeys(extendSequence("Ctrl+j", press({ key: " ", code: "Space" })), "global", "other")?.label).toBe("Agenda");
+  });
+
+  it("show in the help and the palette as the new keys", () => {
+    withKey(["Ctrl", "j", "q"], "Bookmark this page");
+    expect(keyCommands(null).find((command) => command.label === "Bookmark this page")?.shortcut).toBe("<kbd>Ctrl</kbd><kbd>J</kbd> <kbd>Q</kbd>");
+    withKey(["Ctrl", "Q"], "Bookmark this page");
+    expect(keyCommands(null).find((command) => command.label === "Bookmark this page")?.shortcut).toBe("<kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Q</kbd>");
   });
 });
