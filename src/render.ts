@@ -402,9 +402,14 @@ export function bulletMark(attachment: boolean, code: boolean, type: NodeType | 
 
 /** A type's own fields on lines under the text; dates stay as written and a click edits the field as a chip would. */
 export function typeFieldsHtml(item: Item, type: NodeType | null): string {
-  return (type?.ownKeys ?? [])
-    .filter((key) => item.properties[key])
-    .map((key) => `<div class="type-field" data-key="${escape(key)}" title="${escape(`${key}: ${item.properties[key]}`)}">${renderInline(item.properties[key], "as text")}</div>`)
+  if (!type) return "";
+  return type.ownKeys
+    .map((key) => {
+      const value = item.properties[key];
+      if (value) return `<div class="type-field ${type.rowClass}" data-key="${escape(key)}" title="${escape(`${key}: ${value}`)}">${type.fieldsAsWritten ? escape(value) : renderInline(value, "as text")}</div>`;
+      const placeholder = type.placeholders?.[key];
+      return placeholder ? `<div class="type-field ${type.rowClass} placeholder" data-key="${escape(key)}" title="${escape(key)}">${escape(placeholder)}</div>` : "";
+    })
     .join("");
 }
 

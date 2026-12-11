@@ -1966,6 +1966,32 @@ body:has(.page.with-board) {
   content: "— ";
 }
 
+/* ---- a query node (doc/adr/0108) ---- */
+
+.query-mark {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--bullet);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.type-field.query {
+  margin-top: 1px;
+  font: 0.78em / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.type-field.query::before {
+  content: none;
+}
+
+.type-field.placeholder {
+  color: var(--faint);
+  font-style: italic;
+}
+
 @media (max-width: 520px) {
   .item.quote > .row .body {
     padding: 2px 8px 3px 10px;

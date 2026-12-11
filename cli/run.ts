@@ -26,7 +26,7 @@ import {
   setNote,
   setText,
 } from "../src/model";
-import { TypedLine, propertiesNotDrawnByType, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
+import { TypedLine, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
 import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, sizeText, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
 import { attachmentTitle } from "../src/attachmentTitle";
@@ -744,7 +744,7 @@ function line(doc: Doc, id: ItemId, depth: number, sizes: Sizes, options: Option
   const pad = "  ".repeat(depth);
   const title = typedTitle(titleWithTags(item), item);
   const text = item.completed ? `~~${title}~~` : title;
-  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(propertiesNotDrawnByType(item)), item.note].filter(Boolean).join("\n");
+  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(propertiesNotInLineForm(item)), item.note].filter(Boolean).join("\n");
   const note = shownNote ? `\n${shownNote.split("\n").map((noteLine) => `${pad}  ${noteLine}`).join("\n")}` : "";
   return `${pad}- ${text}${sizeAfterTitle(doc, id, sizes)}${options.ids ? `  [${id}]` : ""}${note}`;
 }

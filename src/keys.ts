@@ -183,6 +183,7 @@ const BINDINGS: Binding[] = [
   editor("Code language", [], (c) => actions.codeLanguage(c)),
   editor("Move code blocks to children", [], (c) => actions.codeToChildren(c)),
   editor("Quote", [], (c) => actions.quote(c)),
+  editor("Query", [], (c) => actions.query(c)),
   editor("Add a tag", [], (c) => actions.addTag(c)),
   editor("Set a property…", [], (c) => actions.setProperty(c)),
   withHint("Question:, Needs you: …", editor("Set the kind…", [], (c) => actions.setKind(c))),
@@ -505,6 +506,7 @@ const SLASH_ORDER: CommandName[] = [
   "Code language",
   "Move code blocks to children",
   "Quote",
+  "Query",
 ];
 
 /** The commands of the item being edited, the ones typed with a slash first. `context` is read when one runs, as the caret has moved by then. */

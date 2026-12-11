@@ -114,3 +114,4 @@ file that says so.
 105. [The palette acts on the mark or the selection it was opened on](0105-the-palette-acts-on-the-mark-or-the-selection-it-was-opened-on.md) (extends 33 and 97)
 106. [Shortcuts are a tree of keys, each with a command](0106-shortcuts-are-a-tree-of-keys-each-with-a-command.md) (supersedes part of 40 and 96)
 107. [The built-in agenda is removed; a query view lists by date](0107-the-built-in-agenda-is-removed-a-query-view-lists-by-date.md) (supersedes 37)
+108. [A query is a node type; only a query node is a view](0108-a-query-is-a-node-type-only-a-query-node-is-a-view.md) (extends 101, supersedes part of 44)

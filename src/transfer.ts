@@ -5,7 +5,7 @@ import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./n
 import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
 import { SCHEMA, migratedDoc } from "./migrations";
-import { propertiesNotDrawnByType, readTypedLine, typedTitle } from "./nodeTypes";
+import { propertiesNotInLineForm, readTypedLine, typedTitle } from "./nodeTypes";
 
 export function exportJson(doc: Doc): string {
   return JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA, doc }, null, 2);
@@ -63,7 +63,7 @@ export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, ite
     const pad = "  ".repeat(depth);
     const title = typedTitle(titleWithTags(item), item);
     lines.push(`${pad}- ${item.completed ? `~~${title}~~` : title}`);
-    for (const noteLine of [...propertyLines(propertiesNotDrawnByType(item)), ...item.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
+    for (const noteLine of [...propertyLines(propertiesNotInLineForm(item)), ...item.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
     for (const child of item.children) walk(child, depth + 1);
   };
   for (const root of roots) walk(root, 0);
