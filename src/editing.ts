@@ -987,18 +987,13 @@ interface ListPick extends PaletteOption {
   id: ItemId;
 }
 
-/** A query view shows items from all over, where what is added under one would not show. */
-function showsItemsFromAllOver(): boolean {
-  return queryViewShown();
-}
-
 export function canInsertFromList(at: ItemId): boolean {
-  return !showsItemsFromAllOver() && insertListsFor(doc(), at) !== null;
+  return !queryViewShown() && insertListsFor(doc(), at) !== null;
 }
 
 /** Opens the picker over the Insert lists above `at`; a pick adds under `at` what its list says. */
 export function insertFromListOn(at: ItemId): void {
-  if (showsItemsFromAllOver()) return;
+  if (queryViewShown()) return;
   const lists = insertListsFor(doc(), at);
   if (!lists) return void toast("No Insert lists above this item");
   if (refusedAsReadOnly([at], "children")) return;

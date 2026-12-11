@@ -319,8 +319,9 @@ a view.
 :query: #bug OR #todo due:<+7d
 ```
 
-This one lists the overdue items, the coming week and the undated `#todo`
-items, by date:
+This one lists, by date, the open items with a date up to a week from
+today, overdue ones included, and every open `#todo` item. An item sits
+under its next date, which can be further ahead:
 
 ```text
 :query: is:open date:<=+7d OR is:open #todo
