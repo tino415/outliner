@@ -347,12 +347,14 @@ export function keyString(event: KeyboardEvent): string {
  * Shift with a is A, and whatever types 1 is 1. A letter is read from the
  * key's position only when the press types no Latin letter, as on Cyrillic
  * layouts or with Option on a Mac. The period and the brackets are read by
- * their position, as many layouts put them behind AltGr or Shift.
+ * their position, as many layouts put them behind AltGr or Shift; / and ?
+ * are read by what they type, as / and ? open search and the help.
  */
 function keyName(event: KeyboardEvent): string {
   const shift = event.shiftKey ? "Shift+" : "";
   const named = event.key === " " ? "Space" : event.key;
   if (NAMED_KEYS.includes(named)) return shift + named;
+  if (TYPED_WHEREVER_THEY_SIT.includes(event.key)) return event.key;
   const byPosition = POSITION_OF_CODE[event.code];
   if (byPosition && !/^[a-z]$/i.test(event.key)) return shift + byPosition;
   if (/^[a-z]$/i.test(event.key)) return letter(event.key, event.shiftKey);
@@ -360,6 +362,8 @@ function keyName(event: KeyboardEvent): string {
   if (event.altKey && /^Digit\d$/.test(event.code)) return event.code.slice(5);
   return event.key;
 }
+
+const TYPED_WHEREVER_THEY_SIT = ["/", "?"];
 
 const POSITION_OF_CODE: Record<string, string> = { Period: KEYS_BY_POSITION[0], BracketLeft: KEYS_BY_POSITION[1], BracketRight: KEYS_BY_POSITION[2] };
 

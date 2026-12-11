@@ -182,6 +182,14 @@ describe("migration 3", () => {
     expect(oldRows(migrated)).toEqual([]);
   });
 
+  it("leaves a command its keys and its row when none of the keys written can run it", () => {
+    const doc = withShortcutRows([["Bold", "Mod+c, Mod+j"], ["Italic", "Mod+b x"]]);
+    const pc = keysAfter(doc, "PC");
+    expect([pc.get("Ctrl+b"), pc.get("Ctrl+i"), pc.get("Ctrl+c")]).toEqual(["Bold", "Italic", undefined]);
+    expect(oldRows(shortcutRowsAsKeyTree(doc))).toEqual(["Bold", "Italic"]);
+    expect(keysAfter(withShortcutRows([["Bold", "Ctrl+b"]]), "Mac").get("Cmd+b")).toBe("Bold");
+  });
+
   it("takes every key of a command set to none, and removes the row", () => {
     const doc = withShortcutRows([["Bold", "none"]]);
     const migrated = shortcutRowsAsKeyTree(doc);

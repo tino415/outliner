@@ -104,6 +104,6 @@ is gitignored.
 - Settings that belong to the outline (column specs) live in the outline as
   `:key: value` lines, so they sync and the CLI sees them; settings of one
   device (theme, the Columns switch) live in `Prefs`.
-- "Mod" in `src/keys.ts` is Ctrl or ⌘ alike; "Ctrl" bindings are the Ctrl
-  key itself (Emacs habits on a Mac). Ctrl-N cannot be taken from Chrome on
-  Linux or Windows.
+- A default key is a row under Ctrl and one under Cmd, which is ⌘ and runs
+  on a Mac only; a `Mac` row under a Ctrl key gives a Mac its Emacs habit.
+  Ctrl-N, T and W cannot be taken from Chrome on Linux or Windows.

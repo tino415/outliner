@@ -174,6 +174,12 @@ describe("keyboard layouts", () => {
     expect(bindingFor(press({ key: "?", code: "Slash", shift: true }), "global", "other")?.label).toBe("Show shortcuts");
   });
 
+  it("reads / and ? by what they type, as AZERTY puts them on the period and M", () => {
+    expect(keyString(press({ key: "/", code: "Period", shift: true }))).toBe("/");
+    expect(keyString(press({ key: "?", code: "KeyM", shift: true }))).toBe("?");
+    expect(keyString(press({ key: "/", code: "Period", ctrl: true, shift: true }))).toBe("Ctrl+/");
+  });
+
   it("reads Ctrl-Shift-. as the period key whatever the layout types with Shift there", () => {
     const shiftedPeriod = (key: string) => press({ key, code: "Period", ctrl: true, shift: true });
     expect(keyString(shiftedPeriod(">"))).toBe("Ctrl+Shift+.");

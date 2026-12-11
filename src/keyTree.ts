@@ -281,6 +281,7 @@ function placeRefusal(piece: string, { chords, held, under }: Place): string | n
   if (isMachine(piece)) return under && held.length === 0 ? null : "Mac and PC go under a key";
   if (piece === "Alt") return held.length > 0 && !held.includes("Alt") ? null : held.includes("Alt") ? "Ctrl or Cmd comes first, Alt under it" : "Alt goes under Ctrl or Cmd";
   if (isModifier(piece)) return held.length === 0 ? null : "Ctrl or Cmd comes first, Alt under it";
+  if (held.includes("Alt") && [...piece].length === 1) return "Alt with a character types one on some keyboards (⌥ on a Mac, AltGr on Windows)";
   if (first && held.length === 0) return "add it under Ctrl or Cmd";
   if (!first && piece === "Escape") return "Escape cancels the keys before it";
   return null;
@@ -289,13 +290,14 @@ function placeRefusal(piece: string, { chords, held, under }: Place): string | n
 function readKeyRow(items: Doc["items"], row: Item, piece: string, place: Place, keys: Map<Keys, SetKey>, refused: Map<ItemId, string>): void {
   const chord = [...place.held, piece].join("+");
   const pressed = [...place.chords, chord].join(" ");
-  const startsSequence = shortcutRowsUnder(items, row.id).some((child) => !isMachine(child.text.trim()));
+  const after: Place = { chords: [...place.chords, chord], held: [], under: null };
+  const startsSequence = shortcutRowsUnder(items, row.id).some((child) => !isMachine(child.text.trim()) && placeRefusal(child.text.trim(), after) === null);
   const set: SetKey = keys.get(pressed) ?? {};
   keys.set(pressed, set);
   const own = settingOrRefusal(row, startsSequence, KEPT.get(pressed)?.reason);
   if (typeof own === "object" && own !== null) refused.set(row.id, own.refused);
   else set.own = own;
-  readRows(items, row.id, { chords: [...place.chords, chord], held: [], under: { keys: pressed, startsSequence } }, keys, refused);
+  readRows(items, row.id, { ...after, under: { keys: pressed, startsSequence } }, keys, refused);
 }
 
 function readMachineRow(items: Doc["items"], row: Item, machine: Machine, under: { keys: Keys; startsSequence: boolean }, keys: Map<Keys, SetKey>, refused: Map<ItemId, string>): void {
@@ -331,6 +333,19 @@ export function keysOn(tree: KeyTree, machine: Machine): Map<Keys, CommandName> 
   return runs;
 }
 
+/** A path a command can be set on among the default rows: no piece out of place, no key the app keeps, and no default row above it with a command or under it. */
+export function pathTakesACommand(path: readonly string[]): boolean {
+  let place: Place = { chords: [], held: [], under: null };
+  for (const piece of path) {
+    if (placeRefusal(piece, place)) return false;
+    place = isModifier(piece) ? { ...place, held: [...place.held, piece] } : { chords: [...place.chords, [...place.held, piece].join("+")], held: [], under: { keys: "", startsSequence: false } };
+  }
+  const above = path.slice(0, -1).map((_, end) => defaultShortcutRows().get(shortcutRowId(path.slice(0, end + 1))));
+  const row = defaultShortcutRows().get(shortcutRowId(path));
+  const rowsUnder = (row?.children.length ?? 0) > 0;
+  return !isModifier(path.at(-1)!) && (row?.note ?? "") === "" && !rowsUnder && above.every((each) => each?.properties[COMMAND_KEY] === undefined);
+}
+
 export function refusalOfShortcutRow(doc: Doc, id: ItemId): string {
   if (!doc.items[SHORTCUTS] || !isUnderShortcuts(doc, id)) return "";
   return readKeyTree(doc).refused.get(id) ?? "";
@@ -349,5 +364,6 @@ export function compareShortcutRows(a: Item, b: Item): number {
   const [x, y] = [a.text.trim(), b.text.trim()];
   const byLetter = x.toLowerCase() < y.toLowerCase() ? -1 : x.toLowerCase() > y.toLowerCase() ? 1 : 0;
   if (byLetter !== 0) return byLetter;
-  return x === y ? 0 : x === x.toLowerCase() ? -1 : 1;
+  if (x === y) return Number(isDefaultShortcutRow(b.id)) - Number(isDefaultShortcutRow(a.id));
+  return x === x.toLowerCase() ? -1 : 1;
 }

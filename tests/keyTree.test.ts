@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, SHORTCUTS, SHORTCUTS_ABOUT, appendChild, childrenInOrder, isReadOnly, keptNotice, moveTo, remove, setItemProperty, setText, withSettingsItems, withoutKeptAbouts } from "../src/model";
+import { Doc, ItemId, ROOT, SHORTCUTS, SHORTCUTS_ABOUT, appendChild, childrenInOrder, isReadOnly, keptNotice, moveTo, remove, setCollapsed, setItemProperty, setText, withKeptParts, withSettingsItems, withoutKeptAbouts } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { defaultShortcutRows, keysOn, readKeyTree, refusalOfShortcutRow, shortcutRowId } from "../src/keyTree";
 
@@ -56,8 +56,8 @@ describe("a row set by hand", () => {
   it("puts a key under a key after it, and Alt under Ctrl with it", () => {
     const after = withRow(settings(), CTRL_J, "q", "Agenda");
     const alt = withRow(after.doc, CTRL, "Alt");
-    const doc = withRow(alt.doc, alt.id, "k", "Bold").doc;
-    expect([keys(doc, "PC").get("Ctrl+j q"), keys(doc, "PC").get("Ctrl+Alt+k")]).toEqual(["Agenda", "Bold"]);
+    const doc = withRow(alt.doc, alt.id, "F7", "Bold").doc;
+    expect([keys(doc, "PC").get("Ctrl+j q"), keys(doc, "PC").get("Ctrl+Alt+F7")]).toEqual(["Agenda", "Bold"]);
   });
 
   it("takes a key away with none, and sets it on one machine with a Mac or PC row", () => {
@@ -109,6 +109,22 @@ describe("a row that cannot be used", () => {
     expect(refusal({ doc: setItemProperty(settings(), ctrlT, "command", "Bold"), id: ctrlT })).toBe("the browser keeps it for windows and tabs");
   });
 
+  it("refuses a character under Alt, as AltGr types it", () => {
+    const alt = withRow(settings(), CTRL, "Alt");
+    expect(refusal(withRow(alt.doc, alt.id, "q", "Bold"))).toBe("Alt with a character types one on some keyboards (⌥ on a Mac, AltGr on Windows)");
+  });
+
+  it("keeps the command of a key whose row after it cannot be used", () => {
+    const doc = withRow(settings(), CTRL_B, "foo").doc;
+    expect([keys(doc, "PC").get("Ctrl+b"), refusalOfShortcutRow(doc, CTRL_B)]).toEqual(["Bold", ""]);
+  });
+
+  it("refuses a second row of a default key the same way after a reload", () => {
+    const added = withRow(settings(), CTRL, "b", "Italic");
+    const reloaded = withKeptParts(withoutKeptAbouts(added.doc));
+    expect([refusal(added), refusalOfShortcutRow(reloaded, added.id), keys(reloaded, "PC").get("Ctrl+b")]).toEqual(["already set above", "already set above", "Bold"]);
+  });
+
   it("refuses rows under a Mac or PC row", () => {
     const mac = withRow(settings(), CTRL_B, "PC", "Italic");
     expect(refusal(withRow(mac.doc, mac.id, "x"))).toBe("Mac and PC rows hold no rows");
@@ -145,6 +161,10 @@ describe("the default rows in the outline saved", () => {
   it("are none until one is changed, then that row and the rows above it", () => {
     expect(saved(settings())).toEqual([]);
     expect(saved(setItemProperty(settings(), CTRL_B, "command", "Italic")).sort()).toEqual([CTRL, CTRL_B]);
+  });
+
+  it("are none after a row is unfolded", () => {
+    expect(saved(setCollapsed(settings(), CTRL, false))).toEqual([]);
   });
 
   it("are none again once the row is set back to its default", () => {

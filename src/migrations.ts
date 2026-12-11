@@ -1,5 +1,5 @@
 import { Doc, Item, ItemId, SHORTCUTS, isAboutItem, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
-import { COMMAND_KEY, KEYS_BY_POSITION, NAMED_KEYS, NO_COMMAND, defaultShortcutRows, shortcutRowId } from "./keyTree";
+import { COMMAND_KEY, KEYS_BY_POSITION, NAMED_KEYS, NO_COMMAND, defaultShortcutRows, pathTakesACommand, shortcutRowId } from "./keyTree";
 import { isCommandName } from "./shortcuts";
 import { problemWith } from "./checks";
 import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica";
@@ -143,18 +143,22 @@ export function shortcutRowsAsKeyTree(doc: Doc): Doc {
     return row && keys && isCommandName(row.text.trim()) ? [{ row, name: row.text.trim(), keys }] : [];
   });
   const named = written.filter(({ name }, index) => written.findIndex((other) => other.name === name) === index);
-  for (const { name } of named) for (const [id, row] of defaultShortcutRows()) if (row.properties[COMMAND_KEY] === name) setCommandAt(items, id, NO_COMMAND);
-  const set = new Set<ItemId>();
-  for (const { name, keys } of named) {
-    for (const path of keys) {
-      const id = rowAtPath(items, path);
-      if (set.has(id)) continue;
-      set.add(id);
-      setCommandAt(items, id, name);
-    }
-  }
-  for (const { row } of written) removeOldRow(items, row);
+  const placed = withPathsFree(named);
+  for (const { name } of placed) for (const [id, row] of defaultShortcutRows()) if (row.properties[COMMAND_KEY] === name) setCommandAt(items, id, NO_COMMAND);
+  for (const { name, keys } of placed) for (const path of keys) setCommandAt(items, rowAtPath(items, path), name);
+  for (const { row, name } of written) if (placed.some((each) => each.name === name)) removeOldRow(items, row);
   return { ...doc, items };
+}
+
+/** Each command keeps the paths that can hold it and no earlier command took; a command whose keys all went that way keeps its old row and its default keys. */
+function withPathsFree<T extends { keys: string[][] }>(named: T[]): T[] {
+  const taken = new Set<ItemId>();
+  const isFree = (path: string[]) => pathTakesACommand(path) && !taken.has(shortcutRowId(path));
+  return named.flatMap((each) => {
+    const keys = each.keys.filter(isFree);
+    keys.forEach((path) => taken.add(shortcutRowId(path)));
+    return keys.length > 0 || each.keys.length === 0 ? [{ ...each, keys }] : [];
+  });
 }
 
 const OLD_COLUMN = "key";

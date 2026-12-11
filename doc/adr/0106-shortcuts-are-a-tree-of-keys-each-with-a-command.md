@@ -46,12 +46,17 @@ a Mac's own Ctrl keys could not be set apart from ⌘.
   before `A`. Dragging a row among its siblings is refused.
 - The `command` cell opens the value palette with every command and `none`.
 - A row that cannot be used shows red, with the reason when pointed at.
+- A character under Alt is refused, as Alt with it types a character on
+  some keyboards (⌥ on a Mac, AltGr on Windows).
 - Keys without Ctrl or Cmd (Enter, Tab, Shift+Enter, Alt+Shift+↑, `/`, `?`)
   stay in code and have no row.
 - Migration 3 turns each row with a `key` column into tree rows, a Mod key
   under both Ctrl and Cmd, sets the command's own default keys to `none` as
   the old row replaced them, and removes the row, or only its `key` when it
-  has a note or rows under it. Shortcuts' columns become `command`. An item
+  has a note or rows under it. A row none of whose keys can run the command
+  (a kept key, a key that starts a sequence or has a Mac row) stays as it
+  was, and the command keeps its keys. Shortcuts' columns become
+  `command`. An item
   with `shortcuts: on` sets nothing any more.
 
 ## Consequences

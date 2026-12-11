@@ -351,7 +351,7 @@ function defaultRowsSaved(items: Doc["items"]): Set<ItemId> {
 function differsFromDefault(item: Item, row: Item): boolean {
   const keys = Object.keys(item.properties);
   const sameProperties = keys.length === Object.keys(row.properties).length && keys.every((key) => item.properties[key] === row.properties[key]);
-  return item.text !== row.text || item.note !== row.note || item.completed || item.collapsed !== row.collapsed || item.parent !== row.parent || !sameProperties;
+  return item.text !== row.text || item.note !== row.note || item.completed || item.parent !== row.parent || !sameProperties;
 }
 
 /** A write to a kept item's title, note or completion that code does not hold; a sealed note is how a private one syncs. */
