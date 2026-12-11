@@ -43,7 +43,7 @@ file that says so.
 34. [An item's own value may be a formula](0034-an-items-own-value-may-be-a-formula.md)
 35. [The Alt-Shift letters are gone, and the prefix's wait ends](0035-alt-shift-letters-removed-and-the-prefix-wait-ends.md) (prefix wait superseded by 47)
 36. [Dates are ISO text, shown as chips](0036-dates-are-iso-text-shown-as-chips.md) (⌘J ; superseded by 47)
-37. [A built-in agenda lists items by date](0037-a-built-in-agenda-lists-items-by-date.md)
+37. [A built-in agenda lists items by date](0037-a-built-in-agenda-lists-items-by-date.md) (superseded by 107)
 38. [Plugins answer events made in this tab](0038-plugins-answer-events-made-in-this-tab.md) (supersedes part of 30)
 39. [`outline watch` polls the sync endpoint](0039-outline-watch-polls-the-sync-endpoint.md)
 40. [Shortcuts are set on an item in the outline](0040-shortcuts-are-set-on-an-item-in-the-outline.md)
@@ -113,3 +113,4 @@ file that says so.
 104. [Keys follow a tree's drawing and come back to the page after the ⋯ menu](0104-keys-follow-a-trees-drawing-and-come-back-after-the-menu.md) (extends 82 and 97)
 105. [The palette acts on the mark or the selection it was opened on](0105-the-palette-acts-on-the-mark-or-the-selection-it-was-opened-on.md) (extends 33 and 97)
 106. [Shortcuts are a tree of keys, each with a command](0106-shortcuts-are-a-tree-of-keys-each-with-a-command.md) (supersedes part of 40 and 96)
+107. [The built-in agenda is removed; a query view lists by date](0107-the-built-in-agenda-is-removed-a-query-view-lists-by-date.md) (supersedes 37)

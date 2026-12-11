@@ -1,7 +1,6 @@
 import { ItemId, ROOT, ancestors } from "./model";
 import { escape, itemLabel } from "./inline";
 import { doc, state, ui } from "./app";
-import { agendaShown } from "./agenda";
 import { zoomTo } from "./navigation";
 import { pageAbove } from "./board";
 
@@ -61,7 +60,7 @@ export function showPath(): void {
 }
 
 function crumbTrail(): ItemId[] {
-  return agendaShown() ? [ROOT] : ancestors(doc(), state.zoom);
+  return ancestors(doc(), state.zoom);
 }
 
 function levelName(id: ItemId): string {
@@ -101,7 +100,7 @@ function crumbsFit(): boolean {
 
 function fillPathMenu(): void {
   const trail = crumbTrail();
-  const thisPage = agendaShown() ? "Agenda" : levelName(state.zoom);
+  const thisPage = levelName(state.zoom);
   const lines = trail.map((id, depth) => {
     const name = id === ROOT ? `${HOME_ICON}<span>Home</span>` : `<span>${escape(levelName(id))}</span>`;
     return `<button type="button" class="menu-item path-level" data-zoom="${escape(id)}" style="--depth: ${depth}">${name}</button>`;
@@ -120,7 +119,7 @@ function placePathMenu(): void {
 }
 
 function focusParentLine(): void {
-  const parent = agendaShown() ? ROOT : pageAbove(state.zoom);
+  const parent = pageAbove(state.zoom);
   levelLines()
     .find((line) => line.dataset.zoom === parent)
     ?.focus();

@@ -133,7 +133,6 @@ const DEFAULT_KEYS: DefaultKey[] = [
   ...withCtrlOrCmd("o", "Show / hide completed"),
   ...withCtrlOrCmd("j c", "Show / hide columns"),
   ...withCtrlOrCmd("j b", "Show this page as a board"),
-  ...withCtrlOrCmd("j g", "Agenda"),
   ...withCtrlOrCmd("j n", "Capture…"),
   ...withCtrlOrCmd("j w", "Go to a capture target…"),
   ...DIGITS.flatMap((digit) => withCtrlOrCmd(`j ${digit}`, `Open bookmark ${digit}` as CommandName)),

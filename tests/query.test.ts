@@ -128,4 +128,10 @@ describe("a query item", () => {
       ["past", ["Finished 2026-10-02"]],
     ]);
   });
+
+  it("orders a day by the time written, untimed items last", () => {
+    const doc = outline("Lunch 2026-10-19 12:30\nAll day 2026-10-19\nStandup 2026-10-19 9:15");
+    const ids = queryMatches(doc, ROOT, parseQuery("-nothing"), { showCompleted: true });
+    expect(byDate(doc, ids, MONDAY).map(({ ids }) => ids.map((id) => titleWithTags(doc.items[id])))).toEqual([["Standup 2026-10-19 9:15", "Lunch 2026-10-19 12:30", "All day 2026-10-19"]]);
+  });
 });

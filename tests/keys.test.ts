@@ -6,7 +6,6 @@ vi.mock("../src/chrome", () => ({ globalActions: {} }));
 const view = vi.hoisted(() => ({ shown: "tree", withColumns: false }));
 
 vi.mock("../src/board", () => ({ shownView: () => view.shown, toggleBoard: () => {} }));
-vi.mock("../src/agenda", () => ({ openAgenda: () => {} }));
 vi.mock("../src/sideways", () => ({ toggleSideways: () => {} }));
 vi.mock("../src/mapView", () => ({ toggleMap: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
@@ -355,8 +354,8 @@ describe("keys set under Settings / Shortcuts", () => {
     withKey(["Ctrl", "j", "q"], "Delete item");
     expect(bindingForKeys("Ctrl+j q", "editor", "other")?.label).toBe("Delete item");
     expect(bindingForKeys("Ctrl+j q", "selection", "other")?.name).toBe("Delete item");
-    withKey(["Ctrl", "j", "q"], "Agenda");
-    expect(bindingForKeys("Ctrl+j q", "global", "other")?.label).toBe("Agenda");
+    withKey(["Ctrl", "j", "q"], "Show the path");
+    expect(bindingForKeys("Ctrl+j q", "global", "other")?.label).toBe("Show the path");
   });
 
   it("take a key from the command that came with it, and none takes it from every command", () => {
@@ -376,17 +375,17 @@ describe("keys set under Settings / Shortcuts", () => {
   });
 
   it("run Cmd → A on Cmd with Shift and a, and Cmd → 1 on a press that types 1 with Shift held", () => {
-    withKey(["Cmd", "A"], "Agenda");
-    expect(bindingFor(press({ key: "A", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
-    withKey(["Cmd", "1"], "Agenda");
-    expect(bindingFor(press({ key: "1", code: "Digit1", meta: true, shift: true }), "global", "mac")?.label).toBe("Agenda");
+    withKey(["Cmd", "A"], "Show the path");
+    expect(bindingFor(press({ key: "A", meta: true, shift: true }), "global", "mac")?.label).toBe("Show the path");
+    withKey(["Cmd", "1"], "Show the path");
+    expect(bindingFor(press({ key: "1", code: "Digit1", meta: true, shift: true }), "global", "mac")?.label).toBe("Show the path");
   });
 
   it("run Ctrl → Shift+Tab on Ctrl with Shift and Tab, and Ctrl → j → Space on Ctrl+j, Space", () => {
-    withKey(["Ctrl", "Shift+Tab"], "Agenda");
-    expect(bindingFor(press({ key: "Tab", ctrl: true, shift: true }), "global", "other")?.label).toBe("Agenda");
-    withKey(["Ctrl", "j", "Space"], "Agenda");
-    expect(bindingForKeys(extendSequence("Ctrl+j", press({ key: " ", code: "Space" })), "global", "other")?.label).toBe("Agenda");
+    withKey(["Ctrl", "Shift+Tab"], "Show the path");
+    expect(bindingFor(press({ key: "Tab", ctrl: true, shift: true }), "global", "other")?.label).toBe("Show the path");
+    withKey(["Ctrl", "j", "Space"], "Show the path");
+    expect(bindingForKeys(extendSequence("Ctrl+j", press({ key: " ", code: "Space" })), "global", "other")?.label).toBe("Show the path");
   });
 
   it("show in the help and the palette as the new keys", () => {

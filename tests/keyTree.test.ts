@@ -30,10 +30,10 @@ describe("the keys the app comes with", () => {
     expect(keys(null, "PC").get("Ctrl+b")).toBe("Bold");
   });
 
-  it("are rows under Shortcuts, Ctrl → j → g for the Agenda", () => {
+  it("are rows under Shortcuts, Ctrl → j → u for Show the path", () => {
     const doc = settings();
-    expect(doc.items[shortcutRowId(["Ctrl", "j", "g"])]).toMatchObject({ text: "g", parent: CTRL_J, properties: { command: "Agenda" } });
-    expect(keys(doc, "PC").get("Ctrl+j g")).toBe("Agenda");
+    expect(doc.items[shortcutRowId(["Ctrl", "j", "u"])]).toMatchObject({ text: "u", parent: CTRL_J, properties: { command: "Show the path" } });
+    expect(keys(doc, "PC").get("Ctrl+j u")).toBe("Show the path");
   });
 
   it("say in the note of a kept key why the app keeps it", () => {
@@ -54,10 +54,10 @@ describe("the keys the app comes with", () => {
 
 describe("a row set by hand", () => {
   it("puts a key under a key after it, and Alt under Ctrl with it", () => {
-    const after = withRow(settings(), CTRL_J, "q", "Agenda");
+    const after = withRow(settings(), CTRL_J, "q", "Show the path");
     const alt = withRow(after.doc, CTRL, "Alt");
     const doc = withRow(alt.doc, alt.id, "F7", "Bold").doc;
-    expect([keys(doc, "PC").get("Ctrl+j q"), keys(doc, "PC").get("Ctrl+Alt+F7")]).toEqual(["Agenda", "Bold"]);
+    expect([keys(doc, "PC").get("Ctrl+j q"), keys(doc, "PC").get("Ctrl+Alt+F7")]).toEqual(["Show the path", "Bold"]);
   });
 
   it("takes a key away with none, and sets it on one machine with a Mac or PC row", () => {
@@ -68,8 +68,8 @@ describe("a row set by hand", () => {
   });
 
   it("names a key by the character it types, so A is Shift with a", () => {
-    const doc = withRow(settings(), CTRL, "A", "Agenda").doc;
-    expect([keys(doc, "PC").get("Ctrl+A"), keys(doc, "PC").get("Ctrl+a")]).toEqual(["Agenda", "Select all items"]);
+    const doc = withRow(settings(), CTRL, "A", "Show the path").doc;
+    expect([keys(doc, "PC").get("Ctrl+A"), keys(doc, "PC").get("Ctrl+a")]).toEqual(["Show the path", "Select all items"]);
   });
 });
 
@@ -173,6 +173,6 @@ describe("the default rows in the outline saved", () => {
   });
 
   it("are the rows above a row added under a default one", () => {
-    expect(saved(withRow(settings(), CTRL_J, "q", "Agenda").doc).sort()).toEqual([CTRL, CTRL_J]);
+    expect(saved(withRow(settings(), CTRL_J, "q", "Show the path").doc).sort()).toEqual([CTRL, CTRL_J]);
   });
 });

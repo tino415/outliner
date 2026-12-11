@@ -1,6 +1,5 @@
 import { state, doc, ui } from "./app";
 import { Doc, ItemId, isDescendant, isMap } from "./model";
-import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 import { showPageAs } from "./board";
 import { Drop, DropPlaces } from "./bullets";
@@ -18,7 +17,7 @@ import { MapNode, layOutMap } from "./mapLayout";
 export const MAP_LEVELS = 3;
 
 export function mapShown(): boolean {
-  return !agendaShown() && !queryViewShown() && isMap(doc().items[state.zoom]);
+  return !queryViewShown() && isMap(doc().items[state.zoom]);
 }
 
 export function toggleMap(): void {

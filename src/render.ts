@@ -24,7 +24,6 @@ import { pathOf } from "./search";
 import { searchResults } from "./navigation";
 import { renderMenuState } from "./chrome";
 import { today } from "./dates";
-import { agendaShown, renderAgenda } from "./agenda";
 import { queryViewShown, renderQueryView } from "./queryView";
 import { followShortcutSettings } from "./keys";
 import { isMirror, liveMirrorTarget, mirrorBulletTitle, mirrorTextHtml, mirroredChildrenHtml } from "./mirrors";
@@ -54,15 +53,12 @@ export function render(request: FocusRequest): void {
   renderCrumbs();
   renderHead();
   renderColumnsHead();
-  const agenda = agendaShown();
-  const queryView = !agenda && queryViewShown();
-  const listing = agenda || queryView;
-  const board = !listing && boardShown();
-  const sideways = !listing && !board && sidewaysShown();
-  const map = !listing && !board && mapShown();
-  ui.agenda.hidden = !listing;
+  const queryView = queryViewShown();
+  const board = !queryView && boardShown();
+  const sideways = !queryView && !board && sidewaysShown();
+  const map = !queryView && !board && mapShown();
+  ui.listing.hidden = !queryView;
   ui.board.hidden = !board;
-  ui.page.classList.toggle("with-agenda", agenda);
   ui.page.classList.toggle("with-query", queryView);
   ui.page.classList.toggle("with-board", board);
   ui.page.classList.toggle("with-sideways", sideways);
@@ -70,14 +66,12 @@ export function render(request: FocusRequest): void {
   ui.page.classList.toggle("with-map", map);
   ui.tree.classList.toggle("map", map);
   ui.page.classList.toggle("with-searching", board && Boolean(state.results));
-  ui.tree.hidden = board || listing;
-  if (agenda) renderAgenda();
-  else if (queryView) renderQueryView();
+  ui.tree.hidden = board || queryView;
+  if (queryView) renderQueryView();
   else if (board) renderBoard();
   else renderTree();
-  if (!listing) ui.agenda.replaceChildren();
-  if (board || listing) ui.addItem.hidden = ui.columnsHead.hidden = true;
-  if (agenda) document.title = "Agenda · Outliner";
+  if (!queryView) ui.listing.replaceChildren();
+  if (board || queryView) ui.addItem.hidden = ui.columnsHead.hidden = true;
   renderSearchSummary();
   renderMenuState();
   highlightMatches();
@@ -479,9 +473,9 @@ function highlightMatches(): void {
 }
 
 /** Text editors of the visible rows, in reading order: the order arrow keys and selection follow. */
-/** The outline as it is shown: the agenda, the tree, or the board when the page is one. */
+/** The outline as it is shown: a query view's listing, the tree, or the board when the page is one. */
 export function shownOutline(): HTMLElement {
-  if (agendaShown() || queryViewShown()) return ui.agenda;
+  if (queryViewShown()) return ui.listing;
   return boardShown() ? ui.board : ui.tree;
 }
 

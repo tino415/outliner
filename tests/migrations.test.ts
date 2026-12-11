@@ -163,9 +163,9 @@ describe("migration 3", () => {
   });
 
   it("writes a sequence as a key under a key, and a Ctrl row under Ctrl only", () => {
-    const doc = withShortcutRows([["Agenda", "Mod+j q g"], ["Italic", "Ctrl+Shift+k"]]);
+    const doc = withShortcutRows([["Show the path", "Mod+j q g"], ["Italic", "Ctrl+Shift+k"]]);
     const mac = keysAfter(doc, "Mac");
-    expect([mac.get("Ctrl+j q g"), mac.get("Cmd+j q g"), mac.get("Ctrl+j g")]).toEqual(["Agenda", "Agenda", undefined]);
+    expect([mac.get("Ctrl+j q g"), mac.get("Cmd+j q g"), mac.get("Ctrl+j u")]).toEqual(["Show the path", "Show the path", undefined]);
     expect([mac.get("Ctrl+K"), mac.get("Cmd+K"), mac.get("Cmd+i")]).toEqual(["Italic", "Run a command", undefined]);
   });
 

@@ -37,7 +37,7 @@ Ctrl-K (⌘K on a Mac) searches items and commands at once, each command
 with its keys; Tab narrows it to Items or Commands, and Ctrl-Shift-K opens
 it on Commands. Ctrl-J (⌘J) is a prefix, as C-x in Emacs: then T tag,
 P property, K kind, L link, R mirror, ; date, A attach, X private, M move to,
-D duplicate, B board, G agenda, C columns, N capture, W go to a capture target, Y copy a link, U the path of the page,
+D duplicate, B board, C columns, N capture, W go to a capture target, Y copy a link, U the path of the page,
 and J again to jump to an item. Pausing after it shows what can follow; ? lists every shortcut.
 Item pickers (jump, Move to, Mirror, Link to) match paths written with
 slashes, as `ID/IEx` for `PayoutID > IEx` (doc/adr/0064).
@@ -299,30 +299,33 @@ date of the item: `scheduled`, `due` or one in its text) and `is:overdue`
 (open, every date passed).
 
 A time written with a trailing Z, `2026-10-14 9:00Z`, is UTC: its chip shows
-the reader's local time, and the agenda and `date:` search file it under the
+the reader's local time, and query views by date and `date:` search file it under the
 reader's local day. The text and `outline show` keep the UTC form. Without Z
 nothing changes.
-
-## Agenda
-
-⋯ → Agenda (Ctrl-J G) lists, from all over the outline, the open items
-whose dates have passed, then each day of the coming week with the items
-dated on it, then the `#todo` items without a date (doc/adr/0037). An
-item's dates are its `scheduled` and `due` properties and the dates in its
-text. The rows are the items themselves: edit, complete or date them in
-place; the line under each says where it lives and goes there. Keys that
-would move an item in the outline do nothing in the agenda.
 
 ## Query views
 
 An item with a `:query:` property is a view: its page lists the items that
 match from all over the outline, under the path to where they live, in
 place of its children (doc/adr/0044). `:group: date` lists them by date
-instead, as the agenda does. The rows work as in the agenda.
+instead: the open items whose dates have all passed, then each coming day,
+then those without a date, then the completed ones whose dates have
+passed; the line under each row says where it lives and goes there. The
+rows are the items themselves: edit, complete or date them in place. Keys that would move an item in the outline do nothing in
+a view.
 
 ```
 :query: #feature is:open under:"Projects/Outliner" -draft
 :query: #bug OR #todo due:<+7d
+```
+
+This one lists, by date, the open items with a date up to a week from
+today, overdue ones included, and every open `#todo` item. An item sits
+under its next date, which can be further ahead:
+
+```text
+:query: is:open date:<=+7d OR is:open #todo
+:group: date
 ```
 
 Plain words, `#tag`, `is:open`, `is:done`, `is:overdue`, `has:key`,

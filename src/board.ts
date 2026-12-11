@@ -10,7 +10,6 @@ import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { isByTouch } from "./clicks";
-import { agendaShown } from "./agenda";
 import { queryViewShown } from "./queryView";
 import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
 import { isLogbookItem } from "./logbook";
@@ -42,7 +41,7 @@ export function showPageAs(view: View): void {
 }
 
 export function boardShown(): boolean {
-  return !agendaShown() && !queryViewShown() && isBoard(doc().items[state.zoom]);
+  return !queryViewShown() && isBoard(doc().items[state.zoom]);
 }
 
 export function isColumn(id: ItemId): boolean {
