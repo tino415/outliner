@@ -191,13 +191,13 @@ function markedEditor(): HTMLElement | null {
 }
 
 /** The agenda and query views list items from all over and keep their own keys, so nothing is marked there. */
-export function markItem(id: ItemId): boolean {
+export function markItem(id: ItemId, { scroll = true } = {}): boolean {
   const row = rowToMark(id);
   if (!row) return false;
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
   state.selection = { anchor: id, head: id, marked: true };
   paintSelection();
-  row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (scroll) row.scrollIntoView({ block: "nearest", inline: "nearest" });
   return true;
 }
 
@@ -210,15 +210,15 @@ function rowToMark(id: ItemId): HTMLElement | null {
   return itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row") ?? null;
 }
 
-export function markFirstItem(): boolean {
+export function markFirstItem({ scroll = true } = {}): boolean {
   const first = treeEditors()[0];
-  return first !== undefined && markItem(first.dataset.id!);
+  return first !== undefined && markItem(first.dataset.id!, { scroll });
 }
 
 /** With a mouse or a trackpad the keyboard is at hand, so a page shown with no caret marks its first item; a touch screen waits for a key. */
-export function markFirstItemUnderAPointer(): void {
+export function markFirstItemUnderAPointer({ scroll = true } = {}): void {
   if (!matchMedia("(pointer: fine)").matches || state.selection || takesTyping(document.activeElement)) return;
-  markFirstItem();
+  markFirstItem({ scroll });
 }
 
 function takesTyping(element: Element | null): boolean {

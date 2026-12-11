@@ -1229,3 +1229,55 @@ test("on a touch screen Arrow Down keeps the caret above the toolbar", { tag: "@
   const toolbar = (await page.locator("#toolbar").boundingBox())!;
   expect(caret.y + caret.height).toBeLessThanOrEqual(toolbar.y);
 });
+
+test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
+  const plan = (view?: string) => `Plan${view ? ` | :view: ${view}` : ""}\n  Pro: one\n    a\n    b\n  Pro: two\n    c\n  Con: three\n    d\n      deep\n    e`;
+
+  async function openPlan(page: import("@playwright/test").Page, view: string) {
+    await freshOutline(page, plan(view));
+    await page.locator(".row").filter({ hasText: "Plan" }).first().locator(".bullet").click();
+    await expect(page.locator("#title")).toHaveText("Plan");
+  }
+
+  const backgroundOf = (rows: import("@playwright/test").Locator) => rows.first().evaluate((each) => getComputedStyle(each).backgroundColor);
+
+  for (const view of ["tree", "map"]) {
+    test(`after Ctrl-N the marked node of a ${view} page has another background than the rest`, async ({ page }) => {
+      await openPlan(page, view);
+      await expect(page.locator(`#tree.${view === "tree" ? "sideways" : "map"}`)).toBeVisible();
+      await page.keyboard.press("Control+n");
+      await expect(page.locator("#tree .item.marked")).toHaveCount(1);
+      const unmarked = await backgroundOf(page.locator("#tree .item:not(.marked) > .row"));
+      expect(await backgroundOf(page.locator("#tree .item.marked > .row"))).not.toBe(unmarked);
+    });
+  }
+
+  test("Ctrl-N in a leaf of a Tree page puts the caret in the node below", async ({ page }) => {
+    await openPlan(page, "tree");
+    await clickEnd(page, "b");
+    await page.keyboard.press("Control+n");
+    expect((await caret(page)).text).toBe("c");
+  });
+
+  test("closing the ⋯ menu gives the keys back to the page", async ({ page }) => {
+    await freshOutline(page, plan());
+    await page.locator(".row").filter({ hasText: "Plan" }).first().locator(".bullet").click();
+    await page.locator("#menu-button").click();
+    await page.locator("#view-choice").getByRole("radio", { name: "Tree", exact: true }).click();
+    await expect(page.locator("#tree.sideways")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+n");
+    await expect(page.locator("#tree .item.marked")).toHaveCount(1);
+    await expect(page.locator("#menu-button")).not.toBeFocused();
+  });
+
+  test("an item menu opened over the ⋯ menu keeps its focus", async ({ page }) => {
+    await openPlan(page, "tree");
+    await page.locator("#menu-button").click();
+    await row(page, "b").locator(".bullet").click({ button: "right" });
+    await expect(page.locator("#item-menu")).toBeVisible();
+    await expect(page.locator("#menu")).toBeHidden();
+    await expect(page.locator("#item-menu [data-item-action]").first()).toBeFocused();
+    await expect(page.locator("#tree .item.marked")).toHaveCount(0);
+  });
+});

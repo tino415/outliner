@@ -43,7 +43,7 @@ Item pickers (jump, Move to, Mirror, Link to) match paths written with
 slashes, as `ID/IEx` for `PayoutID > IEx` (doc/adr/0064).
 Alt-Shift with a letter is left to typing, as many layouts need it.
 
-A page opens with its first item marked and no caret. Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B, or the arrows, move the mark, and Tab and Shift-Tab move it as Ctrl-F and Ctrl-B do; Enter edits the item and Escape goes back. While an item is marked, letters and Backspace change nothing: only chords do. Mod-J T on a marked item opens a list of tags: the one you pick is added and the item stays marked (doc/adr/0097).
+A page opens with its first item marked and no caret. Closing the ⋯ menu with Escape or a click beside it marks the first item too, so the keys reach the page again. Ctrl-N, Ctrl-P, Ctrl-F and Ctrl-B, or the arrows, move the mark, and Tab and Shift-Tab move it as Ctrl-F and Ctrl-B do; Enter edits the item and Escape goes back. While an item is marked, letters and Backspace change nothing: only chords do. Mod-J T on a marked item opens a list of tags: the one you pick is added and the item stays marked (doc/adr/0097).
 
 Typing `/` at the start of a title, or after a space in it, lists the item's
 commands, the way in on a phone (doc/adr/0081). Choosing one deletes the `/`
@@ -244,7 +244,8 @@ selection work as in the outline. A node shows its title, chips and up to
 three lines of its note, without columns. The round button at a node's right
 edge folds its branch and shows how many children it hides. The arrows go
 across the drawing: up and down in a level, left to the parent, right to the
-first child. Drag a bullet onto a node's upper or lower half to put the item
+first child. Ctrl-N and Ctrl-P go down and up as the arrows do. A marked
+node shows the mark colour, here and on a Map page. Drag a bullet onto a node's upper or lower half to put the item
 before or after it, or onto its right third to make it the last child. The
 page scrolls both ways; on a phone a finger scrolls it and rows take no
 swipes.

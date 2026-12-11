@@ -683,12 +683,14 @@ export const actions = {
   },
 
   nextItem(c: EditorContext): boolean | void {
+    if (sidewaysShown()) return focusNodeAcross(c, "down");
     const next = neighbourEditor(c.editor, 1);
     if (!next) return false;
     focusAtX(next, caretX(c.editor), "top");
   },
 
   previousItem(c: EditorContext): boolean | void {
+    if (sidewaysShown()) return focusNodeAcross(c, "up");
     const previous = neighbourEditor(c.editor, -1);
     if (!previous) return false;
     focusAtX(previous, caretX(c.editor), "bottom");

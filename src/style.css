@@ -3262,6 +3262,10 @@ body.dragging {
   touch-action: auto;
 }
 
+.tree:is(.sideways, .map) .item.marked > .row {
+  background: var(--accent-soft);
+}
+
 .tree:is(.sideways, .map) .item > .row:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
