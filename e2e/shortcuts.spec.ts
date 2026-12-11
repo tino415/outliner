@@ -1,94 +1,88 @@
-import { Page, expect, test } from "@playwright/test";
-import { clickEnd, expectOutline, freshOutline } from "./helpers";
-
-const SETTINGS = `
-Settings
-  Shortcuts | :shortcuts: on; :Bold: Mod+Shift+e; :Code: g; :zoom: Ctrl+]
-task
-`;
+import { Locator, Page, expect, test } from "@playwright/test";
+import { clickEnd, expectOutline, freshOutline, row } from "./helpers";
 
 function helpRow(page: Page, label: string | RegExp) {
   return page.locator("#help-grid .help-label").filter({ hasText: label });
 }
 
-async function addShortcutRow(page: Page, name: string, keys: string) {
-  await page.goto("./#/shortcuts");
-  await expect(page.locator("#title")).toHaveText("Shortcuts");
-  await clickEnd(page, "About Shortcuts");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type(name);
-  await page.keyboard.press("ControlOrMeta+j");
-  await page.keyboard.press("p");
-  await page.keyboard.type("key");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type(keys);
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
-  await page.goto("./#/");
+/** A row by its id: under Shortcuts many rows share a key, as i under Ctrl and under Ctrl → j. */
+function rowWithId(page: Page, id: string) {
+  return page.locator(".row").filter({ has: page.locator(`:scope > .body > .text[data-id="${id}"]`) });
 }
 
-test("a shortcut set in the outline replaces the command's default keys", async ({ page }) => {
+function commandCell(target: Locator) {
+  return target.locator(`.cell[data-key="command"]`);
+}
+
+/** A row added after the row `after` on the page of `parent`, its command picked in its cell. */
+async function addKeyRow(page: Page, parent: string, after: string, key: string, command?: string) {
+  await page.goto(`./#/${parent}`);
+  await page.locator(`.text[data-id="${after}"]`).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(key);
+  await page.keyboard.press("Escape");
+  if (command === undefined) return;
+  const added = rowWithId(page, (await page.locator(".item.marked > .row > .body > .text").getAttribute("data-id"))!);
+  await commandCell(added).click();
+  await page.keyboard.type(command);
+  await page.keyboard.press("Enter");
+  await expect(commandCell(added)).toHaveText(command);
+}
+
+test("g added under Ctrl with a command runs it, and the help lists it as Ctrl G", async ({ page }) => {
   await freshOutline(page, "task");
-  await addShortcutRow(page, "Duplicate item", "Mod+j g");
+  await addKeyRow(page, "key.Ctrl", "key.Ctrl.i", "g", "Duplicate item");
+  await page.goto("./#/");
   await clickEnd(page, "task");
-  await page.keyboard.press("ControlOrMeta+Shift+d");
-  await page.keyboard.press("ControlOrMeta+j");
-  await page.keyboard.press("d");
-  await expectOutline(page, "task");
-  await page.keyboard.press("ControlOrMeta+j");
-  await page.keyboard.press("g");
+  await page.keyboard.press("Control+g");
   await expectOutline(page, "task\ntask");
-});
-
-test("a set key taken from another command works for the new one only", async ({ page }) => {
-  await freshOutline(page, SETTINGS);
-  await clickEnd(page, "task");
-  await page.keyboard.press("Shift+Home");
-  await page.keyboard.press("ControlOrMeta+Shift+e");
-  await expectOutline(page, "Settings\n  Shortcuts\n**task**");
-  await expect(page.locator(".note:visible")).toHaveCount(0);
-});
-
-test("the help names each command once, with its hint, the keys set, the keys taken and the settings refused", async ({ page }) => {
-  await freshOutline(page, SETTINGS);
-  await addShortcutRow(page, "Duplicate item", "Mod+j g");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("?");
-  await expect(page.locator("#help-grid .help-name")).toHaveCount(0);
-  await expect(helpRow(page, /^Duplicate item/).locator("+ .help-keys")).toHaveText("CtrlJ G");
-  await expect(helpRow(page, /^Agenda/).locator(".help-hint")).toHaveText("overdue, today and the next 7 days");
-  await expect(helpRow(page, /^Agenda/)).toContainText("now runs Duplicate item");
-  await expect(helpRow(page, /^Code block/)).toContainText("now runs Bold");
-  await expect(helpRow(page, /^Code block/).locator("+ .help-keys")).toHaveText("none");
-  const refused = page.locator("#help .help-refused");
-  await expect(refused).toContainText("Code: g types a character");
-  await expect(refused).toContainText("zoom: Ctrl+] no command has this name");
+  await expect(helpRow(page, /^Duplicate item/).locator("+ .help-keys")).toHaveText("Ctrl⇧DorCtrlGorCtrlJ D");
+});
+
+test("the help says where keys are set", async ({ page }) => {
+  await freshOutline(page, "task");
+  await page.keyboard.press("?");
   await expect(page.locator("#help-grid > :last-child")).toHaveText(
-    "Set your own under Settings → Shortcuts: an item named as a command is here, with its keys in the key column, e.g. Add a tag with Mod+j g; several keys separated by commas, none to unbind. An item with the property shortcuts: on still works anywhere: one property per command.",
+    "Set your own under Settings → Shortcuts: a row under Ctrl or Cmd is a key, a row under a key the key after it, and the command column says what it runs, e.g. Ctrl → j → g with Agenda; none takes a key away.",
   );
 });
 
-test("a setting typed into the outline applies once the note is left, and the prefix panel shows it", async ({ page }) => {
-  await freshOutline(page, "My keys | :shortcuts: on\ntask");
-  await clickEnd(page, "My keys");
-  await page.keyboard.press("Shift+Enter");
-  await page.keyboard.type(":Agenda: Mod+j y");
-  await clickEnd(page, "task");
-  await page.keyboard.press("ControlOrMeta+j");
-  await expect(page.locator("#prefix-keys")).toContainText("YAgenda");
-  await expect(page.locator("#prefix-keys")).not.toContainText("GAgenda");
-  await page.keyboard.press("y");
-  await expect(page.locator("#agenda")).toBeVisible();
+test("a row added after d shows before it, and dragging it below d is refused", async ({ page }) => {
+  await freshOutline(page, "task");
+  await addKeyRow(page, "key.Ctrl.j.i", "key.Ctrl.j.i.d", "c");
+  const texts = page.locator("#tree .row .text");
+  await expect(texts).toHaveText(["c", "d", "i"]);
+  const from = (await row(page, "c").locator(".bullet").boundingBox())!;
+  const to = (await rowWithId(page, "key.Ctrl.j.i.i").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + to.height - 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator("#toast")).toHaveText("Rows under Shortcuts stay in alphabetical order");
+  await expect(texts).toHaveText(["c", "d", "i"]);
 });
 
-test("a row added under Settings / Shortcuts with keys in its key column runs the command by them, without a reload", async ({ page }) => {
-  await freshOutline(page, "Plan\n  a");
-  await addShortcutRow(page, "Show this page as a tree", "Mod+j s t");
-  await page.locator(".row").filter({ hasText: "Plan" }).first().locator(".bullet").click();
-  await expect(page.locator("#title")).toHaveText("Plan");
-  await page.keyboard.press("ControlOrMeta+j");
-  await page.keyboard.press("s");
-  await page.keyboard.press("t");
-  await expect(page.locator("#tree.sideways")).toBeVisible();
+test("opening a command cell lists the commands and none, and a pick writes its name", async ({ page }) => {
+  await freshOutline(page, "task");
+  await page.goto("./#/key.Ctrl");
+  await commandCell(rowWithId(page, "key.Ctrl.b")).click();
+  const options = page.locator("#palette .palette-text");
+  await expect(options.first()).toHaveText("Add or leave a note");
+  await expect(options.filter({ hasText: /^none$/ })).toHaveCount(1);
+  await page.keyboard.type("Italic");
+  await expect(options).toHaveText(["Italic", "Remove command"]);
+  await page.keyboard.press("Enter");
+  await expect(commandCell(rowWithId(page, "key.Ctrl.b"))).toHaveText("Italic");
+});
+
+test("a row that cannot be used is marked, and says why when pointed at", async ({ page }) => {
+  await freshOutline(page, "task");
+  await addKeyRow(page, "key.Ctrl", "key.Ctrl.i", "Hyper");
+  await expect(row(page, "Hyper").locator("xpath=..")).toHaveClass(/check-bad/);
+  await expect(row(page, "Hyper").locator(".text")).toHaveAttribute("title", "no key has this name");
 });
 
 test("the palette offers Copy link, and the page's link beside it while an item is edited", async ({ page }) => {

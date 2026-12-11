@@ -70,6 +70,27 @@ test("a second device joins the first one's outline and edits flow both ways", a
   await expectOutline(one, "a edited on two\nb\n  c from one");
 });
 
+test("a default key changed on one device runs changed on a second", async ({ browser }) => {
+  const one = await device(browser, "task");
+  await connect(one);
+  await synced(one);
+  await one.goto("./#/key.Ctrl");
+  const ctrlB = one.locator(".row").filter({ has: one.locator(`:scope > .body > .text[data-id="key.Ctrl.b"]`) });
+  await ctrlB.locator(`.cell[data-key="command"]`).click();
+  await one.keyboard.type("Italic");
+  await one.keyboard.press("Enter");
+  await expect(ctrlB.locator(`.cell[data-key="command"]`)).toHaveText("Italic");
+  await synced(one);
+
+  const two = await device(browser, "something else");
+  await connect(two);
+  await expectOutline(two, "task");
+  await clickEnd(two, "task");
+  await two.keyboard.press("Shift+Home");
+  await two.keyboard.press("Control+b");
+  await expectOutline(two, "*task*");
+});
+
 test("edits made offline are sent when the server is reachable again", async ({ browser }) => {
   const one = await device(browser, "a");
   await connect(one);
