@@ -1,5 +1,5 @@
 import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isShown, tagsOf } from "./model";
-import { Day, dateFilter, datesOf, today } from "./dates";
+import { Day, ItemDate, dateFilter, datesOf, today } from "./dates";
 import { codeNodeOf } from "./codeNodes";
 
 /*
@@ -67,12 +67,18 @@ export function byDate(doc: Doc, ids: ItemId[], now: Day): Group<DateSection>[] 
 }
 
 function placeByDate(item: Item, now: Day): { section: DateSection; order: string } {
-  const days = datesOf(item).map((date) => date.day).sort();
-  if (days.length === 0) return { section: { kind: "undated" }, order: "2" };
-  const next = days.find((day) => day >= now);
-  if (next) return { section: { kind: "day", day: next }, order: `1 ${next}` };
+  const dates = datesOf(item);
+  if (dates.length === 0) return { section: { kind: "undated" }, order: "2" };
+  const next = dates.filter((date) => date.day >= now).sort((a, b) => onTimeline(a).localeCompare(onTimeline(b)))[0];
+  if (next) return { section: { kind: "day", day: next.day }, order: `1 ${onTimeline(next)}` };
+  const days = dates.map((date) => date.day).sort();
   if (item.completed) return { section: { kind: "past" }, order: `3 ${days.at(-1)}` };
   return { section: { kind: "overdue" }, order: `0 ${days.at(-1)}` };
+}
+
+/** Within a day, timed dates by their time, untimed ones after them. */
+function onTimeline({ day, time }: ItemDate): string {
+  return `${day} ${time === null ? "99:99" : time.padStart(5, "0")}`;
 }
 
 function queryWords(query: string): string[] {
