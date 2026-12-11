@@ -1252,7 +1252,8 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
     });
   }
 
-  test("Ctrl-N in a leaf of a Tree page puts the caret in the node below", async ({ page }) => {
+  test("Ctrl-N in a leaf of a Tree page on a Mac puts the caret in the node below", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
     await openPlan(page, "tree");
     await clickEnd(page, "b");
     await page.keyboard.press("Control+n");
