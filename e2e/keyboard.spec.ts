@@ -320,3 +320,69 @@ test.describe("navigating with a mark and no caret", { tag: "@keys" }, () => {
     await expect(marked(page)).toHaveText("one");
   });
 });
+
+test.describe("the palette on a mark and on several selected items", { tag: "@keys" }, () => {
+  const selectFirstThree = async (page: Page) => {
+    await freshOutline(page, "a\nb\nc\nd");
+    await clickEnd(page, "a");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.locator(".item.selected")).toHaveCount(3);
+  };
+
+  test("Mod-Shift-K keeps three selected items behind it and completes all three", async ({ page }) => {
+    await selectFirstThree(page);
+    await page.keyboard.press("ControlOrMeta+Shift+k");
+    await page.keyboard.type("uncomplete");
+    await expect(page.locator(".item.selected")).toHaveCount(3);
+    await expect(page.locator("#palette li.active .palette-path")).toHaveText("3 selected items");
+    await page.keyboard.press("Enter");
+    await expectOutline(page, "a [x]\nb [x]\nc [x]\nd");
+    await expect(page.locator(".item.selected")).toHaveCount(3);
+  });
+
+  test("Mod-K then Escape leaves three items selected, and Mod-Enter completes them", async ({ page }) => {
+    await selectFirstThree(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.locator("#palette")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#palette")).toBeHidden();
+    await expect(page.locator(".item.selected")).toHaveCount(3);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expectOutline(page, "a [x]\nb [x]\nc [x]\nd");
+  });
+
+  test("Complete / uncomplete from the palette completes the marked item, which stays marked", async ({ page }) => {
+    await freshOutline(page, "one\ntwo");
+    const marked = page.locator(".item.marked > .row .text[data-id]");
+    await expect(marked).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+Shift+k");
+    await page.keyboard.type("uncomplete");
+    await page.keyboard.press("Enter");
+    await expectOutline(page, "one [x]\ntwo");
+    await expect(marked).toHaveText("one");
+  });
+});
+
+test("New first child from the palette on a marked item starts editing the new child", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "one\ntwo");
+  await expect(page.locator(".item.marked")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+Shift+k");
+  await page.keyboard.type("first child");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x");
+  await expectOutline(page, "one\n  x\ntwo");
+  await expect(page.locator(".item.marked")).toHaveCount(0);
+});
+
+test("a click on Complete / uncomplete in the palette completes the three selected items", { tag: "@keys" }, async ({ page }) => {
+  await freshOutline(page, "a\nb\nc\nd");
+  await clickEnd(page, "a");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+Shift+k");
+  await page.keyboard.type("uncomplete");
+  await page.locator("#palette li.active").click();
+  await expectOutline(page, "a [x]\nb [x]\nc [x]\nd");
+  await expect(page.locator(".item.selected")).toHaveCount(3);
+});

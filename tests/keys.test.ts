@@ -269,3 +269,46 @@ describe("the view shown", () => {
     expect(indent).not.toMatch(/help-keys"><kbd>Tab<\/kbd>/);
   });
 });
+
+describe("the palette on a mark and on several selected items", () => {
+  const labels = (commands: ReturnType<typeof keyCommands>) => commands.map((command) => command.label);
+  const named = (commands: ReturnType<typeof keyCommands>, label: string) => commands.find((command) => command.label === label);
+
+  it("offers the item's commands on a mark, but not the ones that wrap text at the caret", () => {
+    const commands = labels(keyCommands(null, "id"));
+    expect(commands).toContain("Complete / uncomplete");
+    expect(commands).toContain("Duplicate item");
+    expect(commands).not.toContain("Bold");
+  });
+
+  it("offers on several selected items only the commands whose keys act on several", () => {
+    const commands = labels(keyCommands(null, null, 4));
+    expect(commands).toEqual(expect.arrayContaining(["Complete / uncomplete", "Move up", "Move down", "Delete item", "Select all items"]));
+    expect(commands).not.toContain("Duplicate item");
+    expect(commands).not.toContain("Add a tag");
+  });
+
+  it("shows how many items a command changes where an item shows its path", () => {
+    const commands = keyCommands(null, null, 4);
+    expect(named(commands, "Complete / uncomplete")?.detail).toBe("4 selected items");
+    expect(named(commands, "Select all items")?.detail).toBeUndefined();
+    expect(named(commands, "Show / hide completed")?.detail).toBeUndefined();
+  });
+
+  it("counts one selected item in the singular", () => {
+    expect(named(keyCommands(null, null, 1), "Complete / uncomplete")?.detail).toBe("1 selected item");
+  });
+});
+
+describe("the palette on a mark with columns shown", () => {
+  afterEach(() => {
+    view.withColumns = false;
+  });
+
+  it("leaves out the cell commands, which walk the caret", () => {
+    view.withColumns = true;
+    const commands = keyCommands(null, "id").map((command) => command.label);
+    expect(commands).not.toContain("Next cell");
+    expect(commands).not.toContain("Previous cell");
+  });
+});

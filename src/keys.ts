@@ -44,8 +44,6 @@ interface GlobalBinding extends Shortcut {
   context: "global";
   reach: Reach;
   run: () => boolean | void;
-  /** Run from the palette with an item marked, which the palette's own focus unmarks before it runs. */
-  runOnMarked?: (marked: ItemId) => void;
 }
 
 type Binding = EditorBinding | SelectionBinding | GlobalBinding;
@@ -261,7 +259,7 @@ const defaultBindings: Binding[] = [
   withHint("overdue, today and the next 7 days", global("Agenda", ["Mod+j g"], "anywhere", () => openAgenda())),
   global("Capture…", ["Mod+j n"], "anywhere", () => globalActions.capture()),
   global("Go to a capture target…", ["Mod+j w"], "anywhere", () => globalActions.goToTarget()),
-  { ...withHint(COPY_LINK_HINT, global("Copy link", ["Mod+j y"], "outsideFields", () => copyLinkToPage())), runOnMarked: (marked) => copyLink(marked) },
+  withHint(COPY_LINK_HINT, global("Copy link", ["Mod+j y"], "outsideFields", () => copyLinkToPage())),
   ...DIGITS.map((digit) => global(`Open bookmark ${digit}` as CommandName, [`Mod+j ${digit}`], "anywhere", () => openBookmark(digit))),
   global("Open Bookmarks", ["Mod+j 0"], "anywhere", () => openBookmarkList()),
   global("Bookmark this page", [], "anywhere", () => bookmarkThisPage()),
@@ -432,22 +430,51 @@ function prettyChord(keys: string): string {
 export interface Command {
   label: string;
   shortcut: string;
+  /** What the command acts on, shown where an item shows its path. */
+  detail?: string;
   run: () => void;
 }
 
-/** What the palette can run: shortcuts that act on their own, with the item being edited if there is one. */
-export function keyCommands(editing: EditorContext | null, marked: ItemId | null = null): Command[] {
+const ACTS_ON_SEVERAL: CommandName[] = ["Complete / uncomplete", "Move up", "Move down", "Delete item", "Select all items"];
+const COUNTS_WHAT_IT_CHANGES: CommandName[] = ACTS_ON_SEVERAL.filter((name) => name !== "Select all items");
+const WRAPS_TEXT_AT_THE_CARET: CommandName[] = ["Bold", "Italic", "Code", "Code block"];
+const WALKS_THE_CARET = ["Next cell", "Previous cell"];
+
+/** What the palette can run: shortcuts that act on their own, and the item commands that act on the item being edited, the marked item or the `selected` items. */
+export function keyCommands(editing: EditorContext | null, marked: ItemId | null = null, selected = 0): Command[] {
   const commands = new Map<string, Command>();
   for (const binding of bindingsHere()) {
     if (binding.hidden || !binding.label || commands.has(binding.label)) continue;
     const shortcut = shortcutFor(binding.label);
-    if (binding.context === "global") commands.set(binding.label, { label: binding.label, shortcut, run: () => (marked && binding.runOnMarked ? binding.runOnMarked(marked) : binding.run()) });
-    else if (binding.context === "editor" && binding.isCommand && editing) {
-      commands.set(binding.label, { label: binding.label, shortcut, run: () => binding.run(editing) });
+    if (binding.context === "global") commands.set(binding.label, { label: binding.label, shortcut, run: () => binding.run() });
+    else if (binding.context === "editor" && binding.isCommand) {
+      const command = itemCommand(binding, editing, marked, selected);
+      if (command) commands.set(binding.label, { label: binding.label, shortcut, ...command });
     }
   }
   return [...commands.values()];
 }
+
+function itemCommand(binding: BindingIn<"editor">, editing: EditorContext | null, marked: ItemId | null, selected: number): Pick<Command, "run" | "detail"> | null {
+  const name = binding.name;
+  if (editing) return { run: () => binding.run(editing) };
+  if (marked) return needsTheCaret(binding) ? null : { run: () => void runOnMark(selectionBindingNamed(name), binding) };
+  if (selected === 0 || !name || !ACTS_ON_SEVERAL.includes(name)) return null;
+  const forSeveral = selectionBindingNamed(name);
+  if (!forSeveral) return null;
+  return { run: () => void forSeveral.run(), detail: COUNTS_WHAT_IT_CHANGES.includes(name) ? selectedItems(selected) : undefined };
+}
+
+function needsTheCaret(binding: BindingIn<"editor">): boolean {
+  return (binding.name !== undefined && WRAPS_TEXT_AT_THE_CARET.includes(binding.name)) || WALKS_THE_CARET.includes(binding.label);
+}
+
+function selectionBindingNamed(name: CommandName | undefined): BindingIn<"selection"> | null {
+  if (!name) return null;
+  return bindingsHere().find((binding): binding is BindingIn<"selection"> => binding.context === "selection" && binding.name === name) ?? null;
+}
+
+const selectedItems = (count: number) => `${count} selected ${count === 1 ? "item" : "items"}`;
 
 const SLASH_ORDER: CommandName[] = [
   "Insert a date…",
@@ -535,9 +562,11 @@ const STARTS_EDITING: CommandName[] = ["Add or leave a note", "New first child",
 
 /** A sequence finished while an item is marked: its own selection binding, or the item command run on the mark. */
 export function runSequenceOnMark(keys: string): boolean {
-  const forMark = bindingForKeys(keys, "selection");
+  return runOnMark(bindingForKeys(keys, "selection"), bindingForKeys(keys, "editor"));
+}
+
+function runOnMark(forMark: BindingIn<"selection"> | null, forItem: BindingIn<"editor"> | null): boolean {
   if (forMark && forMark.run() !== false) return true;
-  const forItem = bindingForKeys(keys, "editor");
   if (!forItem) return false;
   const run = (c: EditorContext) => forItem.run(c);
   const ran = forItem.name && STARTS_EDITING.includes(forItem.name) ? selectionActions.editMarkWith(run) : selectionActions.onMark(run);

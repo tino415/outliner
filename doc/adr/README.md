@@ -111,3 +111,4 @@ file that says so.
 102. [A command has one name, the one the palette shows](0102-a-command-has-one-name-the-one-the-palette-shows.md) (supersedes part of 40)
 103. [A Logbook: child logs the states an item entered](0103-a-logbook-child-logs-the-states-an-item-entered.md) (extends 31 and 71)
 104. [Keys follow a tree's drawing and come back to the page after the ⋯ menu](0104-keys-follow-a-trees-drawing-and-come-back-after-the-menu.md) (extends 82 and 97)
+105. [The palette acts on the mark or the selection it was opened on](0105-the-palette-acts-on-the-mark-or-the-selection-it-was-opened-on.md) (extends 33 and 97)

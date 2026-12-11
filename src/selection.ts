@@ -56,6 +56,7 @@ export const selectionActions = {
 
   edit(): void {
     const head = state.selection!.head;
+    caretAskedFor = caretsBecomeMarks > 0;
     clearSelection();
     focusCaret({ id: head, offset: END });
   },
@@ -227,8 +228,11 @@ function takesTyping(element: Element | null): boolean {
 
 let caretsBecomeMarks = 0;
 
+/** Set when the command run asks for the caret on purpose, as editing the marked item does: the caret it gets stays. */
+let caretAskedFor = false;
+
 export function caretBecomesMark(): boolean {
-  return caretsBecomeMarks > 0;
+  return caretsBecomeMarks > 0 && !caretAskedFor;
 }
 
 /** Runs a command written for the caret so that wherever it would leave the caret, it leaves the mark instead. */
@@ -238,9 +242,14 @@ export function keepingTheMark<T>(run: () => T): T {
     return run();
   } finally {
     caretsBecomeMarks--;
-    const editor = editorOf(document.activeElement);
-    if (editor && caretsBecomeMarks === 0) markInsteadOfCaret(editor.dataset.id!);
+    if (caretsBecomeMarks === 0) leaveTheMarkWhereTheCaretWent();
   }
+}
+
+function leaveTheMarkWhereTheCaretWent(): void {
+  const editor = editorOf(document.activeElement);
+  if (editor && !caretAskedFor) markInsteadOfCaret(editor.dataset.id!);
+  caretAskedFor = false;
 }
 
 /** Where a caret was asked for while a command runs on the mark: the page title is not a stop, so the page's first item takes it. */
@@ -305,6 +314,10 @@ function deleteSelected(): void {
   else deleteItems(selectedRoots());
 }
 
+export function selectedRootCount(): number {
+  return markedItem() ? 0 : selectedRoots().length;
+}
+
 function selectedRoots(): ItemId[] {
   return selectionRoots(doc(), selectedIds());
 }
@@ -347,6 +360,7 @@ export function copyItems(ids: ItemId[]): void {
 
 export function endSelectionWhenSomethingTakesFocus(): void {
   document.addEventListener("focusin", (event) => {
-    if (!(event.target as Element).classList?.contains(CLIPBOARD_BUFFER)) clearSelection();
+    const target = event.target as Element;
+    if (!target.classList?.contains(CLIPBOARD_BUFFER) && !target.closest?.("#palette")) clearSelection();
   });
 }

@@ -144,7 +144,7 @@ function matchingCommands(commands: Command[], query: string): JumpOption[] {
   const terms = words(query);
   return commands
     .filter((command) => terms.every((term) => command.label.toLowerCase().includes(term)))
-    .map((command) => ({ command, text: command.label, path: [], shortcut: command.shortcut }));
+    .map((command) => ({ command, text: command.label, path: [], detail: command.detail, shortcut: command.shortcut }));
 }
 
 /** Commands Enter must never reach by surprise: they stay below the items, whatever was typed. */
