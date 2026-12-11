@@ -4,7 +4,7 @@ import { swallowNextClick, swallowNextPressAndClick } from "./clicks";
 interface DragHost {
   doc: () => Doc;
   zoomInto: (id: ItemId) => void;
-  move: (next: Doc, id: ItemId) => void;
+  move: (next: Doc, id: ItemId, parent: ItemId) => void;
   openMenu: (id: ItemId, anchor: HTMLElement, byTouch: boolean) => void;
   shiftSelect: (rowEditor: HTMLElement) => void;
 }
@@ -185,7 +185,7 @@ function startDrag(source: HTMLElement, places: DropPlaces, host: DragHost) {
       indicator.remove();
       document.body.classList.remove("dragging");
       source.classList.remove("drag-source");
-      if (dropped && drop) host.move(moveTo(host.doc(), id, drop.parent, drop.index), id);
+      if (dropped && drop) host.move(moveTo(host.doc(), id, drop.parent, drop.index), id, drop.parent);
     },
   };
 }

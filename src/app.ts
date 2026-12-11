@@ -1,6 +1,6 @@
 import { bindAttachments, storedFileBytes } from "./attachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
-import { Doc, ItemId, ROOT, ViewFilter, isDescendant, isKept, withSettingsItems, withPrivateIds } from "./model";
+import { Doc, ItemId, ROOT, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, withSettingsItems, withPrivateIds } from "./model";
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
 import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, storedDoc } from "./storage";
@@ -78,7 +78,8 @@ export function start(): void {
   const bullets = {
     doc,
     zoomInto: (id: ItemId) => zoomTo(liveMirrorTarget(doc(), id) ?? id),
-    move: (next: Doc, id: ItemId) => {
+    move: (next: Doc, id: ItemId, parent: ItemId) => {
+      if (next === doc() && doc().items[id].parent === parent && keepsRowsInOrder(doc(), parent)) return toast(ROWS_IN_ORDER);
       if (isKept(id) && next === doc()) return void refusedAsKept([id]);
       commitAndRender(next, null);
       flashRow(id);

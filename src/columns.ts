@@ -7,6 +7,8 @@ import { refusedAsReadOnly } from "./bookmarking";
 import { problemWith } from "./checks";
 import { toast } from "./chrome";
 import { columnsScrollUnder, scrollCutCellIntoView, scrollingNumbersLeft } from "./columnFit";
+import { COMMAND_KEY, isUnderShortcuts } from "./keyTree";
+import { chooseValue } from "./propertyPicker";
 
 type Direction = -1 | 1;
 
@@ -84,6 +86,7 @@ function rowBeside(id: ItemId, direction: Direction): ItemId | null {
 // ---- one cell as a field -------------------------------------------------------------------
 
 function editCell(cell: HTMLElement, id: ItemId, key: string): void {
+  if (key === COMMAND_KEY && isUnderShortcuts(doc(), id)) return chooseValue(id, key);
   if (refusedAsReadOnly([id], "properties")) return;
   scrollCutCellIntoView(cell);
   const shown = [...cell.childNodes];

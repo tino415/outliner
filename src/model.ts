@@ -2,6 +2,7 @@ import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, sp
 import { tagsWritten, takeTags } from "./inline";
 import { attachmentTitle } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
+import { compareShortcutRows, defaultShortcutRows, isDefaultShortcutRow, isKeptKeyRow, isUnderShortcuts, topDefaultRows } from "./keyTree";
 
 export type ItemId = string;
 
@@ -149,27 +150,35 @@ const KEPT_ITEMS: KeptItem[] = [
     id: SHORTCUTS,
     parent: SETTINGS_ITEM,
     title: "Shortcuts",
-    columns: "key",
+    columns: "command",
     about: {
       id: SHORTCUTS_ABOUT,
       lines: [
         {
-          text: "Set a shortcut",
-          children: [{ text: "Add an item here named as a command, such as Add a tag, and write its keys in the key column" }, { text: "⋯ → Keyboard shortcuts lists every command by its name" }],
-        },
-        {
-          text: "How keys are written",
+          text: "How the rows read",
           children: [
-            { text: "Mod is Ctrl, or ⌘ on a Mac: Mod+Shift+k, Ctrl+], or Mod+j and one more key" },
-            { text: "Several keys for one command are separated by commas; none takes its keys away" },
-            { text: "Your keys win; they are taken from any other command that had them" },
+            { text: "Each row is one piece: Ctrl, Cmd or Alt, a key, or Mac or PC" },
+            { text: "A key under Ctrl or Cmd is pressed with it; a key under a key is pressed after it" },
+            { text: "Ctrl → j → s → t is Ctrl with j, then s, then t; let go of Ctrl after j" },
+            { text: "Ctrl or Cmd comes first and Alt under it; Cmd is ⌘, so its keys work on a Mac only" },
           ],
         },
         {
-          text: "Keys that are refused",
+          text: "How keys are named",
           children: [
-            { text: "Keys without Mod or Ctrl, which type; copy, cut and paste; and the browser's keys for windows and tabs" },
-            { text: "⋯ → Help lists each refused setting with its reason" },
+            { text: "A key is the character it types: A is Shift with a, and 1 is whatever types 1 on your keyboard" },
+            { text: "Shift with a key that types nothing is one row, as Shift+Tab or Shift+Backspace; Space is a key too" },
+            { text: "The period and the brackets are read by where they sit, so Shift with . is the row Shift+." },
+            { text: "A Mac or PC row under a key says what it runs on that machine instead" },
+          ],
+        },
+        {
+          text: "Setting a key",
+          children: [
+            { text: "The command column names what a key runs, as the palette shows it; none takes the key away" },
+            { text: "Every key the app comes with is here; a row is saved in your outline once you change it" },
+            { text: "A key the app keeps says why in its note" },
+            { text: "A row that cannot be used is marked red; point at it for the reason" },
           ],
         },
       ],
@@ -203,29 +212,35 @@ function isFixedInPlace(id: ItemId): boolean {
 
 export function isReadOnly(id: ItemId, part: Part): boolean {
   if (isAboutItem(id)) return true;
+  if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && isKeptKeyRow(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
 
+const DEFAULT_KEY_STAYS = "A key the app comes with stays; none in its command column takes it away";
+
 export function readOnlyNotice(id: ItemId): string {
   const owner = aboutOwner(id);
+  if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
   return owner ? `About ${owner.title} is read-only` : `${keptItem(id)?.title} is read-only`;
 }
 
 export function keptNotice(id: ItemId): string {
+  if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
   return isAboutItem(id) ? readOnlyNotice(id) : `${keptItem(id)?.title} stays; empty it instead`;
 }
 
 export function keptStays(ids: ItemId[]): string {
   const heading = ids.find(isKeptHeading);
-  return heading ? `${keptItem(heading)!.title} stays` : readOnlyNotice(ids.find(isAboutItem)!);
+  if (heading) return `${keptItem(heading)!.title} stays`;
+  return readOnlyNotice(ids.find((id) => isAboutItem(id) || isDefaultShortcutRow(id))!);
 }
 
 export function isKept(id: ItemId): boolean {
-  return isKeptHeading(id) || isAboutItem(id);
+  return isKeptHeading(id) || isAboutItem(id) || isDefaultShortcutRow(id);
 }
 
 function keptParentOf(id: ItemId): ItemId | null {
-  return keptItem(id)?.parent ?? (aboutOwner(id)?.about?.id === id ? aboutOwner(id)!.id : null);
+  return keptItem(id)?.parent ?? defaultShortcutRows().get(id)?.parent ?? (aboutOwner(id)?.about?.id === id ? aboutOwner(id)!.id : null);
 }
 
 export function movesKeptOut(id: ItemId, parent: ItemId): boolean {
@@ -300,7 +315,43 @@ export function withKeptParts(doc: Doc): Doc {
     });
     if (!aboutIntact) for (const fixed of aboutItems[kept.id]) put({ ...fixed, collapsed: items[fixed.id]?.collapsed ?? fixed.collapsed });
   }
+  withDefaultShortcutRows(items, put);
   return changed ? { items } : doc;
+}
+
+/** Every default key under Shortcuts, made as rows wherever the outline does not hold them yet; children the outline holds stay as they are. */
+function withDefaultShortcutRows(items: Record<ItemId, Item>, put: (item: Item) => void): void {
+  const shortcuts = items[SHORTCUTS];
+  if (!shortcuts) return;
+  const missingTop = topDefaultRows().filter((id) => !items[id]);
+  if (missingTop.length > 0) put({ ...shortcuts, children: [...shortcuts.children, ...missingTop] });
+  for (const [id, row] of defaultShortcutRows()) {
+    const present = items[id];
+    if (!present) put({ ...row, children: [...row.children] });
+    else if (row.children.some((child) => !present.children.includes(child))) put({ ...present, children: [...present.children, ...row.children.filter((child) => !present.children.includes(child))] });
+  }
+}
+
+/** The default rows saved: the ones changed, and every one above a row that is saved. */
+function defaultRowsSaved(items: Doc["items"]): Set<ItemId> {
+  const defaults = defaultShortcutRows();
+  const saved = new Set<ItemId>();
+  const save = (id: ItemId) => {
+    for (let current: ItemId | null = id; current && defaults.has(current) && !saved.has(current); current = items[current]?.parent ?? null) saved.add(current);
+  };
+  for (const [id, row] of defaults) {
+    const item = items[id];
+    if (!item) continue;
+    if (differsFromDefault(item, row)) save(id);
+    if (item.children.some((child) => !defaults.has(child))) save(id);
+  }
+  return saved;
+}
+
+function differsFromDefault(item: Item, row: Item): boolean {
+  const keys = Object.keys(item.properties);
+  const sameProperties = keys.length === Object.keys(row.properties).length && keys.every((key) => item.properties[key] === row.properties[key]);
+  return item.text !== row.text || item.note !== row.note || item.completed || item.collapsed !== row.collapsed || item.parent !== row.parent || !sameProperties;
 }
 
 /** A write to a kept item's title, note or completion that code does not hold; a sealed note is how a private one syncs. */
@@ -317,20 +368,31 @@ function sameIds(a: ItemId[], b: ItemId[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
-const listsWithoutAbout = new WeakMap<Item, Item>();
+const listsAsSaved = new WeakMap<Item, Item>();
 
-/** The document as saved and synced: without the parts that live in code. */
+/** The document as saved and synced: without the parts that live in code, About and the default keys no one changed. */
 export function withoutKeptAbouts(doc: Doc): Doc {
   const withAbout = KEPT_ITEMS.filter((kept) => doc.items[kept.about?.id ?? ""]);
-  if (withAbout.length === 0) return doc;
+  const savedDefaults = doc.items[SHORTCUTS] ? defaultRowsSaved(doc.items) : new Set<ItemId>();
+  const unsaved = doc.items[SHORTCUTS] ? [...defaultShortcutRows().keys()].filter((id) => doc.items[id] && !savedDefaults.has(id)) : [];
+  if (withAbout.length === 0 && unsaved.length === 0) return doc;
   const items = { ...doc.items };
-  for (const kept of withAbout) {
-    for (const fixed of aboutItems[kept.id]) delete items[fixed.id];
-    const list = doc.items[kept.id];
-    if (!listsWithoutAbout.has(list)) listsWithoutAbout.set(list, { ...list, children: list.children.filter((child) => child !== kept.about!.id) });
-    items[kept.id] = listsWithoutAbout.get(list)!;
-  }
+  for (const kept of withAbout) for (const fixed of aboutItems[kept.id]) delete items[fixed.id];
+  for (const id of unsaved) delete items[id];
+  for (const list of [...withAbout.map((kept) => kept.id), ...savedDefaults]) items[list] = withChildrenSaved(doc.items[list], items);
+  if (items[SHORTCUTS] === doc.items[SHORTCUTS]) items[SHORTCUTS] = withChildrenSaved(doc.items[SHORTCUTS], items);
   return { items };
+}
+
+/** Compared by identity when saved (doc/adr/0002), so a list cut the same way twice is the same item. */
+function withChildrenSaved(list: Item, items: Doc["items"]): Item {
+  const children = list.children.filter((child) => items[child]);
+  if (children.length === list.children.length) return list;
+  const known = listsAsSaved.get(list);
+  if (known && sameIds(known.children, children)) return known;
+  const cut = { ...list, children };
+  listsAsSaved.set(list, cut);
+  return cut;
 }
 
 export interface ViewFilter {
@@ -473,7 +535,7 @@ export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemI
     const rootHere = isPrivateRoot(doc.items, id) ? id : root;
     for (const child of doc.items[id].children) {
       if (isAboutItem(child)) continue;
-      const keepsItsId = isKeptHeading(child);
+      const keepsItsId = isKeptHeading(child) || isDefaultShortcutRow(child);
       if (!keepsItsId && rootHere && !child.startsWith(`${rootHere}~`)) renamed.set(child, `${rootHere}~${child}`);
       else if (!keepsItsId && !rootHere && child.includes("~")) renamed.set(child, publicIdFor(doc, child));
       visit(child, rootHere);
@@ -557,12 +619,20 @@ export function shownChildren(doc: Doc, id: ItemId, filter: ViewFilter): ItemId[
   return childrenInOrder(doc, id).filter((child) => isShown(doc, child, filter));
 }
 
-/** The children as shown: as written, or open ones first where a page above says `:completed: last`. */
+/** The children as shown: as written, open ones first where a page above says `:completed: last`, and in the order of keys under Shortcuts. */
 export function childrenInOrder(doc: Doc, id: ItemId): ItemId[] {
   const children = doc.items[id].children;
+  if (keepsRowsInOrder(doc, id)) return [...children].sort((a, b) => compareShortcutRows(doc.items[a], doc.items[b]));
   if (!completedLast(doc, id)) return children;
   const isCompleted = (child: ItemId) => doc.items[child].completed;
   return [...children.filter((child) => !isCompleted(child)), ...children.filter(isCompleted)];
+}
+
+/** Rows under Shortcuts are shown in the order of their keys, so moving one among its siblings is refused (doc/adr/0104). */
+export const ROWS_IN_ORDER = "Rows under Shortcuts stay in alphabetical order";
+
+export function keepsRowsInOrder(doc: Doc, id: ItemId): boolean {
+  return id === SHORTCUTS || (isUnderShortcuts(doc, id) && !isAboutItem(id));
 }
 
 const completedLastByDoc = new WeakMap<Doc["items"], Map<ItemId, boolean>>();
@@ -878,6 +948,7 @@ export function moveDown(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
 export function moveTo(doc: Doc, id: ItemId, parent: ItemId, index: number): Doc {
   if (id === parent || isDescendant(doc, parent, id)) return doc;
   if (movesKeptOut(id, parent) || isAboutItem(id) || isReadOnly(parent, "children")) return doc;
+  if (doc.items[id].parent === parent && keepsRowsInOrder(doc, parent)) return doc;
   return edit(doc, (d) => {
     const oldParent = d.read(id).parent!;
     const oldIndex = d.read(oldParent).children.indexOf(id);
