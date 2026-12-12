@@ -18,7 +18,7 @@ describe("the Playwright projects", () => {
   });
 
   it("give the phone the tests tagged @phone and @touch, and the iPhone only @touch", () => {
-    expect(projectsOfFile(listed, "properties.spec.ts")).toEqual(["desktop", "phone"]);
+    expect(projectsOfFile(listed, "properties.spec.ts")).toEqual(["desktop", "firefox", "phone", "webkit"]);
     expect(projectsOfFile(listed, "mobile.spec.ts")).toEqual(["iphone", "phone"]);
     expect(projectsOfFile(listed, "editing.spec.ts")).toEqual(["desktop", "firefox", "webkit"]);
     expect(projectsOfFile(listed, "regressions.spec.ts")).toEqual(["desktop", "firefox", "iphone", "phone", "webkit"]);

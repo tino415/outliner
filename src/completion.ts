@@ -6,6 +6,7 @@ import { escape } from "./inline";
 import { insertText, liftTagPickedAt } from "./editing";
 import { kindsIn } from "./kinds";
 import { isDefaultShortcutRow } from "./keyTree";
+import { listStep } from "./listStep";
 
 /*
  * A small list under the caret that finishes what is being typed: property
@@ -153,9 +154,7 @@ function byUse(words: string[]): string[] {
 function steerCompletion(event: KeyboardEvent): void {
   closeWhenTheCaretMoves();
   if (list.hidden || event.target !== editor || event.isComposing) return;
-  const ctrlItself = event.ctrlKey && !event.metaKey && !event.altKey;
-  const step =
-    event.key === "ArrowDown" || (ctrlItself && event.code === "KeyN") ? 1 : event.key === "ArrowUp" || (ctrlItself && event.code === "KeyP") ? -1 : 0;
+  const step = listStep(event);
   if (step) {
     active = (active + step + shown.length) % shown.length;
     paint();

@@ -37,6 +37,24 @@ test.describe("Show the path", { tag: "@keys" }, () => {
     await expect(page.locator("#title")).toHaveText("Weekend in Vienna");
   });
 
+  test("Ctrl-P and Ctrl-N walk the path, and the line walked to is highlighted", async ({ page }) => {
+    const level = (name: string) => page.locator("#path-menu").getByRole("button", { name });
+    const backgroundOf = (name: string) => level(name).evaluate((each) => getComputedStyle(each).backgroundColor);
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("u");
+    await expect(level("Packing")).toBeFocused();
+    await page.keyboard.press("Control+p");
+    await page.keyboard.press("Control+p");
+    await expect(level("Travel")).toBeFocused();
+    expect(await backgroundOf("Travel")).not.toBe("rgba(0, 0, 0, 0)");
+    await page.keyboard.press("Control+n");
+    await expect(level("Weekend in Vienna")).toBeFocused();
+    expect(await backgroundOf("Weekend in Vienna")).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await backgroundOf("Travel")).toBe("rgba(0, 0, 0, 0)");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#title")).toHaveText("Weekend in Vienna");
+  });
+
   test("a level picked while an item was being edited does not give focus back to that item", async ({ page }) => {
     await editor(page, "Rain jacket").click();
     await page.keyboard.press("ControlOrMeta+j");

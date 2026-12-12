@@ -3,6 +3,7 @@ import { escape, itemLabel } from "./inline";
 import { doc, state, ui } from "./app";
 import { zoomTo } from "./navigation";
 import { pageAbove } from "./board";
+import { listStep } from "./listStep";
 
 /*
  * Breadcrumbs keep Home and the nearest levels that fit with their whole
@@ -46,7 +47,7 @@ export function bindCrumbs(): void {
     zoomTo(level);
   });
   pathMenu().addEventListener("keydown", (event) => {
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const step = listStep(event);
     if (step === 0) return;
     event.preventDefault();
     const lines = levelLines();
