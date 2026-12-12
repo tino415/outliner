@@ -459,17 +459,15 @@ const toolbarOnSelection: Record<string, (button: HTMLElement) => boolean | void
   "move-down": () => selectionActions.moveDown(),
   complete: () => selectionActions.complete(),
   undo: () => keepingTheMark(undo),
-  "item-menu": (button) => openItemMenu(state.selection!.head, button, true),
+  "item-menu": (button) => openItemMenuOnTheMark(button),
   unmark: () => clearSelection(),
 };
 
 function bindToolbar(): void {
   ui.toolbar.addEventListener("pointerdown", (event) => event.preventDefault());
-  ui.toolbar.addEventListener("pointerup", (event) => {
-    const button = (event.target as Element).closest<HTMLElement>("[data-action]");
-    const action = button?.dataset.action;
+  actOnTap(ui.toolbar, "[data-action]", (button) => {
+    const action = button.dataset.action!;
     const editor = editorOf(document.activeElement);
-    if (!action) return;
     if (editor) runOnEditor(action, editor);
     else if (state.selection) toolbarOnSelection[action]?.(button);
   });
@@ -484,11 +482,23 @@ function runOnEditor(action: string, editor: HTMLElement): void {
   else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
 }
 
+/** The menu opens over the item tools; once it closes with nothing else focused, the item is marked again and the tools come back. */
+function openItemMenuOnTheMark(button: HTMLElement): void {
+  const id = state.selection!.head;
+  const menu = $("item-menu");
+  const markAgain = (event: Event) => {
+    if ((event as ToggleEvent).newState !== "closed") return;
+    menu.removeEventListener("toggle", markAgain);
+    if (!state.selection && document.activeElement === document.body && doc().items[id]) markItem(id, { scroll: false });
+  };
+  menu.addEventListener("toggle", markAgain);
+  openItemMenu(id, button, true);
+}
+
 const pageBar = () => $("page-bar");
 
-/** Leaves the page bar where it is: nothing is marked afterwards, so a second tap finds the same button. */
 const pageBarActions: Record<string, () => void> = {
-  "zoom-out": () => zoomTo(pageAbove(state.zoom)),
+  "zoom-out": () => zoomOutWithoutMark(),
   search: () => globalActions.search(),
   "fold-all": () => menuActions[everythingFoldedInside(doc(), state.zoom) ? "expand-all" : "collapse-all"](),
   undo: () => undoWithoutCaret(),
@@ -501,11 +511,42 @@ function bindPageBar(): void {
   pageBar().addEventListener("pointerdown", (event) => {
     if (!(event.target as Element).closest("#page-bar-menu")) event.preventDefault();
   });
-  pageBar().addEventListener("pointerup", (event) => {
-    const button = (event.target as Element).closest<HTMLButtonElement>("[data-page-action]");
-    if (button && !button.disabled) pageBarActions[button.dataset.pageAction!]();
+  actOnTap(pageBar(), "[data-page-action]", (button) => {
+    if (!(button as HTMLButtonElement).disabled) pageBarActions[button.dataset.pageAction!]();
   });
   new ResizeObserver(shareBottomBarHeight).observe(pageBar());
+}
+
+/** The bars act on pointerup, as WebKit sends no click after a pointerdown whose default was prevented. A keyboard or a screen reader sends only the click. */
+function actOnTap(bar: HTMLElement, buttons: string, run: (button: HTMLElement) => void): void {
+  bar.addEventListener("pointerup", (event) => {
+    const button = (event.target as Element).closest<HTMLElement>(buttons);
+    if (!button) return;
+    swallowAClickOutside(button);
+    run(button);
+  });
+  bar.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLElement>(buttons);
+    if (button && event.detail === 0) run(button);
+  });
+}
+
+const CLICK_AFTER_TAP_MS = 400;
+
+/** Chrome sends a tap's click to whatever lies under the finger once the tap has acted, such as a menu that just opened there. */
+function swallowAClickOutside(button: HTMLElement): void {
+  const swallow = (event: MouseEvent) => {
+    if (button.contains(event.target as Node)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("click", swallow, { capture: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), CLICK_AFTER_TAP_MS);
+}
+
+/** Zoom out and Undo leave nothing marked, so a second tap finds the same button in the page bar. */
+function zoomOutWithoutMark(): void {
+  zoomTo(pageAbove(state.zoom));
 }
 
 function undoWithoutCaret(): void {
@@ -517,6 +558,7 @@ const FOLD_ALL_PATH = "M6 4l4 4 4-4M6 16l4-4 4 4";
 const EXPAND_ALL_PATH = "M6 8l4-4 4 4M6 12l4 4 4-4";
 
 export function renderPageBar(): void {
+  if (!matchMedia("(pointer: coarse)").matches) return;
   pageBar().querySelector<HTMLButtonElement>('[data-page-action="zoom-out"]')!.disabled = state.zoom === ROOT;
   const folded = everythingFoldedInside(doc(), state.zoom);
   const fold = pageBar().querySelector<HTMLElement>('[data-page-action="fold-all"]')!;

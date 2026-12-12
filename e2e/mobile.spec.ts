@@ -453,6 +453,36 @@ test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () =>
     await expect(pageBar(page)).toBeVisible();
   });
 
+  test("Item menu opens the marked item's menu, and closing it gives the item tools back", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await editor(page, "b").tap();
+    await itemTool(page, "Item menu").tap();
+    await expect(page.locator("#item-menu-title")).toHaveText("b");
+    await page.waitForTimeout(500);
+    await expect(page.locator("#item-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#item-menu")).toBeHidden();
+    await expectOutline(page, "a\nb");
+    await expect(row(page, "b").locator("xpath=..")).toHaveClass(/\bmarked\b/);
+    await expect(itemTool(page, "Item menu")).toBeVisible();
+  });
+
+  test("Back to the page tools does not open the ⋯ menu that takes its place", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await editor(page, "a").tap();
+    await itemTool(page, "Back to the page tools").tap();
+    await expect(pageBar(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.locator("#menu")).toBeHidden();
+  });
+
+  test("a keyboard's Enter runs a page bar button", async ({ page }) => {
+    await freshOutline(page, "a\n  a1");
+    await pageTool(page, "Collapse all").focus();
+    await page.keyboard.press("Enter");
+    await expectOutline(page, "a");
+  });
+
   test("a second tap on the marked item gives the editing toolbar", async ({ page }) => {
     await freshOutline(page, "a\nb");
     await tapToEdit(editor(page, "a"));

@@ -836,8 +836,15 @@ export function foldableInside(doc: Doc, top: ItemId): ItemId[] {
 }
 
 export function everythingFoldedInside(doc: Doc, top: ItemId): boolean {
-  const folds = foldableInside(doc, top);
-  return folds.length > 0 && folds.every((id) => doc.items[id].collapsed);
+  return hasAFoldInside(doc, top) && !hasAnOpenFoldInside(doc, top);
+}
+
+function hasAFoldInside(doc: Doc, top: ItemId): boolean {
+  return doc.items[top].children.some((child) => isFoldable(doc.items[child]) || hasAFoldInside(doc, child));
+}
+
+function hasAnOpenFoldInside(doc: Doc, top: ItemId): boolean {
+  return doc.items[top].children.some((child) => (isFoldable(doc.items[child]) && !doc.items[child].collapsed) || hasAnOpenFoldInside(doc, child));
 }
 
 export function toggleCompleted(doc: Doc, id: ItemId): Doc {

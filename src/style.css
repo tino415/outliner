@@ -2776,7 +2776,7 @@ body.dragging {
 
   body.selecting .page-bar,
   body:has(.toolbar.active) .page-bar,
-  body:has(#search:focus) .page-bar {
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="file"]), textarea):focus) .page-bar {
     display: none;
   }
 
