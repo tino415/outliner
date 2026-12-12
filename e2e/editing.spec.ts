@@ -570,3 +570,9 @@ test.describe("order of new and completed items", { tag: "@keys" }, () => {
     await expectOutline(page, "newest\nolder");
   });
 });
+
+test("on a desktop neither bottom bar shows", async ({ page }) => {
+  await freshOutline(page, "a\nb");
+  await expect(page.locator("#page-bar")).toBeHidden();
+  await expect(page.locator("#toolbar")).toBeHidden();
+});

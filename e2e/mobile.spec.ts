@@ -371,12 +371,6 @@ test("a fresh page on a phone marks no item", { tag: "@touch" }, async ({ page }
   await expect(page.locator(".item.marked")).toHaveCount(0);
 });
 
-test("on a desktop neither bottom bar shows", async ({ page }) => {
-  await freshOutline(page, "a\nb");
-  await expect(page.locator("#page-bar")).toBeHidden();
-  await expect(page.locator("#toolbar")).toBeHidden();
-});
-
 test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () => {
   const pageBar = (page: Page) => page.locator("#page-bar");
   const pageTool = (page: Page, name: string) => pageBar(page).getByRole("button", { name, exact: true });
