@@ -123,6 +123,8 @@ const DEFAULT_KEYS: DefaultKey[] = [
   ...withCtrlOrCmd("Z", "Redo"),
   ...withCtrlOrCmd("y", "Redo"),
   ...withCtrlOrCmd("a", "Select all items"),
+  withCtrl("Space", "Start / stop selecting"),
+  withCtrl("m", "Pick / unpick"),
   ...withCtrlOrCmd("j Tab", "Indent"),
   ...withCtrlOrCmd("j Shift+Tab", "Outdent"),
   ...withCtrlOrCmd("k", "Search items and commands"),

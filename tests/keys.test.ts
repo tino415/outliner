@@ -86,6 +86,24 @@ describe("moving the mark with Ctrl keys", () => {
   });
 });
 
+describe("selecting from an anchor and picking items", () => {
+  const space = () => press({ key: " ", code: "Space", ctrl: true });
+
+  it("gives Ctrl-Space on a Mac to Start / stop selecting, with a caret and with a mark", () => {
+    expect(bindingFor(space(), "editor", "mac")?.name).toBe("Start / stop selecting");
+    expect(bindingFor(space(), "selection", "mac")?.name).toBe("Start / stop selecting");
+  });
+
+  it("gives Ctrl-M with a mark to Pick / unpick", () => {
+    expect(bindingFor(ctrl("m"), "selection", "mac")?.label).toBe("Pick / unpick");
+  });
+
+  it("keeps Ctrl-G for dropping the anchor, on a Mac and elsewhere", () => {
+    expect(bindingFor(ctrl("g"), "selection", "mac")).not.toBeNull();
+    expect(bindingFor(ctrl("g"), "selection", "other")).not.toBeNull();
+  });
+});
+
 describe("sequences", () => {
   it("start on a key under Ctrl with keys under it, and never on a key alone", () => {
     expect(sequenceContinues(keyString(ctrl("j")))).toBe(true);
@@ -307,6 +325,17 @@ describe("the palette on a mark and on several selected items", () => {
 
   it("counts one selected item in the singular", () => {
     expect(named(keyCommands(null, null, 1), "Complete / uncomplete")?.detail).toBe("1 selected item");
+  });
+
+  it("offers Start / stop selecting and Pick / unpick on a mark and on selected items, with no count", () => {
+    expect(labels(keyCommands(null, "id"))).toEqual(expect.arrayContaining(["Start / stop selecting", "Pick / unpick"]));
+    const onSeveral = keyCommands(null, null, 2);
+    expect(named(onSeveral, "Start / stop selecting")?.detail).toBeUndefined();
+    expect(named(onSeveral, "Pick / unpick")?.detail).toBeUndefined();
+  });
+
+  it("leaves Pick / unpick out with nothing marked or selected", () => {
+    expect(labels(keyCommands(null))).not.toContain("Pick / unpick");
   });
 });
 

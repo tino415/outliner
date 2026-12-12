@@ -971,6 +971,11 @@ export const actions = {
     if (c.inNote || c.isTitle || c.inListing || c.end !== c.length || !isCaretOnLastLine(c.editor)) return false;
     startSelection(c.id, neighbourEditor(c.editor, 1)?.dataset.id ?? c.id);
   },
+
+  selectFromHere(c: EditorContext): boolean | void {
+    if (c.inNote || c.isTitle || c.inListing) return false;
+    startSelection(c.id, c.id, { extending: true });
+  },
 };
 
 /** Picks an item and writes a reference to it at the caret, over the `typed` characters before it (the "[[" that asked). */

@@ -46,6 +46,8 @@ export const COMMAND_NAMES = [
   "Undo",
   "Redo",
   "Select all items",
+  "Start / stop selecting",
+  "Pick / unpick",
   "Search items and commands",
   "Run a command",
   "Jump to an item",
