@@ -46,6 +46,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForTimeout(150);
     await shot("search");
     await page.locator("#search").fill("");
+    await page.locator("#search").blur();
 
     await openMenu(page);
     await page.waitForTimeout(200);

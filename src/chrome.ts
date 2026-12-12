@@ -489,10 +489,15 @@ function openItemMenuOnTheMark(button: HTMLElement): void {
   const markAgain = (event: Event) => {
     if ((event as ToggleEvent).newState !== "closed") return;
     menu.removeEventListener("toggle", markAgain);
-    if (!state.selection && document.activeElement === document.body && doc().items[id]) markItem(id, { scroll: false });
+    if (!state.selection && focusLeftWith(menu) && doc().items[id]) markItem(id, { scroll: false });
   };
   menu.addEventListener("toggle", markAgain);
   openItemMenu(id, button, true);
+}
+
+/** Nothing took the focus while the menu was open: it is on the page, or still on the closing menu. */
+function focusLeftWith(menu: HTMLElement): boolean {
+  return document.activeElement === document.body || menu.contains(document.activeElement);
 }
 
 const pageBar = () => $("page-bar");
@@ -540,8 +545,13 @@ function swallowAClickOutside(button: HTMLElement): void {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  const stop = () => {
+    window.removeEventListener("click", swallow, { capture: true });
+    window.removeEventListener("pointerdown", stop, { capture: true });
+  };
   window.addEventListener("click", swallow, { capture: true });
-  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), CLICK_AFTER_TAP_MS);
+  window.addEventListener("pointerdown", stop, { capture: true });
+  setTimeout(stop, CLICK_AFTER_TAP_MS);
 }
 
 /** Zoom out and Undo leave nothing marked, so a second tap finds the same button in the page bar. */

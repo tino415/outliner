@@ -108,11 +108,12 @@ test("buttons add cards and columns, and the board turns back into the outline",
   await expect(page.locator("#tree")).toContainText("ship it");
 });
 
-test("a short board reaches the bottom of the window, so its scrollbar is there, and the page does not scroll", { tag: "@phone" }, async ({ page }) => {
+test("a short board reaches the bottom of the window, or the bar there, so its scrollbar is there, and the page does not scroll", { tag: "@phone" }, async ({ page }) => {
   await openProject(page);
   const box = (await page.locator("#board").boundingBox())!;
   const height = await page.evaluate(() => window.innerHeight);
-  expect(box.y + box.height).toBeGreaterThanOrEqual(height - 1);
+  const bar = await page.locator("#page-bar").boundingBox();
+  expect(box.y + box.height).toBeGreaterThanOrEqual((bar ? bar.y : height) - 1);
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeLessThanOrEqual(height + 1);
 });
 
@@ -486,8 +487,10 @@ test("the item menu and ⋯ → Collapse all fold cards on a board, and a column
   await expect(childRows(card(page, "write"))).toHaveCount(0);
 
   await page.locator(".board-column-head .bullet").first().click({ button: "right" });
+  await expect(page.locator("#item-menu-title")).toHaveText("To do");
   await expect(page.locator("#item-menu").getByRole("button", { name: /^(Collapse|Expand)$/ })).toBeHidden();
   await page.keyboard.press("Escape");
+  await expect(page.locator("#item-menu")).toBeHidden();
 
   await openMenu(page);
   await page.locator("#menu").getByText("Expand all", { exact: true }).click();
