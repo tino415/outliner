@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, SHORTCUTS, SHORTCUTS_ABOUT, appendChild, childrenInOrder, isReadOnly, keptNotice, moveTo, remove, setCollapsed, setItemProperty, setText, withKeptParts, withSettingsItems, withoutKeptAbouts } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { defaultShortcutRows, keysOn, readKeyTree, refusalOfShortcutRow, shortcutRowId } from "../src/keyTree";
+import { propertyChipsHtml } from "../src/propertyChips";
 
 const settings = () => withSettingsItems(parseIndentedText("Garden"));
 
@@ -49,6 +50,13 @@ describe("the keys the app comes with", () => {
     const mine = appendChild(settings(), ROOT, "My keys");
     const doc = setItemProperty(setItemProperty(mine.doc, mine.id, "shortcuts", "on"), mine.id, "bold", "Ctrl+g");
     expect(keys(doc, "PC")).toEqual(keys(settings(), "PC"));
+  });
+
+  it("show shortcuts: on as a plain property, not a setting", () => {
+    const mine = appendChild(settings(), ROOT, "My keys");
+    const doc = setItemProperty(mine.doc, mine.id, "shortcuts", "on");
+    const tag = propertyChipsHtml(doc.items[mine.id]).match(/<[^>]*data-key="shortcuts"[^>]*>/)?.[0] ?? "";
+    expect(tag.match(/class="([^"]*)"/)?.[1]).toBe("prop-chip");
   });
 });
 
