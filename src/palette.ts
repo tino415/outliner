@@ -1,6 +1,7 @@
 import { escape, plainText, renderItemText } from "./inline";
 import { select, selectionIn } from "./caret";
 import { keepingTheMark, markedItem } from "./selection";
+import { listStep } from "./listStep";
 
 export interface PaletteOption {
   text: string;
@@ -47,7 +48,7 @@ export function openPalette<O extends PaletteOption>(request: PaletteRequest<O>)
 input.addEventListener("input", refresh);
 
 input.addEventListener("keydown", (event) => {
-  const step = stepFor(event);
+  const step = listStep(event);
   if (step) {
     event.preventDefault();
     active = (active + step + shown.length) % Math.max(shown.length, 1);
@@ -70,15 +71,6 @@ input.addEventListener("keydown", (event) => {
 function dismiss(): void {
   dialog.close();
   restoreCaret();
-}
-
-function stepFor(event: KeyboardEvent): -1 | 1 | null {
-  if (event.key === "ArrowDown") return 1;
-  if (event.key === "ArrowUp") return -1;
-  const ctrlItself = event.ctrlKey && !event.metaKey && !event.altKey;
-  if (ctrlItself && event.code === "KeyN") return 1;
-  if (ctrlItself && event.code === "KeyP") return -1;
-  return null;
 }
 
 list.addEventListener("click", (event) => {

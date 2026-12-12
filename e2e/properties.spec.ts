@@ -203,6 +203,24 @@ test("the Add menu moves with the arrow keys and closes with Escape", async ({ p
   await expect(page.locator("#add-menu")).toBeHidden();
 });
 
+test("the Add menu moves with Ctrl-N and Ctrl-P, and the line walked to is highlighted", { tag: "@keys" }, async ({ page }) => {
+  const line = (name: string) => page.getByRole("button", { name });
+  const backgroundOf = (name: string) => line(name).evaluate((each) => getComputedStyle(each).backgroundColor);
+  await freshOutline(page, "Soup");
+  await editor(page, "Soup").click();
+  await row(page, "Soup").getByRole("button", { name: "Add…" }).click();
+  await expect(line("Child item")).toBeFocused();
+  expect(await backgroundOf("Child item")).not.toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Control+n");
+  await expect(line("Attachment…")).toBeFocused();
+  expect(await backgroundOf("Attachment…")).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await backgroundOf("Child item")).toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Control+p");
+  await expect(line("Child item")).toBeFocused();
+  expect(await backgroundOf("Child item")).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await backgroundOf("Attachment…")).toBe("rgba(0, 0, 0, 0)");
+});
+
 test("+ then Child item files first under an item with :new: top", async ({ page }) => {
   await freshOutline(page, "Inbox | :new: top\n  older");
   await editor(page, "Inbox").click();

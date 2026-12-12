@@ -3,6 +3,7 @@ import { ItemId, insertShownChild, newChildIndex } from "./model";
 import { refusedAsReadOnly } from "./bookmarking";
 import { attachFilesTo, canInsertFromList, insertFromListOn, pickFiles } from "./editing";
 import { chooseProperty, chooseTag } from "./propertyPicker";
+import { listStep } from "./listStep";
 
 const menu = () => document.getElementById("add-menu")!;
 
@@ -32,7 +33,7 @@ export function bindAddMenu(): void {
     additions[action](menuItem);
   });
   menu().addEventListener("keydown", (event) => {
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const step = listStep(event);
     if (step === 0) return;
     event.preventDefault();
     const entries = [...menu().querySelectorAll<HTMLElement>("[data-add-action]:not([hidden])")];
