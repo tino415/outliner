@@ -218,6 +218,7 @@ export function paintSelection(): void {
   for (const id of selected) itemElementFor(id)?.classList.add(look);
   if (state.selection && (state.selection.extending || state.selection.picked)) itemElementFor(state.selection.head)?.classList.add("head");
   document.body.classList.toggle("selecting", selected.length > 0);
+  ui.toolbar.classList.toggle("on-mark", selected.length > 0);
 }
 
 function keepPicksAndTheMarkOnScreen(): void {

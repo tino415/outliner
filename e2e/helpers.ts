@@ -209,3 +209,12 @@ export async function tapToEdit(target: Locator) {
   await expect(target.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' item ')][1]")).toHaveClass(/\bmarked\b/);
   await target.tap();
 }
+
+/** The ⋯ button that shows: in the top bar under a mouse, in the page bar on a touch screen. */
+export function menuButton(page: Page): Locator {
+  return page.locator("#menu-button, #page-bar-menu").filter({ visible: true });
+}
+
+export async function openMenu(page: Page) {
+  await menuButton(page).click();
+}

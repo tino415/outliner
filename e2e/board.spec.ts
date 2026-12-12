@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { freshOutline, reloadOnceStored, row, storedValue, tapToEdit } from "./helpers";
+import { freshOutline, reloadOnceStored, row, storedValue, tapToEdit, openMenu } from "./helpers";
 
 /** The board as text: one column per line, "Column: card, card". */
 async function boardText(page: Page): Promise<string> {
@@ -284,7 +284,7 @@ test("on a board the help, the palette and the menu offer what works there, and 
   await expect(page.locator("#help")).toContainText("Fold / unfold");
   await page.locator("#help-close").click();
 
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await expect(page.locator("#view-choice").getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#menu").getByText("Columns", { exact: true })).toBeHidden();
   await expect(page.locator("#menu").getByText("Collapse all", { exact: true })).toBeVisible();
@@ -489,7 +489,7 @@ test("the item menu and ⋯ → Collapse all fold cards on a board, and a column
   await expect(page.locator("#item-menu").getByRole("button", { name: /^(Collapse|Expand)$/ })).toBeHidden();
   await page.keyboard.press("Escape");
 
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator("#menu").getByText("Expand all", { exact: true }).click();
   await expect(childRows(card(page, "write"))).toHaveText(["outline"]);
 });
@@ -554,7 +554,7 @@ test("Mod-J O lists the other columns, narrows as you type and sends the card wh
 
 test("Send to column is not offered in the outline or from the title", { tag: "@phone" }, async ({ page }) => {
   await openBoard(page, twoColumns);
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator("#view-choice").getByRole("radio", { name: "Outline" }).click();
   await page.keyboard.press("Escape");
   await row(page, "write").locator(".text").click();

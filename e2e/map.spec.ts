@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, storedValue } from "./helpers";
+import { caret, editor, expectOutline, freshOutline, row, storedValue, openMenu } from "./helpers";
 
 const PLAN = "Plan\n  Pro: one\n    a\n    b\n  Pro: two\n    c\n  Con: three\n    d\n      deep\n        deeper\n    e";
 
@@ -10,7 +10,7 @@ async function openPage(page: Page, outline = PLAN) {
 }
 
 async function showAs(page: Page, view: "Outline" | "Tree" | "Map") {
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator("#view-choice").getByRole("radio", { name: view, exact: true }).click();
   await expect(page.locator("#view-choice").getByRole("radio", { name: view, exact: true })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
@@ -166,7 +166,7 @@ test.describe("the map view", { tag: "@keys" }, () => {
     await page.keyboard.type(">as a map");
     await page.keyboard.press("Enter");
     await expect(page.locator("#tree.map")).toBeVisible();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await expect(page.locator("#menu").getByText("Columns", { exact: true })).toBeHidden();
   });
 });

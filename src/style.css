@@ -1614,7 +1614,7 @@ code {
 .page.with-board {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top));
+  min-height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--bottom-bar-height, 0px));
   padding-bottom: 0;
 }
 
@@ -2574,9 +2574,18 @@ body:has(.page.with-board) {
   background: var(--hover);
 }
 
+.toolbar button:disabled {
+  opacity: 0.35;
+}
+
 .toolbar svg {
   width: 21px;
   height: 21px;
+}
+
+.toolbar svg.dots {
+  fill: currentColor;
+  stroke: none;
 }
 
 .toast {
@@ -2759,13 +2768,53 @@ body.dragging {
   background: var(--bg);
 }
 
+/* The bottom of a touch screen (doc/adr/0110): the page bar while nothing is marked or edited, the item tools on a mark, the editing toolbar while writing. */
 @media (pointer: coarse) {
-  .toolbar.active {
+  .page-bar {
     display: flex;
   }
 
-  :root:has(.toolbar.active) {
-    scroll-padding-bottom: calc(var(--toolbar-height, 0px) + var(--keyboard) + 8px);
+  body.selecting .page-bar,
+  body:has(.toolbar.active) .page-bar,
+  body:has(#search:focus) .page-bar {
+    display: none;
+  }
+
+  .toolbar.active,
+  .toolbar.on-mark {
+    display: flex;
+  }
+
+  .toolbar.on-mark:not(.active) :is([data-action="note"], [data-action="property"], [data-action="done"]),
+  .toolbar.active :is([data-action="item-menu"], [data-action="unmark"]) {
+    display: none;
+  }
+
+  #menu-button {
+    display: none;
+  }
+
+  #menu {
+    inset: auto 10px calc(10px + env(safe-area-inset-bottom)) 10px;
+    width: auto;
+    max-height: 70dvh;
+    font-size: 16px;
+  }
+
+  #menu .menu-item {
+    padding: 11px 12px;
+  }
+
+  #menu::backdrop {
+    background: rgb(0 0 0 / 0.22);
+  }
+
+  :root {
+    scroll-padding-bottom: calc(var(--bottom-bar-height, 0px) + var(--keyboard) + 8px);
+  }
+
+  .toast {
+    bottom: max(calc(var(--keyboard) + var(--bottom-bar-height, 0px) + 15px), calc(24px + env(safe-area-inset-bottom)));
   }
 
   .tree .row {
@@ -2830,10 +2879,6 @@ body.dragging {
     background: rgb(0 0 0 / 0.22);
   }
 
-  body:has(.toolbar.active) .toast {
-    bottom: calc(var(--keyboard) + 68px);
-  }
-
   .body {
     padding: 5px 0;
   }
@@ -2854,10 +2899,6 @@ body.dragging {
     display: none;
   }
 
-  body:has(.toolbar.active) .toast {
-    bottom: calc(var(--keyboard) + 52px);
-  }
-
   .toolbar {
     padding-top: 2px;
     padding-bottom: 2px;
@@ -2865,6 +2906,11 @@ body.dragging {
 
   .toolbar button {
     height: 32px;
+  }
+
+  .page-bar,
+  .toolbar.on-mark:not(.active) {
+    padding-bottom: calc(2px + env(safe-area-inset-bottom));
   }
 }
 
@@ -3165,7 +3211,7 @@ body.dragging {
   grid-template-rows: auto minmax(0, 1fr) max-content minmax(0, 1fr);
   box-sizing: border-box;
   max-width: none;
-  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard));
+  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard) - var(--bottom-bar-height, 0px));
   margin: 0;
   padding: 28px max(24px, env(safe-area-inset-right)) 28px max(24px, env(safe-area-inset-left));
   overflow: auto;
@@ -3389,7 +3435,7 @@ body.dragging {
   grid-template-rows: auto minmax(0, 1fr) max-content max-content minmax(0, 1fr);
   box-sizing: border-box;
   max-width: none;
-  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard));
+  height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--keyboard) - var(--bottom-bar-height, 0px));
   margin: 0;
   padding: 0;
   overflow: auto;

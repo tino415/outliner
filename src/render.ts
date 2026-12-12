@@ -22,7 +22,7 @@ import { caretBecomesMark, markInsteadOfCaret, paintSelection } from "./selectio
 import { backlinks } from "./references";
 import { pathOf } from "./search";
 import { searchResults } from "./navigation";
-import { renderMenuState } from "./chrome";
+import { renderMenuState, renderPageBar } from "./chrome";
 import { today } from "./dates";
 import { queryViewShown, renderQueryView } from "./queryView";
 import { followShortcutSettings } from "./keys";
@@ -74,6 +74,7 @@ export function render(request: FocusRequest): void {
   if (board || queryView) ui.addItem.hidden = ui.columnsHead.hidden = true;
   renderSearchSummary();
   renderMenuState();
+  renderPageBar();
   highlightMatches();
   paintSelection();
   placeMap(map);

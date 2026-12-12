@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { clickEnd, editor, expectOutline, freshOutline, row } from "./helpers";
+import { clickEnd, editor, expectOutline, freshOutline, row, openMenu } from "./helpers";
 
 const PLUGIN = [
   "Tools | :plugin: tools",
@@ -24,7 +24,7 @@ test("a plugin runs only once a trusted device approves it, sandboxed and limite
   await expect(page.locator("#palette li").first()).not.toContainText("Shout");
   await page.keyboard.press("Escape");
 
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Plugins…" }).click();
   const dialog = page.locator("#plugins-dialog");
   await expect(dialog).toContainText("Not approved");
@@ -82,7 +82,7 @@ test("plugin calls take an item or its id, read and set properties, and report e
 });
 
 async function approveAll(page: Page) {
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Plugins…" }).click();
   const dialog = page.locator("#plugins-dialog");
   await dialog.getByRole("button", { name: "Make it trusted" }).click();
@@ -124,7 +124,7 @@ async function dragCard(page: Page, text: string, into: string) {
 
 test("a plugin listening to moves completes a card dragged into a ':completes: yes' column, in the same undo step", async ({ page }) => {
   await freshOutline(page, `${COMPLETES}\nProject\n  Doing\n    write\n    test\n  Done | :completes: yes`);
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Plugins…" }).click();
   await expect(page.locator("#plugins-dialog")).toContainText("Acts by itself when an item is moved, added on this device");
   await page.keyboard.press("Escape");
@@ -203,7 +203,7 @@ test("an approved plugin still runs after its block is moved out, with no new ap
   await expectOutline(page, "Tools\n  \nHELLO\nbye");
   await runCommand(page, "bye", "shout");
   await expectOutline(page, "Tools\n  \nHELLO\nBYE");
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Plugins…" }).click();
   await expect(page.locator("#plugins-dialog")).toContainText("Approved, running here");
 });
@@ -227,7 +227,7 @@ test("a plugin under Settings / Plugins and one elsewhere both show in ⋯ → P
   await expectOutline(page, "Away\nhello");
   const plugins = page.locator("#tree li").filter({ has: page.locator(':scope > .row .text[data-id="plugins"]') });
   await expect(plugins.locator(":scope > .children > li > .row > .body > .text")).toHaveText(["About Plugins", "Home"]);
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Plugins…" }).click();
   const names = page.locator("#plugin-list strong");
   await expect(names).toHaveCount(2);

@@ -835,6 +835,11 @@ export function foldableInside(doc: Doc, top: ItemId): ItemId[] {
   return doc.items[top].children.flatMap((child) => [...(isFoldable(doc.items[child]) ? [child] : []), ...foldableInside(doc, child)]);
 }
 
+export function everythingFoldedInside(doc: Doc, top: ItemId): boolean {
+  const folds = foldableInside(doc, top);
+  return folds.length > 0 && folds.every((id) => doc.items[id].collapsed);
+}
+
 export function toggleCompleted(doc: Doc, id: ItemId): Doc {
   if (isReadOnly(id, "completed")) return doc;
   return edit(doc, (d) => {

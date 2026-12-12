@@ -173,7 +173,20 @@
       <button type="button" data-action="note" aria-label="Note"><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h7" /></svg></button>
       <button type="button" data-action="property" aria-label="Property"><svg viewBox="0 0 20 20"><path d="M4 5.5h7l5 4.5-5 4.5H4z" /><circle cx="7.5" cy="10" r="1" /></svg></button>
       <button type="button" data-action="undo" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7.5 4.5L4 8l3.5 3.5M4 8h7.5a4.5 4.5 0 010 9H9" /></svg></button>
+      <button type="button" data-action="item-menu" aria-label="Item menu"><svg class="dots" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.4" /><circle cx="10" cy="10" r="1.4" /><circle cx="15.5" cy="10" r="1.4" /></svg></button>
+      <button type="button" data-action="unmark" aria-label="Back to the page tools"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
       <button type="button" data-action="done" aria-label="Done editing"><svg viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" /></svg></button>
+    </div>
+
+    <div class="toolbar page-bar" id="page-bar" aria-label="Page tools">
+      <button type="button" data-page-action="zoom-out" aria-label="Zoom out"><svg viewBox="0 0 20 20"><path d="M15 15H7V5M3.5 8.5L7 5l3.5 3.5" /></svg></button>
+      <button type="button" data-page-action="search" aria-label="Search"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" /></svg></button>
+      <button type="button" data-page-action="fold-all" aria-label="Collapse all"><svg viewBox="0 0 20 20"><path d="M6 4l4 4 4-4M6 16l4-4 4 4" /></svg></button>
+      <button type="button" data-page-action="undo" aria-label="Undo"><svg viewBox="0 0 20 20"><path d="M7.5 4.5L4 8l3.5 3.5M4 8h7.5a4.5 4.5 0 010 9H9" /></svg></button>
+      <button type="button" data-page-action="capture" aria-label="Capture…"><svg viewBox="0 0 20 20"><path d="M3.5 11l2-6.5h9l2 6.5v4.5h-13zM3.5 11h4l1 2h3l1-2h4" /></svg></button>
+      <button type="button" data-page-action="bookmarks" aria-label="Open Bookmarks"><svg viewBox="0 0 20 20"><path d="M6 3.5h8v13l-4-3.2-4 3.2z" /></svg></button>
+      <button type="button" data-page-action="jump" aria-label="Search items and commands"><svg viewBox="0 0 20 20"><path d="M4 6l4 4-4 4M10.5 15H16" /></svg></button>
+      <button type="button" id="page-bar-menu" popovertarget="menu" aria-label="Menu"><svg class="dots" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.4" /><circle cx="10" cy="10" r="1.4" /><circle cx="15.5" cy="10" r="1.4" /></svg></button>
     </div>
 
     <dialog class="help formula-help" id="formula-help">

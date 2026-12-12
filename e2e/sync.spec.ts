@@ -1,5 +1,5 @@
 import { Browser, Page, expect, test } from "@playwright/test";
-import { clickEnd, editor, expectOutline, freshOutline, outlineText, row, removeStored, storedValue, storeValue } from "./helpers";
+import { clickEnd, editor, expectOutline, freshOutline, outlineText, row, removeStored, storedValue, storeValue, openMenu } from "./helpers";
 import { RunningServer, startSyncServer } from "./sync-server";
 import { run } from "../cli/run";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ async function device(browser: Browser, outline: string): Promise<Page> {
 }
 
 async function connect(page: Page): Promise<void> {
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Sync…" }).click();
   await page.locator("#sync-server").fill(server.url);
   await page.locator("#sync-token").fill(server.token);
@@ -345,10 +345,10 @@ test("a private item reaches the server sealed and opens only where its key is",
   await expectOutline(two, "Journal\nShopping");
   await expect(row(two, "Journal").locator(".sealed")).toBeAttached();
 
-  await one.locator("#menu-button").click();
+  await openMenu(one);
   await one.getByRole("button", { name: "Private keys…" }).click();
   const key = await one.locator("#key-list input").inputValue();
-  await two.locator("#menu-button").click();
+  await openMenu(two);
   await two.getByRole("button", { name: "Private keys…" }).click();
   await two.locator("#key-add-text").fill(key);
   await two.getByRole("button", { name: "Add", exact: true }).click();
@@ -366,7 +366,7 @@ test("a private item reaches the server sealed and opens only where its key is",
 
 test("a wrong token is reported and nothing is lost", async ({ browser }) => {
   const one = await device(browser, "keep me");
-  await one.locator("#menu-button").click();
+  await openMenu(one);
   await one.getByRole("button", { name: "Sync…" }).click();
   await one.locator("#sync-server").fill(server.url);
   await one.locator("#sync-token").fill("wrong-token-wrong-token");
@@ -546,7 +546,7 @@ test("a private item sealed at schema 0 with a #tag in a title inside has it as 
   await one.keyboard.type("personal");
   await one.keyboard.press("Enter");
   await synced(one);
-  await one.locator("#menu-button").click();
+  await openMenu(one);
   await one.getByRole("button", { name: "Private keys…" }).click();
   const keyLine = await one.locator("#key-list input").inputValue();
   await one.context().close();
@@ -559,7 +559,7 @@ test("a private item sealed at schema 0 with a #tag in a title inside has it as 
   const two = await device(browser, "x");
   await connect(two);
   await expectOutline(two, "Journal\nShopping");
-  await two.locator("#menu-button").click();
+  await openMenu(two);
   await two.getByRole("button", { name: "Private keys…" }).click();
   await two.locator("#key-add-text").fill(keyLine);
   await two.getByRole("button", { name: "Add", exact: true }).click();
@@ -584,7 +584,7 @@ test("an app older than the outline says so in the Sync dialog and sends nothing
     await page.context().setOffline(false);
     await syncNow(page);
     await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "outdated");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.getByRole("button", { name: "Sync…" }).click();
     await expect(page.locator("#sync-state")).toHaveText("This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.");
     await page.screenshot({ path: info.outputPath("outdated-sync-dialog.png") });

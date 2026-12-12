@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { clickEnd, editor, freshOutline, row } from "./helpers";
+import { clickEnd, editor, freshOutline, row, openMenu } from "./helpers";
 
 const toast = (page: Page) => page.locator("#toast");
 
@@ -126,7 +126,7 @@ test("Bookmarks with key: unique one of 1..9 refuses a second key 1, naming the 
   await freshOutline(page, "Garden\nShed");
   for (const name of ["Garden", "Shed"]) {
     await row(page, name).locator(".bullet").click();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.locator('[data-action="bookmark-page"]').click();
     await page.goBack();
   }

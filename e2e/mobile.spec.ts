@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, tapToEdit, zoomIntoClothes } from "./helpers";
+import { Locator, Page, expect, test } from "@playwright/test";
+import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, tapToEdit, zoomIntoClothes, menuButton } from "./helpers";
 
 async function virtualKey(page: import("@playwright/test").Page, inputType: string) {
   await page.evaluate((type) => {
@@ -26,7 +26,8 @@ test("the toolbar appears while editing and its buttons act on the item", { tag:
   await page.getByRole("button", { name: "Undo" }).tap();
   await expectOutline(page, "b\na\nc");
   await page.getByRole("button", { name: "Done editing" }).tap();
-  await expect(page.locator("#toolbar")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Done editing" })).toBeHidden();
+  await expect(page.locator("#toolbar").getByRole("button", { name: "Item menu" })).toBeVisible();
 });
 
 test("the toolbar's Property button sets a property without typing a line", { tag: "@touch" }, async ({ page }) => {
@@ -282,7 +283,7 @@ test.describe("menus on a short screen", { tag: "@touch" }, () => {
 
   test("the main menu scrolls to its last line", async ({ page }) => {
     await freshOutline(page, "a");
-    await page.locator("#menu-button").tap();
+    await menuButton(page).tap();
     await reachable(page, "#build-info");
   });
 
@@ -332,8 +333,8 @@ test.describe("the path of a deep page", { tag: "@touch" }, () => {
 
 test("capture from the menu files into the Inbox", { tag: "@touch" }, async ({ page }) => {
   await freshOutline(page, "a");
-  await page.locator("#menu-button").tap();
-  await page.getByRole("button", { name: "Capture…" }).tap();
+  await menuButton(page).tap();
+  await page.locator("#menu").getByRole("button", { name: "Capture…" }).tap();
   await page.locator("#capture-text").fill("call the plumber");
   await page.getByRole("button", { name: "Capture", exact: true }).tap();
   await expectOutline(page, "a\nInbox\n  call the plumber");
@@ -351,7 +352,7 @@ test("a virtual keyboard's Enter in a note starts a new line", { tag: "@touch" }
 test("the Private keys dialog fits a narrow phone, keys and buttons included", { tag: "@touch" }, async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await freshOutline(page, "a");
-  await page.locator("#menu-button").tap();
+  await menuButton(page).tap();
   await page.getByRole("button", { name: "Private keys…" }).tap();
   await page.locator("#key-new-name").fill("personal");
   await page.getByRole("button", { name: "Make" }).tap();
@@ -368,4 +369,115 @@ test("a fresh page on a phone marks no item", { tag: "@touch" }, async ({ page }
   await freshOutline(page, "one\ntwo");
   await expect(editor(page, "two")).toBeVisible();
   await expect(page.locator(".item.marked")).toHaveCount(0);
+});
+
+test("on a desktop neither bottom bar shows", async ({ page }) => {
+  await freshOutline(page, "a\nb");
+  await expect(page.locator("#page-bar")).toBeHidden();
+  await expect(page.locator("#toolbar")).toBeHidden();
+});
+
+test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () => {
+  const pageBar = (page: Page) => page.locator("#page-bar");
+  const pageTool = (page: Page, name: string) => pageBar(page).getByRole("button", { name, exact: true });
+  const itemTool = (page: Page, name: string) => page.locator("#toolbar").getByRole("button", { name, exact: true });
+
+  async function shownButtons(bar: Locator): Promise<string[]> {
+    return bar.locator("button").evaluateAll((buttons) => buttons.filter((button) => button.checkVisibility()).map((button) => button.getAttribute("aria-label")!));
+  }
+
+  test("with nothing marked it is the page bar, its buttons in order", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await expect(pageBar(page)).toBeVisible();
+    await expect(page.locator("#toolbar")).toBeHidden();
+    expect(await shownButtons(pageBar(page))).toEqual(["Zoom out", "Search", "Collapse all", "Undo", "Capture…", "Open Bookmarks", "Search items and commands", "Menu"]);
+  });
+
+  test("the ⋯ menu opens from the page bar at the bottom edge", async ({ page }) => {
+    await freshOutline(page, "a");
+    await expect(page.locator("#menu-button")).toBeHidden();
+    await page.locator("#page-bar-menu").tap();
+    await expect(page.locator("#menu")).toBeVisible();
+    const menu = (await page.locator("#menu").boundingBox())!;
+    expect(page.viewportSize()!.height - (menu.y + menu.height)).toBeLessThanOrEqual(30);
+  });
+
+  test("Collapse all folds every item with children and becomes Expand all", async ({ page }) => {
+    await freshOutline(page, "a\n  a1\nb\n  b1\n    b2");
+    await pageTool(page, "Collapse all").tap();
+    await expectOutline(page, "a\nb");
+    await pageTool(page, "Expand all").tap();
+    await expectOutline(page, "a\n  a1\nb\n  b1\n    b2");
+    await expect(pageTool(page, "Collapse all")).toBeVisible();
+  });
+
+  test("Zoom out is disabled on Home and opens the parent of a zoomed page", async ({ page }) => {
+    await freshOutline(page, "projects\n  garden");
+    await expect(pageTool(page, "Zoom out")).toBeDisabled();
+    await row(page, "projects").locator(".bullet").tap();
+    await expect(page.locator("#title")).toHaveText("projects");
+    await pageTool(page, "Zoom out").tap();
+    await expect(page.locator("#title")).toHaveText("Test");
+    await expect(pageBar(page)).toBeVisible();
+  });
+
+  test("Search puts the caret in the search field and hides the page bar", async ({ page }) => {
+    await freshOutline(page, "a");
+    await pageTool(page, "Search").tap();
+    await expect(page.locator("#search")).toBeFocused();
+    await expect(pageBar(page)).toBeHidden();
+  });
+
+  test("a tap on an item's text gives the item tools in place of the page bar", async ({ page }) => {
+    await freshOutline(page, "a\nb\nc");
+    await editor(page, "b").tap();
+    await expect(page.locator("#toolbar")).toBeVisible();
+    await expect(pageBar(page)).toBeHidden();
+    expect(await shownButtons(page.locator("#toolbar"))).toEqual(["Outdent", "Indent", "Move up", "Move down", "Complete", "Undo", "Item menu", "Back to the page tools"]);
+  });
+
+  test("Move down moves the marked item and leaves it marked with no keyboard", async ({ page }) => {
+    await freshOutline(page, "a\nb\nc");
+    await editor(page, "a").tap();
+    await itemTool(page, "Move down").tap();
+    await expectOutline(page, "b\na\nc");
+    await expect(row(page, "a").locator("xpath=..")).toHaveClass(/\bmarked\b/);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("Back to the page tools clears the mark", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await editor(page, "a").tap();
+    await itemTool(page, "Back to the page tools").tap();
+    await expect(page.locator(".item.marked")).toHaveCount(0);
+    await expect(pageBar(page)).toBeVisible();
+  });
+
+  test("a second tap on the marked item gives the editing toolbar", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await tapToEdit(editor(page, "a"));
+    await expect.poll(() => shownButtons(page.locator("#toolbar"))).toEqual(["Outdent", "Indent", "Move up", "Move down", "Complete", "Note", "Property", "Undo", "Done editing"]);
+  });
+
+  test("on a board Indent moves the marked card to the column on the right", async ({ page }) => {
+    await freshOutline(page, "Project | :view: board\n  To do\n    write\n  Doing");
+    await page.goto("./#/i0");
+    await page.locator(".board-card .text", { hasText: "write" }).tap();
+    await itemTool(page, "Indent").tap();
+    await expect(page.locator(".board-column").nth(1).locator(".board-card .text")).toHaveText(["write"]);
+  });
+
+  test("a board and a toast end above the page bar", async ({ page }) => {
+    await freshOutline(page, "Project | :view: board\n  To do\n    write\n  Doing");
+    await page.goto("./#/i0");
+    await expect(page.locator("#board")).toBeVisible();
+    const barTop = (await pageBar(page).boundingBox())!.y;
+    const board = (await page.locator("#board").boundingBox())!;
+    expect(board.y + board.height).toBeLessThanOrEqual(barTop + 0.5);
+
+    await page.locator("#page-bar-menu").tap();
+    await page.locator("#menu").getByRole("button", { name: "Delete completed" }).tap();
+    const toast = (await page.locator("#toast").boundingBox())!;
+    expect(toast.y + toast.height).toBeLessThan(barTop);
+  });
 });

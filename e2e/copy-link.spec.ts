@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { expectOutline, freshOutline, row } from "./helpers";
+import { expectOutline, freshOutline, row, openMenu } from "./helpers";
 
 async function recordClipboard(page: Page) {
   await page.addInitScript(() => {
@@ -65,11 +65,11 @@ test.describe("copy link", { tag: "@keys" }, () => {
   test("the ⋯ menu copies a link to the page zoomed into, and offers none at the top", async ({ page }) => {
     await recordClipboard(page);
     await freshOutline(page, "a\nb\n  b1");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await expect(page.getByRole("button", { name: "Copy link to this page" })).toBeHidden();
     await page.keyboard.press("Escape");
     await row(page, "b").locator(".bullet").click();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.getByRole("button", { name: "Copy link to this page" }).click();
     await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
     await expect(page.locator("#toast")).toContainText("Link copied");

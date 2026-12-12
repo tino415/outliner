@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, choose, expectOutline, freshOutline, outlineText, row, storedValue } from "./helpers";
+import { caret, choose, expectOutline, freshOutline, outlineText, row, storedValue, openMenu, menuButton } from "./helpers";
 
 const TEMPLATES = `
 Templates
@@ -28,7 +28,7 @@ test("Ctrl-J N captures with a template picked by its key, asking for its proper
 });
 
 async function openCaptureFromMenu(page: Page, isMobile: boolean) {
-  await choose(page.locator("#menu-button"), isMobile);
+  await choose(menuButton(page), isMobile);
   await choose(page.getByRole("button", { name: "Capture…" }), isMobile);
   await expect(page.locator("#capture-dialog")).toBeVisible();
 }
@@ -196,7 +196,7 @@ test("a share opens capture with the shared text, into an Inbox when there are n
 
 test("the menu and Ctrl-K open capture", async ({ page }) => {
   await freshOutline(page, "a");
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Capture…" }).click();
   await expect(page.locator("#capture-dialog")).toBeVisible();
   await page.keyboard.press("Escape");

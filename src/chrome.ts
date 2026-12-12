@@ -1,4 +1,4 @@
-import { ItemId, ROOT, foldableInside, isFoldable, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere } from "./model";
+import { ItemId, ROOT, everythingFoldedInside, foldableInside, isFoldable, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere } from "./model";
 import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
@@ -7,7 +7,7 @@ import { Command, Reach, bindingFor, bindingForKeys, describeKeys, isModifierAlo
 import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canTakeType, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
-import { copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount } from "./selection";
+import { clearSelection, copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, keepingTheMark, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount, selectionActions } from "./selection";
 import { copyLink, copyLinkToPage } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
@@ -28,6 +28,7 @@ export function bindChrome(): void {
   bindSearchBox();
   bindMenu();
   bindToolbar();
+  bindPageBar();
   bindItemMenu();
   bindGlobalKeys();
   endSelectionWhenSomethingTakesFocus();
@@ -450,23 +451,83 @@ const toolbarActions: Record<string, Exclude<keyof typeof actions, "toColumn">> 
   done: "blur",
 };
 
+/** Without an editor the toolbar holds the item tools: they act on the mark or the selection and leave it as it is. */
+const toolbarOnSelection: Record<string, (button: HTMLElement) => boolean | void> = {
+  indent: () => (shownView() === "board" ? selectionActions.toColumn(1) : selectionActions.indent()),
+  outdent: () => (shownView() === "board" ? selectionActions.toColumn(-1) : selectionActions.outdent()),
+  "move-up": () => selectionActions.moveUp(),
+  "move-down": () => selectionActions.moveDown(),
+  complete: () => selectionActions.complete(),
+  undo: () => keepingTheMark(undo),
+  "item-menu": (button) => openItemMenu(state.selection!.head, button, true),
+  unmark: () => clearSelection(),
+};
+
 function bindToolbar(): void {
   ui.toolbar.addEventListener("pointerdown", (event) => event.preventDefault());
   ui.toolbar.addEventListener("pointerup", (event) => {
-    const action = (event.target as Element).closest<HTMLElement>("[data-action]")?.dataset.action;
+    const button = (event.target as Element).closest<HTMLElement>("[data-action]");
+    const action = button?.dataset.action;
     const editor = editorOf(document.activeElement);
-    if (!action || !editor) return;
-    if (action === "undo") undo();
-    else if (toolbarMoves[action]) toolbarMoves[action](editorContext(editor));
-    else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
+    if (!action) return;
+    if (editor) runOnEditor(action, editor);
+    else if (state.selection) toolbarOnSelection[action]?.(button);
   });
   keepToolbarAboveKeyboard();
   new ResizeObserver(shareColumnsHeadHeight).observe(ui.columnsHead);
-  new ResizeObserver(shareToolbarHeight).observe(ui.toolbar);
+  new ResizeObserver(shareBottomBarHeight).observe(ui.toolbar);
 }
 
-function shareToolbarHeight(): void {
-  document.documentElement.style.setProperty("--toolbar-height", `${ui.toolbar.offsetHeight}px`);
+function runOnEditor(action: string, editor: HTMLElement): void {
+  if (action === "undo") undo();
+  else if (toolbarMoves[action]) toolbarMoves[action](editorContext(editor));
+  else if (toolbarActions[action]) actions[toolbarActions[action]](editorContext(editor));
+}
+
+const pageBar = () => $("page-bar");
+
+/** Leaves the page bar where it is: nothing is marked afterwards, so a second tap finds the same button. */
+const pageBarActions: Record<string, () => void> = {
+  "zoom-out": () => zoomTo(pageAbove(state.zoom)),
+  search: () => globalActions.search(),
+  "fold-all": () => menuActions[everythingFoldedInside(doc(), state.zoom) ? "expand-all" : "collapse-all"](),
+  undo: () => undoWithoutCaret(),
+  capture: () => globalActions.capture(),
+  bookmarks: () => openBookmarkList(),
+  jump: () => globalActions.jump(),
+};
+
+function bindPageBar(): void {
+  pageBar().addEventListener("pointerdown", (event) => {
+    if (!(event.target as Element).closest("#page-bar-menu")) event.preventDefault();
+  });
+  pageBar().addEventListener("pointerup", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-page-action]");
+    if (button && !button.disabled) pageBarActions[button.dataset.pageAction!]();
+  });
+  new ResizeObserver(shareBottomBarHeight).observe(pageBar());
+}
+
+function undoWithoutCaret(): void {
+  keepingTheMark(undo);
+  clearSelection();
+}
+
+const FOLD_ALL_PATH = "M6 4l4 4 4-4M6 16l4-4 4 4";
+const EXPAND_ALL_PATH = "M6 8l4-4 4 4M6 12l4 4 4-4";
+
+export function renderPageBar(): void {
+  pageBar().querySelector<HTMLButtonElement>('[data-page-action="zoom-out"]')!.disabled = state.zoom === ROOT;
+  const folded = everythingFoldedInside(doc(), state.zoom);
+  const fold = pageBar().querySelector<HTMLElement>('[data-page-action="fold-all"]')!;
+  fold.setAttribute("aria-label", folded ? "Expand all" : "Collapse all");
+  fold.querySelector("path")!.setAttribute("d", folded ? EXPAND_ALL_PATH : FOLD_ALL_PATH);
+}
+
+/** Only one bar shows at the bottom of a touch screen; a hidden one measures 0. */
+function shareBottomBarHeight(): void {
+  const height = Math.max(ui.toolbar.offsetHeight, pageBar().offsetHeight);
+  document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
 }
 
 function keepToolbarAboveKeyboard(): void {
