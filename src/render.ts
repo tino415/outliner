@@ -92,7 +92,7 @@ function renderHead(): void {
   if (document.activeElement !== ui.title || ui.title.textContent !== item.text) ui.title.innerHTML = renderItemText(item.text);
   ui.title.classList.toggle("empty", item.text === "");
   ui.titleProps.dataset.id = item.id;
-  ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
+  ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(doc(), item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
   const code = codeShownFor(item);
   renderTitleNoteAs(code);
   ui.titleNote.contentEditable = isSealed(item.note) ? "false" : "plaintext-only";
@@ -388,7 +388,7 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
     typeFieldsHtml(item, type) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
-    propertyChipsHtml(item, keysShownAsColumns(), results, breaking) +
+    propertyChipsHtml(doc(), item, keysShownAsColumns(), results, breaking) +
     noteEditorHtml(item, noteOpen) +
     `</div>` +
     cells;

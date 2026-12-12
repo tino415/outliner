@@ -1120,6 +1120,13 @@ code {
   text-overflow: ellipsis;
 }
 
+.completion .completion-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85em;
+  white-space: normal;
+}
+
 .completion li.active {
   background: var(--accent-soft);
 }

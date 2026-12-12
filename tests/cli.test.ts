@@ -750,6 +750,35 @@ describe("outline CLI", () => {
     expect(await outline(`show ${fix}`)).toContain(":effort: low");
   });
 
+  it("refuses a setting's value it does not take, in set and in capture --set, naming the values", async () => {
+    const board = await outline('add "Board"');
+    const refused = await run(splitArgs(`set ${board} logging mvoes`), env);
+    expect(refused.code).not.toBe(0);
+    expect(refused.output).toBe("outline: logging must be one of moves, nil");
+    await outline('add "Task" --note ":capture: Inbox"');
+    const captured = await run(splitArgs('capture "Fix it" --template task --set view=boardd'), env);
+    expect(captured.output).toBe("outline: view must be one of board, tree, map");
+  });
+
+  it("prints what a setting does and where it is written, with no server", async () => {
+    const printed = await run(["settings", "logging"], {});
+    expect(printed).toEqual({
+      code: 0,
+      output: [
+        "logging  on a page",
+        "  Logs moves into the page's children, as org mode logs TODO states",
+        "  one of these:",
+        "    logging: moves  log every move into one of its children",
+        "",
+        "logging  on one of its children",
+        "  Leaves this child out of its page's log",
+        "  one of these:",
+        "    logging: nil  skip moves into this one",
+      ].join("\n"),
+    });
+    expect(await run(["settings", "nothing"], {})).toEqual({ code: 1, output: "outline: nothing is not a setting; outline settings lists them" });
+  });
+
   it("refuses an asked default that breaks a Checks: child", async () => {
     await outline('add "TODO:"');
     const checks = await outline('add "Checks:" --under TODO:');

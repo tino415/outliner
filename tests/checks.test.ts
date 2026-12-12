@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftNoteProperties, setItemProperty, setNote } from "../src/model";
-import { checksFor, ensureChecks, problemInCheckRow, problemWith, problemsInChecks, startsAValidType } from "../src/checks";
+import { Check, checksFor, ensureChecks, problemInCheckRow, problemWith, problemsInChecks, startsAValidType } from "../src/checks";
 import { bookmarksIn } from "../src/bookmarks";
 import { BOOKMARKS, withSettingsItems } from "../src/model";
 
@@ -23,11 +23,13 @@ function board(checks: [string, ...string[]][]): { doc: Doc; todo: ItemId; item:
   return { doc: item.doc, todo, item: item.id, checksId: checksId.id };
 }
 
+const writtenKeys = (checks: Map<string, Check>) => [...checks.values()].filter((check) => check.ruled !== null).map((check) => check.key);
+
 describe("checksFor", () => {
   it("reads each kind of check under the item's ancestors", () => {
     const { doc, item } = board([["effort: one of", "low", "medium"], ["estimate: unique integer"], ["deadline: date"], ["start: time"], ["note: text"]]);
     const checks = checksFor(doc, item);
-    expect([...checks.keys()]).toEqual(["effort", "estimate", "deadline", "start", "note"]);
+    expect(writtenKeys(checks)).toEqual(["effort", "estimate", "deadline", "start", "note"]);
     expect(checks.get("estimate")?.unique).toBe(true);
     expect(checks.get("effort")?.type).toEqual({ kind: "oneOf", values: ["low", "medium"] });
   });
@@ -44,7 +46,7 @@ describe("checksFor", () => {
 
   it("ignores an unreadable check and checks nothing there", () => {
     const { doc, item, checksId } = board([["estimat: integr"], ["effort: one of"]]);
-    expect(checksFor(doc, item).size).toBe(0);
+    expect(writtenKeys(checksFor(doc, item))).toEqual([]);
     expect([...problemsInChecks(doc, checksId).values()].map((problem) => problem.split(";")[0])).toHaveLength(2);
   });
 

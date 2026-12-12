@@ -11,6 +11,7 @@ import {
   Doc,
   ROOT,
   SETTINGS_ITEM,
+  HELP,
   appendChild,
   buildDoc,
   contradictsKept,
@@ -61,7 +62,7 @@ describe("Settings", () => {
   it("takes Bookmarks from the top level once, where Bookmarks stood", () => {
     const old = withBookmarksAtTopLevel(plainOutline().doc);
     const doc = withSettingsItems(old);
-    expect(doc.items[ROOT].children).toEqual([expect.any(String), SETTINGS_ITEM]);
+    expect(doc.items[ROOT].children).toEqual([expect.any(String), SETTINGS_ITEM, HELP]);
     expect(doc.items[SETTINGS_ITEM].children).toEqual([BOOKMARKS, CAPTURE_TEMPLATES, PLUGINS, SHORTCUTS]);
     expect(doc.items[BOOKMARKS].parent).toBe(SETTINGS_ITEM);
     expect(doc.items[BOOKMARKS].properties.columns).toBe("key");
@@ -89,7 +90,7 @@ describe("Settings", () => {
     const folded = setCollapsed(doc, SETTINGS_ITEM, true);
     expect(folded.items[SETTINGS_ITEM].collapsed).toBe(true);
     expect(withKeptParts(folded)).toBe(folded);
-    expect(moveTo(doc, SETTINGS_ITEM, ROOT, 0).items[ROOT].children).toEqual([SETTINGS_ITEM, garden]);
+    expect(withKeptParts(moveTo(doc, SETTINGS_ITEM, ROOT, 0)).items[ROOT].children).toEqual([SETTINGS_ITEM, HELP, garden]);
   });
 });
 

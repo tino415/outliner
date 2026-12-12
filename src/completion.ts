@@ -1,4 +1,4 @@
-import { Doc, ItemId, tagsOf } from "./model";
+import { Doc, ItemId, isHelpItem, tagsOf } from "./model";
 import { checksFor, isChecksItem, typePartOf, typeWordsOffered } from "./checks";
 import { isInCode } from "./notes";
 import { caretRect, select, selectionIn } from "./caret";
@@ -7,6 +7,7 @@ import { insertText, liftTagPickedAt } from "./editing";
 import { kindsIn } from "./kinds";
 import { isDefaultShortcutRow } from "./keyTree";
 import { listStep } from "./listStep";
+import { rowsOf } from "./settingsHelp";
 
 /*
  * A small list under the caret that finishes what is being typed: property
@@ -21,6 +22,7 @@ interface Typed {
   prefix: string;
   finish: (word: string) => string;
   words: (doc: Doc) => string[];
+  detail?: (word: string) => string | undefined;
 }
 
 const KEY_BEING_TYPED = /(^|\n)([ \t]*:)([\p{L}\p{N}_-]*)$/u;
@@ -111,7 +113,8 @@ function enumValueInNote(current: Doc, id: ItemId, before: string): Typed | null
   const check = written && checksFor(current, id).get(written[1].toLowerCase());
   if (!written || !check || check.type.kind !== "oneOf") return null;
   const values = check.type.values;
-  return { start: before.length - written[2].length, prefix: written[2], finish: (value) => value, words: () => values };
+  const meanings = new Map(rowsOf(written[1]).flatMap((row) => row.values.map(({ value, meaning }) => [value.toLowerCase(), meaning])));
+  return { start: before.length - written[2].length, prefix: written[2], finish: (value) => value, words: () => values, detail: (value) => meanings.get(value.toLowerCase()) };
 }
 
 function keysUnder(doc: Doc, ruled: ItemId): string[] {
@@ -135,7 +138,7 @@ function keysIn(doc: Doc): string[] {
 }
 
 export function tagsIn(doc: Doc): string[] {
-  return byUse(Object.values(doc.items).flatMap(tagsOf));
+  return byUse(Object.values(doc.items).filter((item) => !isHelpItem(item.id)).flatMap(tagsOf));
 }
 
 /** Most used first; a word written in several cases keeps its most common spelling. */
@@ -199,10 +202,15 @@ export function closeCompletion(): void {
 
 function paint(): void {
   list.innerHTML = shown
-    .map((word, index) => `<li role="option" data-index="${index}"${index === active ? ` class="active"` : ""}>${escape(typed!.finish(word).trim())}</li>`)
+    .map((word, index) => `<li role="option" data-index="${index}"${index === active ? ` class="active"` : ""}><span class="completion-word">${escape(typed!.finish(word).trim())}</span>${detailHtml(word)}</li>`)
     .join("");
   const rect = caretRect() ?? editor!.getBoundingClientRect();
   list.style.left = `${Math.min(rect.left + window.scrollX, window.scrollX + window.innerWidth - 220)}px`;
   list.style.top = `${rect.bottom + window.scrollY + 4}px`;
   list.hidden = false;
+}
+
+function detailHtml(word: string): string {
+  const detail = typed?.detail?.(word);
+  return detail ? `<span class="completion-detail">${escape(detail)}</span>` : "";
 }

@@ -1,4 +1,4 @@
-import { BOOKMARKS, Doc, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, privateKeyOf, withoutKeptAbouts } from "./model";
+import { BOOKMARKS, Doc, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
 import { Clock, newDeviceId } from "./sync/clock";
 import { Endpoint, SyncError, exchange, isOlderThanOutline } from "./sync/client";
 import { MAX_TEXT, isPropertyField } from "./sync/protocol";
@@ -369,7 +369,7 @@ function disconnect(): void {
 
 function addBack(replaced: Doc): void {
   const title = `From this device, ${new Date().toLocaleDateString()}`;
-  commitAndRender(appendOutline(doc(), replaced, title).doc, null);
+  commitAndRender(appendOutline(doc(), withoutHelp(replaced), title).doc, null);
 }
 
 function clockFor(state: Saved): Clock {

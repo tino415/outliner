@@ -1,4 +1,4 @@
-import { Doc, ItemId, ROOT, privateKeyOf } from "./model";
+import { Doc, ItemId, ROOT, isHelpLine, privateKeyOf } from "./model";
 import { withoutCode } from "./notes";
 
 /*
@@ -33,7 +33,7 @@ const WHOLE_REFERENCE = new RegExp(`^${REFERENCE.source}$`);
 export function resolveReference(doc: Doc, target: string): ItemId | null {
   if (target.startsWith("id:")) return doc.items[target.slice(3)] ? target.slice(3) : null;
   const wanted = target.trim().toLowerCase();
-  const found = inReadingOrder(doc).find((id) => doc.items[id].text.trim().toLowerCase() === wanted);
+  const found = inReadingOrder(doc).find((id) => !isHelpLine(id) && doc.items[id].text.trim().toLowerCase() === wanted);
   return found ?? null;
 }
 
@@ -59,7 +59,7 @@ export function linksAsLabels(doc: Doc, text: string): string {
 /** Items whose text or note refers to `id`, in reading order. */
 export function backlinks(doc: Doc, id: ItemId): ItemId[] {
   return inReadingOrder(doc).filter((other) => {
-    if (other === id) return false;
+    if (other === id || isHelpLine(other)) return false;
     const { text, note } = doc.items[other];
     return [...`${text}\n${withoutCode(note)}`.matchAll(REFERENCE)].some((match) => resolveReference(doc, match[1]) === id);
   });

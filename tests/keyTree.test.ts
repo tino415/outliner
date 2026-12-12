@@ -55,7 +55,7 @@ describe("the keys the app comes with", () => {
   it("show shortcuts: on as a plain property, not a setting", () => {
     const mine = appendChild(settings(), ROOT, "My keys");
     const doc = setItemProperty(mine.doc, mine.id, "shortcuts", "on");
-    const tag = propertyChipsHtml(doc.items[mine.id]).match(/<[^>]*data-key="shortcuts"[^>]*>/)?.[0] ?? "";
+    const tag = propertyChipsHtml(doc, doc.items[mine.id]).match(/<[^>]*data-key="shortcuts"[^>]*>/)?.[0] ?? "";
     expect(tag.match(/class="([^"]*)"/)?.[1]).toBe("prop-chip");
   });
 });

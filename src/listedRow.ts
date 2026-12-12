@@ -18,7 +18,7 @@ export function listedRowHtml(id: ItemId, showPath: boolean): string {
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderItemText(item.text)}</div>` +
     typeFieldsHtml(item, type) +
-    propertyChipsHtml(item, undefined, ownFormulaResults(id)) +
+    propertyChipsHtml(doc(), item, undefined, ownFormulaResults(id)) +
     noteEditorHtml(item, noteOpen) +
     (showPath && path.length ? `<a class="listed-path" href="#/${encodeURIComponent(item.parent!)}">${escape(path.map(plainText).join(" / "))}</a>` : "") +
     `</div></div></li>`

@@ -12,6 +12,7 @@ import {
   readOnlyNotice,
   withSettingsItems,
   withoutKeptAbouts,
+  withoutHelp,
   ancestors,
   childrenInOrder,
   indexInParent,
@@ -45,6 +46,7 @@ import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
+import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { watch } from "./watch";
 import { isLogbookItem, withMovesLogged } from "../src/logbook";
 
@@ -102,6 +104,8 @@ commands:
                            and, on the next line, the size
   file HASH PATH           save the attached file with that hash to PATH
   export [ITEM]            --md (default), --opml or --json
+  settings [KEY]           what each setting key does, where it is written
+                           and the values it takes, or those of KEY
   watch                    keep running and print a line per change made
                            anywhere from now on: added, moved, completed
                            (or reopened), changed; --json for scripts
@@ -172,6 +176,7 @@ export async function run(argv: string[], env: Record<string, string | undefined
     const [command, ...args] = words;
     if (!command || command === "help" || argv.includes("--help")) return { output: USAGE, code: command ? 0 : 1 };
     const endpoint = { server: options.server ?? env.OUTLINE_SERVER ?? "", token: options.token ?? env.OUTLINE_TOKEN ?? "" };
+    if (command === "settings") return settingsOutcome(args[0], options.json);
     if (!endpoint.server || !endpoint.token) return fail("set OUTLINE_SERVER and OUTLINE_TOKEN in the environment or ~/.config/outline/config, or pass --server and --token");
     if (command === "watch") {
       await watch(endpoint, { ...streaming, json: options.json, intervalMs: options.every * 1000 });
@@ -184,6 +189,12 @@ export async function run(argv: string[], env: Record<string, string | undefined
     if (isOlderThanOutline(error)) return fail(`this outline CLI is older than the outline (CLI schema ${SCHEMA}, outline schema ${error.schema}). Update it.`);
     return fail((error as Error).message);
   }
+}
+
+function settingsOutcome(key: string | undefined, asJson: boolean): Outcome {
+  const rows = key ? rowsOf(key) : SETTING_ROWS;
+  if (rows.length === 0) return fail(`${key} is not a setting; outline settings lists them`);
+  return { output: asJson ? json(rows) : settingsAsText(key), code: 0 };
 }
 
 async function perform(command: string, args: string[], options: Options, outline: Outline, stdin: string): Promise<string> {
@@ -576,7 +587,7 @@ class Outline {
     const clock = new Clock(`cli-${newDeviceId()}`);
     for (const change of changes) clock.observe(change.clock);
     const fetched = materialize(replica);
-    const withList = withSettingsItems(fetched);
+    const withList = withoutHelp(withSettingsItems(fetched));
     await new Outline(endpoint, replica, clock, fetched).save(withList);
     return new Outline(endpoint, replica, clock, withList);
   }

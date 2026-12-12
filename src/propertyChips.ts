@@ -1,15 +1,17 @@
-import { Item, SETTINGS, tagsProperty } from "./model";
+import { Doc, Item, ItemId, SETTINGS, tagsProperty } from "./model";
 import { escape, onlyUrl } from "./inline";
 import { MIRROR } from "./mirrors";
 import { keysDrawnByType } from "./nodeTypes";
 import { Cell } from "./properties";
 import { onlyReference } from "./references";
 import { DATE_PROPERTIES, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
+import { describedValueAt, rowsOfKeyAt } from "./settingPlaces";
 
 /* An item's properties as chips under its text (doc/adr/0032); a click on one edits it. */
 
 /** `computed` holds the results of the item's "=…" values; the chip shows the result, the formula on hover. */
 export function propertyChipsHtml(
+  doc: Doc,
   item: Item,
   shownElsewhere: ReadonlySet<string> = new Set(),
   computed: ReadonlyMap<string, Cell> = new Map(),
@@ -22,7 +24,7 @@ export function propertyChipsHtml(
     ...Object.keys(item.properties)
       .filter((key) => key !== "approved" && key !== MIRROR && key !== "tags" && !shownElsewhere.has(key) && !drawn.has(key))
       .sort((a, b) => Number(SETTINGS.has(a)) - Number(SETTINGS.has(b)) || a.localeCompare(b))
-      .map((key) => chipHtml(key, item.properties[key], computed.get(key), breaking.get(key))),
+      .map((key) => chipHtml(key, item.properties[key], computed.get(key), breaking.get(key), meaningOf(doc, item.id, key, item.properties[key]))),
   ];
   return chips.length ? `<div class="props">${chips.join("")}</div>` : "";
 }
@@ -31,10 +33,10 @@ function tagChipHtml(tag: string): string {
   return `<button type="button" tabindex="-1" class="prop-chip tag-chip" data-tag="${escape(`#${tag.toLowerCase()}`)}">#${escape(tag)}</button>`;
 }
 
-function chipHtml(key: string, value: string, result: Cell | undefined, problem: string | undefined): string {
+function chipHtml(key: string, value: string, result: Cell | undefined, problem: string | undefined, meaning: string | null): string {
   const classes = ["prop-chip", SETTINGS.has(key) && "setting", result && "computed", result?.error && "error", problem && "bad"].filter(Boolean).join(" ");
   const shown = result?.text ?? value;
-  const title = result?.error ? `${key}: ${value} (${result.error})` : problem ? `${key}: ${value} (${problem})` : `${key}: ${value}`;
+  const title = result?.error ? `${key}: ${value} (${result.error})` : problem ? `${key}: ${value} (${problem})` : meaning ? `${key}: ${value}, ${meaning}` : `${key}: ${value}`;
   const url = result ? undefined : onlyUrl(value);
   if (url && opensLink(key)) return linkChipHtml(key, `<a class="link prop-value" href="${escape(url)}" target="_blank" rel="noopener" tabindex="-1">${escape(url)}</a>`, classes, title);
   const reference = result ? null : onlyReference(value);
@@ -60,4 +62,10 @@ function valueHtml(shown: string): string {
   const date = inReaderZone(read);
   const now = today();
   return `<span class="prop-value${date.day < now ? " past" : ""}" data-date="${escape(shown)}">${escape(dateLabel(date, now))}</span>`;
+}
+
+/** A setting's chip says on hover what its value does here, or what the key does when the value is its own. */
+function meaningOf(doc: Doc, id: ItemId, key: string, value: string): string | null {
+  if (!SETTINGS.has(key)) return null;
+  return describedValueAt(doc, id, key, value)?.meaning ?? rowsOfKeyAt(doc, id, key)[0]?.meaning ?? null;
 }

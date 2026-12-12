@@ -1,4 +1,4 @@
-import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isShown, tagsOf } from "./model";
+import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isHelpLine, isSettingLine, isShown, tagsOf } from "./model";
 import { Day, ItemDate, dateFilter, datesOf, today } from "./dates";
 import { codeNodeOf } from "./codeNodes";
 import { typeOf } from "./nodeTypes";
@@ -11,11 +11,20 @@ import { typeOf } from "./nodeTypes";
 export type Matcher = (doc: Doc, id: ItemId) => boolean;
 
 export function parseQuery(query: string, now: Day = today()): Matcher {
-  const alternatives = splitOnOr(queryWords(query)).filter((words) => words.length > 0);
+  const words = queryWords(query);
+  const alternatives = splitOnOr(words).filter((each) => each.length > 0);
   if (alternatives.length === 0) return () => false;
-  const tests = alternatives.map((words) => words.map((word) => wordTest(word, now)));
+  const tests = alternatives.map((each) => [...(each.some(readsHelp) ? [] : [notHelp]), ...each.map((word) => wordTest(word, now))]);
   return (doc, id) => tests.some((all) => all.every((test) => test(doc, id)));
 }
+
+/** Help's lines (doc/adr/0111) are left out of a search unless it asks for them. */
+function readsHelp(word: string): boolean {
+  const lower = unquote(word).toLowerCase();
+  return lower === "is:setting" || lower === "under:help" || lower.startsWith("under:help/");
+}
+
+const notHelp: Matcher = (_doc, id) => !isHelpLine(id);
 
 /** Matching items under `top` in reading order, leaving out `top` and what the Show completed switch hides. */
 export function queryMatches(doc: Doc, top: ItemId, matches: Matcher, filter: ViewFilter, exclude: ItemId | null = null): ItemId[] {
@@ -121,6 +130,7 @@ function operatorTest(operator: string, value: string): Matcher | null {
   if (operator === "is" && lower === "open") return (doc, id) => !doc.items[id].completed;
   if (operator === "is" && (lower === "done" || lower === "completed")) return (doc, id) => doc.items[id].completed;
   if (operator === "is" && lower === "code") return (doc, id) => codeNodeOf(doc.items[id]) !== null;
+  if (operator === "is" && lower === "setting") return (_, id) => isSettingLine(id);
   if (operator === "has") return (doc, id) => (doc.items[id].properties[lower] ?? "").trim() !== "";
   if (operator === "under") return underPath(lower.split("/").map((part) => part.trim()).filter(Boolean));
   return null;

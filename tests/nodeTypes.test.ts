@@ -3,10 +3,19 @@ import { ROOT, appendChild, emptyDoc, setItemProperty } from "../src/model";
 import { readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
 import { propertyChipsHtml } from "../src/propertyChips";
 
-function itemWith(properties: Record<string, string>, text = "not x") {
+function docWith(properties: Record<string, string>, text = "not x") {
   const added = appendChild(emptyDoc(), ROOT, text);
   const doc = Object.entries(properties).reduce((next, [key, value]) => setItemProperty(next, added.id, key, value), added.doc);
-  return doc.items[added.id];
+  return { doc, item: doc.items[added.id] };
+}
+
+function itemWith(properties: Record<string, string>, text = "not x") {
+  return docWith(properties, text).item;
+}
+
+function chipKeysOf(properties: Record<string, string>): string[] {
+  const { doc, item } = docWith(properties);
+  return chipKeys(propertyChipsHtml(doc, item));
 }
 
 function chipKeys(html: string): string[] {
@@ -17,13 +26,13 @@ describe("node types", () => {
   it("renders an item of a type no build knows as a plain row with both chips", () => {
     const item = itemWith({ type: "unknownthing", source: "2026-11-30, payout review" });
     expect(typeOf(item)).toBeNull();
-    expect(chipKeys(propertyChipsHtml(item))).toEqual(["source", "type"]);
+    expect(chipKeysOf(item.properties)).toEqual(["source", "type"]);
   });
 
   it("leaves a quote's type and source out of its chips, and keeps its other properties", () => {
     const item = itemWith({ type: "quote", source: "2026-11-30, payout review", effort: "15m" });
     expect(typeOf(item)?.name).toBe("quote");
-    expect(chipKeys(propertyChipsHtml(item))).toEqual(["effort"]);
+    expect(chipKeysOf(item.properties)).toEqual(["effort"]);
   });
 
   it("reads a quote line, its source after the last dash", () => {

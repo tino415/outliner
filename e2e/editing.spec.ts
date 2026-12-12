@@ -248,9 +248,9 @@ test.describe("selecting several items", { tag: "@keys" }, () => {
     await page.keyboard.press("ControlOrMeta+a");
     await expect(page.locator(".item.selected")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+a");
-    await expect(page.locator(".item.selected")).toHaveCount(14);
+    await expect(page.locator(".item.selected")).toHaveCount(15);
     await page.keyboard.press("Backspace");
-    await expect(page.locator(".tree .item")).toHaveCount(11);
+    await expect(page.locator(".tree .item")).toHaveCount(12);
     await expect(page.locator("#toast")).toContainText("Settings stays");
   });
 
@@ -258,7 +258,7 @@ test.describe("selecting several items", { tag: "@keys" }, () => {
     await freshOutline(page, "a\n  a1\nb");
     await openMenu(page);
     await page.getByRole("button", { name: "Clear this page" }).click();
-    await expect(page.locator(".tree .item")).toHaveCount(11);
+    await expect(page.locator(".tree .item")).toHaveCount(12);
     await page.locator("#toast button").click();
     await expectOutline(page, "a\n  a1\nb");
   });
