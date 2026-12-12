@@ -165,7 +165,7 @@ function cardChildHtml(id: ItemId): string {
 }
 
 function chips(id: ItemId): string {
-  return propertyChipsHtml(doc().items[id], undefined, ownFormulaResults(id), problemsOfItem(doc(), id));
+  return propertyChipsHtml(doc(), doc().items[id], undefined, ownFormulaResults(id), problemsOfItem(doc(), id));
 }
 
 function foldToggle(expanded: boolean): string {

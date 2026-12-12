@@ -1049,13 +1049,15 @@ export function outdent(doc: Doc, id: ItemId, top: ItemId): Doc {
 }
 
 export function moveUp(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
-  const target = previousShownSibling(doc, id, filter);
+  const before = previousShownSibling(doc, id, filter);
+  const target = before === HELP ? previousShownSibling(doc, HELP, filter) : before;
   if (!target || isFixedInPlace(target)) return doc;
   return moveTo(doc, id, doc.items[id].parent!, indexInParent(doc, target));
 }
 
 export function moveDown(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
-  const target = nextShownSibling(doc, id, filter);
+  const after = nextShownSibling(doc, id, filter);
+  const target = after === HELP ? nextShownSibling(doc, HELP, filter) : after;
   if (!target || isFixedInPlace(target)) return doc;
   return moveTo(doc, id, doc.items[id].parent!, indexInParent(doc, target) + 1);
 }

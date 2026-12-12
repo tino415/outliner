@@ -33,7 +33,7 @@ const WHOLE_REFERENCE = new RegExp(`^${REFERENCE.source}$`);
 export function resolveReference(doc: Doc, target: string): ItemId | null {
   if (target.startsWith("id:")) return doc.items[target.slice(3)] ? target.slice(3) : null;
   const wanted = target.trim().toLowerCase();
-  const found = inReadingOrder(doc).find((id) => doc.items[id].text.trim().toLowerCase() === wanted);
+  const found = inReadingOrder(doc).find((id) => !isHelpLine(id) && doc.items[id].text.trim().toLowerCase() === wanted);
   return found ?? null;
 }
 

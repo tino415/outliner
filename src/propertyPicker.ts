@@ -1,6 +1,6 @@
 import { commitAndRender, doc, state } from "./app";
 import { HELP, ItemId, setItemProperty, tagsOf, tagsProperty } from "./model";
-import { meaningAt, rowsAt, rowsOfKeyAt } from "./settingPlaces";
+import { describedValueAt, meaningAt, rowsAt, rowsOfKeyAt } from "./settingPlaces";
 import { rowsOf } from "./settingsHelp";
 import { tagsIn } from "./completion";
 import { checksFor, describeCheck, problemWith } from "./checks";
@@ -98,7 +98,6 @@ export function chooseValue(id: ItemId, key: string): void {
   const check = checksFor(doc(), id).get(key);
   if (isDateProperty(key) || check?.type.kind === "date") return chooseDate(id, key, current);
   const listed = check?.type.kind === "oneOf" ? check.type.values : commandsFor(id, key);
-  const meanings = new Map(rowsOf(key).flatMap((row) => row.values.map(({ value, meaning }) => [value.toLowerCase(), meaning])));
   const about = helpSectionOf(id, key, current);
   openPalette<Choice>({
     placeholder: `${key}: ${current ?? "value…"}`,
@@ -111,7 +110,7 @@ export function chooseValue(id: ItemId, key: string): void {
       const choices: Choice[] = [
         ...(typed && !listed ? [{ text: `Set to ${typed}`, path: [], value: typed }] : []),
         ...open,
-        ...known.slice(0, listed ? known.length : 12).map((value) => ({ text: value, path: [], detail: meanings.get(value.toLowerCase()), value })),
+        ...known.slice(0, listed ? known.length : 12).map((value) => ({ text: value, path: [], detail: describedValueAt(doc(), id, key, value)?.meaning, value })),
       ];
       const removing = current !== undefined ? [{ text: `Remove ${key}`, path: [], value: "" }] : [];
       const reading = about && !typed ? [{ text: `About ${key}…`, path: ["Help"], value: ABOUT }] : [];
@@ -127,12 +126,9 @@ export function chooseValue(id: ItemId, key: string): void {
 
 /** The Help section of the key's value on the item, or of its row here. */
 function helpSectionOf(id: ItemId, key: string, current: string | undefined): ItemId | null {
-  const rows = rowsOfKeyAt(doc(), id, key);
-  const row = rows[0] ?? rowsOf(key)[0];
+  const row = rowsOfKeyAt(doc(), id, key)[0] ?? rowsOf(key)[0];
   if (!row) return null;
-  const value = rowsOf(key)
-    .flatMap((each) => each.values)
-    .find((each) => each.value.toLowerCase() === current?.trim().toLowerCase());
+  const value = current === undefined ? null : describedValueAt(doc(), id, key, current);
   return `${HELP}-${value?.section ?? row.section}`;
 }
 

@@ -42,3 +42,9 @@ export function fixedValuesAt(doc: Doc, id: ItemId, key: string): SettingValue[]
 export function meaningAt(doc: Doc, id: ItemId, key: string): string | null {
   return (rowsOfKeyAt(doc, id, key)[0] ?? rowsOf(key)[0])?.meaning ?? null;
 }
+
+/** The value as the table describes it, from the rows that apply to the item first. */
+export function describedValueAt(doc: Doc, id: ItemId, key: string, value: string): SettingValue | null {
+  const wanted = value.trim().toLowerCase();
+  return [...rowsOfKeyAt(doc, id, key), ...rowsOf(key)].flatMap((row) => row.values).find((each) => each.value.toLowerCase() === wanted) ?? null;
+}

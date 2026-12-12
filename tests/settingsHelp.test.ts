@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOOKMARKS,
   CAPTURE_TEMPLATES,
   Doc,
   HELP,
@@ -11,7 +12,9 @@ import {
   buildDoc,
   isReadOnly,
   keptNotice,
+  moveDown,
   moveTo,
+  moveUp,
   remove,
   setItemProperty,
   withKeptParts,
@@ -23,6 +26,8 @@ import { SETTING_ROWS, rowsOf } from "../src/settingsHelp";
 import { fixedValuesAt, meaningAt, rowsAt } from "../src/settingPlaces";
 import { parseQuery, queryMatches } from "../src/query";
 import { findItems, search } from "../src/search";
+import { resolveReference } from "../src/references";
+import { propertyChipsHtml } from "../src/propertyChips";
 
 function add(doc: Doc, parent: ItemId, text: string, properties: Record<string, string> = {}): { doc: Doc; id: ItemId } {
   const created = appendChild(doc, parent, text);
@@ -125,5 +130,34 @@ describe("Help", () => {
     expect(findItems(doc, "help/logbook", 40)[0].id).toBe("help-logbook");
     expect([...search(doc, ROOT, "logbook", { showCompleted: true }).matches].map((id) => doc.items[id].text)).toEqual(["Read the logbook"]);
     expect([...search(doc, ROOT, "is:setting nil", { showCompleted: true }).matches]).toEqual(["help-logbook-logging-state-nil"]);
+  });
+});
+
+describe("Help among the user's items", () => {
+  const all = { showCompleted: true };
+
+  it("does not answer a link by title", () => {
+    const tasks = add(withHelp(), ROOT, "Todo");
+    expect(resolveReference(tasks.doc, "Todo")).toBe(tasks.id);
+  });
+
+  it("is stepped over by a move, and follows Settings", () => {
+    const after = add(withHelp(), ROOT, "Shed");
+    const garden = after.doc.items[ROOT].children[0];
+    expect(withKeptParts(moveUp(after.doc, after.id, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP]);
+    expect(withKeptParts(moveDown(after.doc, SETTINGS_ITEM, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP]);
+  });
+
+  it("is read only by the alternative of a query that asks for it", () => {
+    const { doc, id: games } = add(withHelp(), ROOT, "Board games");
+    const matched = queryMatches(doc, ROOT, parseQuery("board OR under:Help/Logbook"), all);
+    expect(matched.filter((id) => id.startsWith(`${HELP}-`) && !id.startsWith(`${HELP}-logbook`))).toEqual([]);
+    expect(matched).toContain(games);
+    expect(matched).toContain("help-logbook-logging-page-moves");
+  });
+
+  it("names on a setting's chip what the key does where it is written", () => {
+    const bookmark = add(withHelp(), BOOKMARKS, "[[Garden]]", { key: "2" });
+    expect(propertyChipsHtml(bookmark.doc, bookmark.doc.items[bookmark.id])).toContain('title="key: 2, The digit that opens this bookmark from the keyboard"');
   });
 });

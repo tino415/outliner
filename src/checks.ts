@@ -216,9 +216,10 @@ function holderOf(doc: Doc, check: Check, ruled: ItemId, except: ItemId, value: 
 /** The properties of the item that break their check, by key. */
 export function problemsOfItem(doc: Doc, id: ItemId): Map<string, string> {
   const problems = new Map<string, string>();
+  const written = Object.entries(doc.items[id].properties);
+  if (written.length === 0) return problems;
   const checks = checksFor(doc, id);
-  if (checks.size === 0) return problems;
-  for (const [key, value] of Object.entries(doc.items[id].properties)) {
+  for (const [key, value] of written) {
     const problem = problemAgainst(doc, id, checks.get(key.toLowerCase()), value);
     if (problem) problems.set(key, problem);
   }

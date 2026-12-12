@@ -14,9 +14,8 @@ export function parseQuery(query: string, now: Day = today()): Matcher {
   const words = queryWords(query);
   const alternatives = splitOnOr(words).filter((each) => each.length > 0);
   if (alternatives.length === 0) return () => false;
-  const tests = alternatives.map((each) => each.map((word) => wordTest(word, now)));
-  const matches: Matcher = (doc, id) => tests.some((all) => all.every((test) => test(doc, id)));
-  return words.some(readsHelp) ? matches : (doc, id) => !isHelpLine(id) && matches(doc, id);
+  const tests = alternatives.map((each) => [...(each.some(readsHelp) ? [] : [notHelp]), ...each.map((word) => wordTest(word, now))]);
+  return (doc, id) => tests.some((all) => all.every((test) => test(doc, id)));
 }
 
 /** Help's lines (doc/adr/0109) are left out of a search unless it asks for them. */
@@ -24,6 +23,8 @@ function readsHelp(word: string): boolean {
   const lower = unquote(word).toLowerCase();
   return lower === "is:setting" || lower === "under:help" || lower.startsWith("under:help/");
 }
+
+const notHelp: Matcher = (_doc, id) => !isHelpLine(id);
 
 /** Matching items under `top` in reading order, leaving out `top` and what the Show completed switch hides. */
 export function queryMatches(doc: Doc, top: ItemId, matches: Matcher, filter: ViewFilter, exclude: ItemId | null = null): ItemId[] {
