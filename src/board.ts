@@ -1,6 +1,6 @@
 import { caretNow } from "./editing";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
-import { ItemId, ROOT, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
+import { Doc, ItemId, ROOT, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
 import { countLabel } from "./counts";
 import { escape, renderItemText } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
@@ -210,13 +210,27 @@ export function moveSideways(id: ItemId, direction: -1 | 1, caret: Focus | null)
     if (neighbour) commitAndRender(moveTo(doc(), id, state.zoom, indexInParent(doc(), neighbour) + (direction === 1 ? 1 : 0)), caret);
     return;
   }
-  const from = doc().items[id].parent!;
+  moveCardsSideways([id], direction, caret);
+}
+
+export function moveSeveralSideways(ids: ItemId[], direction: -1 | 1): void {
+  if (ids.length === 1) return moveSideways(ids[0], direction, null);
+  const from = doc().items[ids[0]].parent!;
+  if (ids.every((id) => isCard(id) && doc().items[id].parent === from)) moveCardsSideways(ids, direction, null);
+}
+
+function moveCardsSideways(cards: ItemId[], direction: -1 | 1, caret: Focus | null): void {
+  const columns = inResults(shownChildren(doc(), state.zoom, filter()));
+  const from = doc().items[cards[0]].parent!;
   const column = columns[columns.indexOf(from) + direction];
   if (!column) return;
-  const height = inResults(shownChildren(doc(), from, filter())).indexOf(id);
+  const height = inResults(shownChildren(doc(), from, filter())).indexOf(cards[0]);
   const cardThere = inResults(shownChildren(doc(), column, filter()))[height];
-  const index = cardThere ? indexInParent(doc(), cardThere) : doc().items[column].children.length;
-  commitAndRender(moveTo(doc(), id, column, index), caret);
+  const placeIn = (current: Doc) => (cardThere ? indexInParent(current, cardThere) : current.items[column].children.length);
+  commitAndRender(
+    cards.reduce((current, card) => moveTo(current, card, column, placeIn(current)), doc()),
+    caret,
+  );
 }
 
 // ---- the mark on a board: up and down a column, across to the card at the same place ----------

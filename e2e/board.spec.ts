@@ -679,6 +679,19 @@ test.describe("the mark on a board", { tag: "@keys" }, () => {
     await expect(marked(page)).toHaveText("a1");
   });
 
+  test("Alt-Shift-→ sends several selected cards together to the next column, and Alt-Shift-← brings them back", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.locator("#board .item.selected")).toHaveCount(2);
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    await expectBoard(page, "To do: a1, a4\nDoing: b1, a2, a3, b2\nDone: ");
+    await expect(page.locator("#board .item.selected > .row > .text")).toHaveText(["a2", "a3"]);
+    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await expectBoard(page, "To do: a1, a2, a3, a4\nDoing: b1, b2\nDone: ");
+  });
+
   test("Tab marks the card at the same place in the next column and moves no card; Shift-Tab goes back", async ({ page }) => {
     await openFreshBoard(page, SPRINT);
     await page.keyboard.press("ArrowDown");

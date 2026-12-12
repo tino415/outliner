@@ -491,6 +491,19 @@ test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () =>
     await expect(page.locator(".board-column").nth(1).locator(".board-card .text")).toHaveText(["write"]);
   });
 
+  test("on a board Indent and Outdent move several selected cards together", async ({ page }) => {
+    await freshOutline(page, "Project | :view: board\n  To do\n    write\n    test\n  Doing");
+    await page.goto("./#/i0");
+    await page.locator(".board-card .text", { hasText: "write" }).tap();
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.locator("#board .item.selected")).toHaveCount(2);
+    await itemTool(page, "Indent").tap();
+    await expect(page.locator(".board-column").nth(0).locator(".board-card .text")).toHaveText([]);
+    await expect(page.locator(".board-column").nth(1).locator(".board-card .text")).toHaveText(["write", "test"]);
+    await itemTool(page, "Outdent").tap();
+    await expect(page.locator(".board-column").nth(0).locator(".board-card .text")).toHaveText(["write", "test"]);
+  });
+
   test("a board and a toast end above the page bar", async ({ page }) => {
     await freshOutline(page, "Project | :view: board\n  To do\n    write\n  Doing");
     await page.goto("./#/i0");
