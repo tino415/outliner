@@ -21,7 +21,7 @@ import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { END, focusCaret, itemElementFor, textEditorFor, treeEditors } from "./render";
 import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
-import { boardShown, foldShows, moveSideways, stopAcrossColumns, stopInColumn } from "./board";
+import { boardShown, foldShows, moveSeveralSideways, stopAcrossColumns, stopInColumn } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
 import { queryViewShown } from "./queryView";
 
@@ -129,10 +129,8 @@ export const selectionActions = {
 
   swallow(): void {},
 
-  toColumn(direction: -1 | 1): boolean | void {
-    const marked = markedItem();
-    if (!marked) return false;
-    moveSideways(marked, direction, null);
+  toColumn(direction: -1 | 1): void {
+    moveSeveralSideways(selectedRoots(), direction);
   },
 
   moveUp(): void {
@@ -218,6 +216,7 @@ export function paintSelection(): void {
   for (const id of selected) itemElementFor(id)?.classList.add(look);
   if (state.selection && (state.selection.extending || state.selection.picked)) itemElementFor(state.selection.head)?.classList.add("head");
   document.body.classList.toggle("selecting", selected.length > 0);
+  ui.toolbar.classList.toggle("on-mark", selected.length > 0);
 }
 
 function keepPicksAndTheMarkOnScreen(): void {

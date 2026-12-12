@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { clickEnd, freshOutline, row } from "./helpers";
+import { clickEnd, freshOutline, row, openMenu } from "./helpers";
 
 for (const theme of ["light", "dark"] as const) {
   test(`screenshots ${theme}`, { tag: "@phone" }, async ({ page }, info) => {
@@ -27,12 +27,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForTimeout(300);
     await shot("zoomed");
 
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.locator("#view-choice").getByRole("radio", { name: "Tree" }).click();
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     await shot("tree-view");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.locator("#view-choice").getByRole("radio", { name: "Outline" }).click();
     await page.keyboard.press("Escape");
 
@@ -46,8 +46,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForTimeout(150);
     await shot("search");
     await page.locator("#search").fill("");
+    await page.locator("#search").blur();
 
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.waitForTimeout(200);
     await shot("menu");
     await page.keyboard.press("Escape");
@@ -74,7 +75,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.waitForTimeout(200);
       await shot("help");
       await page.keyboard.press("Escape");
-      await page.locator("#menu-button").click();
+      await openMenu(page);
       await page.getByRole("button", { name: "Formula help" }).click();
       await page.waitForTimeout(200);
       await shot("formula-help");

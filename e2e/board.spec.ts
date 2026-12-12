@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { freshOutline, reloadOnceStored, row, storedValue, tapToEdit } from "./helpers";
+import { freshOutline, reloadOnceStored, row, storedValue, tapToEdit, openMenu } from "./helpers";
 
 /** The board as text: one column per line, "Column: card, card". */
 async function boardText(page: Page): Promise<string> {
@@ -108,11 +108,12 @@ test("buttons add cards and columns, and the board turns back into the outline",
   await expect(page.locator("#tree")).toContainText("ship it");
 });
 
-test("a short board reaches the bottom of the window, so its scrollbar is there, and the page does not scroll", { tag: "@phone" }, async ({ page }) => {
+test("a short board reaches the bottom of the window, or the bar there, so its scrollbar is there, and the page does not scroll", { tag: "@phone" }, async ({ page }) => {
   await openProject(page);
   const box = (await page.locator("#board").boundingBox())!;
   const height = await page.evaluate(() => window.innerHeight);
-  expect(box.y + box.height).toBeGreaterThanOrEqual(height - 1);
+  const bar = await page.locator("#page-bar").boundingBox();
+  expect(box.y + box.height).toBeGreaterThanOrEqual((bar ? bar.y : height) - 1);
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight)).toBeLessThanOrEqual(height + 1);
 });
 
@@ -284,7 +285,7 @@ test("on a board the help, the palette and the menu offer what works there, and 
   await expect(page.locator("#help")).toContainText("Fold / unfold");
   await page.locator("#help-close").click();
 
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await expect(page.locator("#view-choice").getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   await expect(page.locator("#menu").getByText("Columns", { exact: true })).toBeHidden();
   await expect(page.locator("#menu").getByText("Collapse all", { exact: true })).toBeVisible();
@@ -486,10 +487,12 @@ test("the item menu and ⋯ → Collapse all fold cards on a board, and a column
   await expect(childRows(card(page, "write"))).toHaveCount(0);
 
   await page.locator(".board-column-head .bullet").first().click({ button: "right" });
+  await expect(page.locator("#item-menu-title")).toHaveText("To do");
   await expect(page.locator("#item-menu").getByRole("button", { name: /^(Collapse|Expand)$/ })).toBeHidden();
   await page.keyboard.press("Escape");
+  await expect(page.locator("#item-menu")).toBeHidden();
 
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator("#menu").getByText("Expand all", { exact: true }).click();
   await expect(childRows(card(page, "write"))).toHaveText(["outline"]);
 });
@@ -554,7 +557,7 @@ test("Mod-J O lists the other columns, narrows as you type and sends the card wh
 
 test("Send to column is not offered in the outline or from the title", { tag: "@phone" }, async ({ page }) => {
   await openBoard(page, twoColumns);
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator("#view-choice").getByRole("radio", { name: "Outline" }).click();
   await page.keyboard.press("Escape");
   await row(page, "write").locator(".text").click();
@@ -674,6 +677,19 @@ test.describe("the mark on a board", { tag: "@keys" }, () => {
     await page.keyboard.press("Alt+Shift+ArrowRight");
     await expectBoard(page, "To do: a2, a3, a4\nDoing: a1, b1, b2\nDone: ");
     await expect(marked(page)).toHaveText("a1");
+  });
+
+  test("Alt-Shift-→ sends several selected cards together to the next column, and Alt-Shift-← brings them back", async ({ page }) => {
+    await openFreshBoard(page, SPRINT);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect(page.locator("#board .item.selected")).toHaveCount(2);
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    await expectBoard(page, "To do: a1, a4\nDoing: b1, a2, a3, b2\nDone: ");
+    await expect(page.locator("#board .item.selected > .row > .text")).toHaveText(["a2", "a3"]);
+    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await expectBoard(page, "To do: a1, a2, a3, a4\nDoing: b1, b2\nDone: ");
   });
 
   test("Tab marks the card at the same place in the next column and moves no card; Shift-Tab goes back", async ({ page }) => {

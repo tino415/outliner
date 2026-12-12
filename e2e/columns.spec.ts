@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, storedValue, tapToEdit } from "./helpers";
+import { caret, editor, expectOutline, freshOutline, row, storedValue, tapToEdit, openMenu } from "./helpers";
 
 const WEEK = `
 Week 41 | :columns: calories{+} protein{+}
@@ -67,7 +67,7 @@ test("typing a property into a note updates the columns when the note is left", 
 test("the menu switches columns on for any page, inferring them from properties", { tag: "@phone" }, async ({ page }) => {
   await freshOutline(page, "Project\n  Design | :effort: 1h30m\n  Build | :effort: 2d\nPlain");
   await expect(page.locator("#columns-head")).toBeHidden();
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   await expect(page.locator("#columns-head .column-name")).toHaveText(["effort"]);
   await expect(cell(page, "Project", "effort")).toHaveText("49h 30m");

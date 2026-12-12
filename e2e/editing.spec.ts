@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, pasteImage, reloadOnceStored, row } from "./helpers";
+import { caret, clickEnd, editor, expectOutline, freshOutline, pasteImage, reloadOnceStored, row, openMenu } from "./helpers";
 
 test.describe("keyboard editing", { tag: "@keys" }, () => {
   test("Enter creates and splits items, Tab and Shift-Tab change depth", async ({ page }) => {
@@ -167,7 +167,7 @@ test.describe("keyboard editing", { tag: "@keys" }, () => {
     await freshOutline(page, "keep\ndone\n  inside");
     await clickEnd(page, "done");
     await page.keyboard.press("ControlOrMeta+Enter");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.getByRole("button", { name: "Delete completed" }).click();
     await expectOutline(page, "keep");
     await expect(page.locator("#toast")).toContainText("Deleted 1 completed item");
@@ -256,7 +256,7 @@ test.describe("selecting several items", { tag: "@keys" }, () => {
 
   test("the menu clears the page, and undo brings it back", async ({ page }) => {
     await freshOutline(page, "a\n  a1\nb");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.getByRole("button", { name: "Clear this page" }).click();
     await expect(page.locator(".tree .item")).toHaveCount(11);
     await page.locator("#toast button").click();
@@ -414,7 +414,7 @@ test.describe("appearance", { tag: "@keys" }, () => {
     await freshOutline(page, "a");
     const size = () => editor(page, "a").evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     const normal = await size();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.locator('[data-pref="textSize"] [data-value="large"]').click();
     await page.locator('[data-pref="theme"] [data-value="dark"]').click();
     expect(await size()).toBeGreaterThan(normal);
@@ -569,4 +569,10 @@ test.describe("order of new and completed items", { tag: "@keys" }, () => {
     await page.keyboard.type("newest");
     await expectOutline(page, "newest\nolder");
   });
+});
+
+test("on a desktop neither bottom bar shows", async ({ page }) => {
+  await freshOutline(page, "a\nb");
+  await expect(page.locator("#page-bar")).toBeHidden();
+  await expect(page.locator("#toolbar")).toBeHidden();
 });

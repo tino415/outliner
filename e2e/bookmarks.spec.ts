@@ -1,10 +1,10 @@
 import { Page, expect, test } from "@playwright/test";
-import { freshOutline, row } from "./helpers";
+import { freshOutline, row, openMenu } from "./helpers";
 
 const toast = (page: Page) => page.locator("#toast");
 
 async function bookmarkThroughMenu(page: Page) {
-  await page.locator("#menu-button").click();
+  await openMenu(page);
   await page.locator('[data-action="bookmark-page"]').click();
 }
 

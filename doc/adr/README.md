@@ -116,3 +116,4 @@ file that says so.
 107. [The built-in agenda is removed; a query view lists by date](0107-the-built-in-agenda-is-removed-a-query-view-lists-by-date.md) (supersedes 37)
 108. [A query is a node type; only a query node is a view](0108-a-query-is-a-node-type-only-a-query-node-is-a-view.md) (extends 101, supersedes part of 44)
 109. [An anchor the move keys carry, and items picked one by one](0109-an-anchor-the-move-keys-carry-and-items-picked-one-by-one.md) (extends 8 and 97)
+110. [A bottom bar on a touch screen holds the page tools, or the mark's](0110-a-bottom-bar-on-a-touch-screen-holds-the-page-tools-or-the-marks.md) (extends 97, 98, 99)

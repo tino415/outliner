@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit } from "./helpers";
+import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -180,7 +180,7 @@ for (const surface of ["help", "menu", "item-menu"] as const) {
   test(`Escape closes the ${surface}`, async ({ page }) => {
     await freshOutline(page, "a");
     if (surface === "help") await page.keyboard.press("?");
-    if (surface === "menu") await page.locator("#menu-button").click();
+    if (surface === "menu") await openMenu(page);
     if (surface === "item-menu") await row(page, "a").locator(".bullet").click({ button: "right" });
     const opened = page.locator({ help: "#help", menu: "#menu", "item-menu": "#item-menu" }[surface]);
     await expect(opened).toBeVisible();
@@ -370,14 +370,14 @@ test("the menu does not say the outline is stored only in this browser while it 
   const server = await startSyncServer();
   try {
     await freshOutline(page, "a");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await expect(page.locator("#build-info")).toContainText("Stored only in this browser");
     await page.getByRole("button", { name: "Sync…" }).click();
     await page.locator("#sync-server").fill(server.url);
     await page.locator("#sync-token").fill(server.token);
     await page.getByRole("button", { name: "Connect" }).click();
     await expect(page.locator("#sync-dialog")).toBeHidden();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await expect(page.locator("#build-info")).not.toContainText("Stored only in this browser");
     await expect(page.locator("#build-info")).toContainText(`Synced with ${server.url}`);
   } finally {
@@ -814,7 +814,7 @@ test("an edit typed just before a reload is kept and synced when the sync state'
   try {
     const { holdWrites } = await withIndexedDbWritesHeldBack(page);
     await freshOutline(page, "a\nb");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.getByRole("button", { name: "Sync…" }).click();
     await page.locator("#sync-server").fill(server.url);
     await page.locator("#sync-token").fill(server.token);
@@ -834,7 +834,7 @@ test("an edit typed just before a reload is kept and synced when the sync state'
 
     const other = await (await browser.newContext()).newPage();
     await freshOutline(other);
-    await other.locator("#menu-button").click();
+    await openMenu(other);
     await other.getByRole("button", { name: "Sync…" }).click();
     await other.locator("#sync-server").fill(server.url);
     await other.locator("#sync-token").fill(server.token);
@@ -1263,7 +1263,7 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
   test("closing the ⋯ menu gives the keys back to the page", async ({ page }) => {
     await freshOutline(page, plan());
     await page.locator(".row").filter({ hasText: "Plan" }).first().locator(".bullet").click();
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await page.locator("#view-choice").getByRole("radio", { name: "Tree", exact: true }).click();
     await expect(page.locator("#tree.sideways")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -1274,7 +1274,7 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
 
   test("an item menu opened over the ⋯ menu keeps its focus", async ({ page }) => {
     await openPlan(page, "tree");
-    await page.locator("#menu-button").click();
+    await openMenu(page);
     await row(page, "b").locator(".bullet").click({ button: "right" });
     await expect(page.locator("#item-menu")).toBeVisible();
     await expect(page.locator("#menu")).toBeHidden();
