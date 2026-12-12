@@ -470,6 +470,11 @@ kbd {
   border-radius: 6px;
 }
 
+.item.head > .row {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 6px;
+}
+
 .selecting .row.focused .dot {
   background: var(--bullet);
 }
@@ -3275,8 +3280,12 @@ body.dragging {
   touch-action: auto;
 }
 
-.tree:is(.sideways, .map) .item.marked > .row {
+.tree:is(.sideways, .map) .item:is(.marked, .selected) > .row {
   background: var(--accent-soft);
+}
+
+.tree:is(.sideways, .map) .item.head > .row {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .tree:is(.sideways, .map) .item > .row:focus-within {

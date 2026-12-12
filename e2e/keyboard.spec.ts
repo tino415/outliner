@@ -386,3 +386,132 @@ test("a click on Complete / uncomplete in the palette completes the three select
   await expectOutline(page, "a [x]\nb [x]\nc [x]\nd");
   await expect(page.locator(".item.selected")).toHaveCount(3);
 });
+
+test.describe("selecting from an anchor with Ctrl-Space and picking with Ctrl-M", { tag: "@keys" }, () => {
+  const FIVE = "Apples\nBread\nCoffee\nDates\nEggs";
+  const texts = (page: Page, look: string) => page.locator(`.item.${look} > .row .text[data-id]`);
+  const item = (page: Page, text: string) => row(page, text).locator("..");
+
+  test.beforeEach(async ({ page }) => onAMac(page));
+
+  const markBread = async (page: Page, outline = FIVE) => {
+    await freshOutline(page, outline);
+    await expect(texts(page, "marked")).toHaveText("Apples");
+    await page.keyboard.press("ArrowDown");
+    await expect(texts(page, "marked")).toHaveText("Bread");
+  };
+
+  test("Ctrl-Space sets the anchor, Ctrl-N and Ctrl-P carry the far end, and a command leaves the range selected", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+Space");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+    await expect(texts(page, "head")).toHaveText("Bread");
+    await page.keyboard.press("Control+n");
+    await page.keyboard.press("Control+n");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Coffee", "Dates"]);
+    await expect(texts(page, "head")).toHaveText("Dates");
+    await page.keyboard.press("Control+p");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Coffee"]);
+    await page.keyboard.press("Meta+Enter");
+    await expectOutline(page, "Apples\nBread [x]\nCoffee [x]\nDates\nEggs");
+    await expect(texts(page, "selected")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await expect(texts(page, "selected")).toHaveCount(0);
+    await expect(texts(page, "marked")).toHaveText("Coffee");
+  });
+
+  test("Ctrl-Space again, or Ctrl-G, drops the anchor and leaves the mark", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+Space");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+    await page.keyboard.press("Control+Space");
+    await expect(texts(page, "marked")).toHaveText("Bread");
+    await expect(texts(page, "selected")).toHaveCount(0);
+    await page.keyboard.press("Control+Space");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+    await page.keyboard.press("Control+g");
+    await expect(texts(page, "marked")).toHaveText("Bread");
+    await expect(texts(page, "selected")).toHaveCount(0);
+  });
+
+  test("Ctrl-Space with a caret in an item leaves the text and sets the anchor there", async ({ page }) => {
+    await freshOutline(page, FIVE);
+    await clickEnd(page, "Bread");
+    await page.keyboard.press("Control+Space");
+    expect(await page.evaluate(() => document.activeElement?.closest("[contenteditable]") ?? null)).toBeNull();
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+    await page.keyboard.press("Control+n");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Coffee"]);
+  });
+
+  test("Ctrl-M picks the marked item and steps on, and a command acts on the picked items only", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+    await expect(texts(page, "head")).toHaveText("Coffee");
+    await expect(item(page, "Coffee")).not.toHaveClass(/\bselected\b/);
+    await page.keyboard.press("Control+n");
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Dates"]);
+    await expect(texts(page, "head")).toHaveText("Eggs");
+    await page.keyboard.press("Meta+Enter");
+    await expectOutline(page, "Apples\nBread [x]\nCoffee\nDates [x]\nEggs");
+    await page.keyboard.press("Escape");
+    await expect(texts(page, "selected")).toHaveCount(0);
+    await expect(texts(page, "marked")).toHaveText("Eggs");
+  });
+
+  test("Ctrl-M on a picked item unpicks it", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+m");
+    await page.keyboard.press("Control+p");
+    await expect(texts(page, "head")).toHaveText("Bread");
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "selected")).toHaveCount(0);
+    await expect(texts(page, "marked")).toHaveText("Coffee");
+  });
+
+  test("Ctrl-M with an anchor set picks the range, and Ctrl-N then moves the ring alone", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+Space");
+    await page.keyboard.press("Control+n");
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Coffee"]);
+    await page.keyboard.press("Control+n");
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Coffee"]);
+    await expect(texts(page, "head")).toHaveText("Dates");
+  });
+
+  test("Shift-click after picking keeps the picked items beside the range", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+m");
+    await page.keyboard.press("Control+n");
+    await row(page, "Eggs").click({ modifiers: ["Shift"] });
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Dates", "Eggs"]);
+  });
+
+  test("hiding the marked row while items are picked puts the ring on the last picked item", async ({ page }) => {
+    await markBread(page, "Apples\nBread\nCoffee\nDates");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Meta+Enter");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "head")).toHaveText("Coffee");
+    await page.keyboard.press("Meta+o");
+    await expectOutline(page, "Apples\nBread\nDates");
+    await expect(texts(page, "head")).toHaveText("Bread");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+  });
+
+  test("Ctrl-F with an anchor set on a folded parent leaves it folded", async ({ page }) => {
+    await freshOutline(page, "Apples\nBread\n  Crumbs\nCoffee");
+    await page.keyboard.press("ArrowDown");
+    await expect(texts(page, "marked")).toHaveText("Bread");
+    await page.keyboard.press("Control+Period");
+    await expectOutline(page, "Apples\nBread\nCoffee");
+    await page.keyboard.press("Control+Space");
+    await page.keyboard.press("Control+f");
+    await expectOutline(page, "Apples\nBread\nCoffee");
+    await expect(texts(page, "head")).toHaveText("Bread");
+  });
+});

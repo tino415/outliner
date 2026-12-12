@@ -411,7 +411,8 @@ export function insertText(text: string): void {
 export function shiftClickRow(row: HTMLElement): boolean {
   const focused = editorOf(document.activeElement);
   if (state.selection) {
-    state.selection = { anchor: state.selection.anchor, head: row.dataset.id! };
+    const { marked, ...kept } = state.selection;
+    state.selection = { ...kept, head: row.dataset.id! };
     paintSelection();
     return true;
   }
@@ -970,6 +971,11 @@ export const actions = {
   selectDown(c: EditorContext): boolean | void {
     if (c.inNote || c.isTitle || c.inListing || c.end !== c.length || !isCaretOnLastLine(c.editor)) return false;
     startSelection(c.id, neighbourEditor(c.editor, 1)?.dataset.id ?? c.id);
+  },
+
+  selectFromHere(c: EditorContext): boolean | void {
+    if (c.inNote || c.isTitle || c.inListing) return false;
+    startSelection(c.id, c.id, { extending: true });
   },
 };
 

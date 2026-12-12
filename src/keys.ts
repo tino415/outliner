@@ -200,6 +200,7 @@ const BINDINGS: Binding[] = [
   typing(["Shift+ArrowUp"], "Select items (at the start or end)", (c) => actions.selectUp(c)),
   typing(["Shift+ArrowDown"], "Select items (at the start or end)", (c) => actions.selectDown(c)),
   withHint("press twice", editor("Select all items", [], (c) => actions.selectAll(c))),
+  editor("Start / stop selecting", [], (c) => actions.selectFromHere(c)),
   caretMove("Next item", (c) => actions.nextItem(c)),
   caretMove("Previous item", (c) => actions.previousItem(c)),
   caretMove("Forward a character", (c) => actions.forwardChar(c)),
@@ -235,6 +236,8 @@ const BINDINGS: Binding[] = [
   selection(undefined, ["Ctrl+c", "Cmd+c"], () => selectionActions.copy()),
   selection(undefined, ["Ctrl+x", "Cmd+x"], () => selectionActions.cut()),
   selection("Select all items", [], () => selectionActions.selectPage()),
+  selection("Start / stop selecting", [], () => selectionActions.toggleExtending()),
+  selection("Pick / unpick", [], () => selectionActions.togglePick(), "Pick / unpick"),
   selection("Undo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.undo())),
   selection("Redo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.redo())),
   onMark("Fold / unfold"),
@@ -248,6 +251,7 @@ const BINDINGS: Binding[] = [
   editingMark("New first child", ["Alt+Shift+Enter"]),
   selection("Add a tag", [], () => selectionActions.tagMark()),
   selection(undefined, ["Space"], () => selectionActions.swallow()),
+  selection(undefined, ["Ctrl+g"], () => void selectionActions.escape()),
 
   global("Search items and commands", [], "anywhere", () => globalActions.jump()),
   global("Run a command", [], "anywhere", () => globalActions.runCommand()),
@@ -450,8 +454,8 @@ export interface Command {
   run: () => void;
 }
 
-const ACTS_ON_SEVERAL: CommandName[] = ["Complete / uncomplete", "Move up", "Move down", "Delete item", "Select all items"];
-const COUNTS_WHAT_IT_CHANGES: CommandName[] = ACTS_ON_SEVERAL.filter((name) => name !== "Select all items");
+const ACTS_ON_SEVERAL: CommandName[] = ["Complete / uncomplete", "Move up", "Move down", "Delete item", "Select all items", "Start / stop selecting", "Pick / unpick"];
+const COUNTS_WHAT_IT_CHANGES: CommandName[] = ["Complete / uncomplete", "Move up", "Move down", "Delete item"];
 const WRAPS_TEXT_AT_THE_CARET: CommandName[] = ["Bold", "Italic", "Code", "Code block"];
 const WALKS_THE_CARET = ["Next cell", "Previous cell"];
 
@@ -465,6 +469,8 @@ export function keyCommands(editing: EditorContext | null, marked: ItemId | null
     else if (binding.context === "editor" && binding.isCommand) {
       const command = itemCommand(binding, editing, marked, selected);
       if (command) commands.set(binding.label, { label: binding.label, shortcut, ...command });
+    } else if (binding.context === "selection" && (marked || selected > 0) && binding.name && ACTS_ON_SEVERAL.includes(binding.name)) {
+      commands.set(binding.label, { label: binding.label, shortcut, run: () => void binding.run() });
     }
   }
   return [...commands.values()];

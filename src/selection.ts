@@ -15,7 +15,7 @@ import {
 } from "./model";
 import { subtreesAsText } from "./transfer";
 import { mapDrawsChildrenOf } from "./mapView";
-import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
+import { Focus, ItemSelection, commitAndRender, doc, filter, state, ui } from "./app";
 import { EditorContext, actions, chooseTagFor, editorContext, editorOf } from "./editing";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { END, focusCaret, itemElementFor, textEditorFor, treeEditors } from "./render";
@@ -30,20 +30,39 @@ export type Step = "next" | "previous" | "forward" | "back";
 
 export const selectionActions = {
   extend(direction: -1 | 1): void {
+    const { anchor, head, extending, picked } = state.selection!;
     const editors = treeEditors();
-    const head = editors.findIndex((editor) => editor.dataset.id === state.selection!.head);
-    const next = editors[head + direction];
+    const next = editors[editors.findIndex((editor) => editor.dataset.id === head) + direction];
     if (!next) return;
-    state.selection = { anchor: state.selection!.anchor, head: next.dataset.id! };
+    state.selection = withPicked({ anchor, head: next.dataset.id!, ...(extending && { extending }) }, picked);
     paintSelection();
     next.scrollIntoView({ block: "nearest" });
   },
 
   step(step: Step): void {
-    const head = state.selection!.head;
-    if (!markedItem()) return void markItem(stepFrom(head, step, { folds: false }) ?? head);
+    const { head, marked, extending } = state.selection!;
+    if (extending) return carryHeadTo(stepFrom(head, step, { folds: false }) ?? head);
+    if (!marked) return void markItem(stepFrom(head, step, { folds: false }) ?? head);
     const next = stepFrom(head, step, { folds: true });
     if (next) markItem(next);
+  },
+
+  toggleExtending(): void {
+    const selection = state.selection!;
+    if (selection.extending) return void markItem(selection.head);
+    const range = selection.marked ? { anchor: selection.head, head: selection.head } : { anchor: selection.anchor, head: selection.head };
+    state.selection = withPicked({ ...range, extending: true }, selection.picked);
+    paintSelection();
+  },
+
+  togglePick(): void {
+    const selection = state.selection!;
+    if (!selection.marked) return pickTheRange();
+    const { head, picked = [] } = selection;
+    const next = stepFrom(head, "next", { folds: false }) ?? head;
+    state.selection = withPicked({ anchor: next, head: next, marked: true }, picked.includes(head) ? picked.filter((id) => id !== head) : [...picked, head]);
+    paintSelection();
+    itemElementFor(next)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   },
 
   tab(direction: -1 | 1): void {
@@ -61,8 +80,11 @@ export const selectionActions = {
   },
 
   escape(): boolean | void {
-    if (markedItem()) return false;
-    markItem(state.selection!.head);
+    const { head, marked, picked } = state.selection!;
+    if (!marked) return void markItem(head);
+    if (!picked) return false;
+    state.selection = { anchor: head, head, marked };
+    paintSelection();
   },
 
   indent(): void {
@@ -151,10 +173,28 @@ export const selectionActions = {
   },
 };
 
-export function startSelection(anchor: ItemId, head: ItemId): void {
+export function startSelection(anchor: ItemId, head: ItemId, carried: { extending?: true } = {}): void {
   editorOf(document.activeElement)?.blur();
-  state.selection = { anchor, head };
+  state.selection = { anchor, head, ...carried };
   paintSelection();
+}
+
+function carryHeadTo(head: ItemId): void {
+  state.selection = { ...state.selection!, head };
+  paintSelection();
+  itemElementFor(head)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+/** As `m` on a region in dired: every row of the range is picked, and the mark stays on its far end. */
+function pickTheRange(): void {
+  const { head, picked = [] } = state.selection!;
+  const range = rangeIds().filter((id) => !picked.includes(id));
+  state.selection = withPicked({ anchor: head, head, marked: true }, [...picked, ...range]);
+  paintSelection();
+}
+
+function withPicked(selection: Omit<ItemSelection, "picked">, picked: ItemId[] = []): ItemSelection {
+  return picked.length > 0 ? { ...selection, picked } : selection;
 }
 
 export function clearSelection(): void {
@@ -170,19 +210,33 @@ export function selectWholePage(): void {
 }
 
 export function paintSelection(): void {
+  keepPicksAndTheMarkOnScreen();
   const selected = selectedIds();
   if (selected.length === 0) state.selection = null;
-  for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected, .item.marked").forEach((item) => item.classList.remove("selected", "marked"));
-  const look = state.selection?.marked ? "marked" : "selected";
+  for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected, .item.marked, .item.head").forEach((item) => item.classList.remove("selected", "marked", "head"));
+  const look = markedItem() ? "marked" : "selected";
   for (const id of selected) itemElementFor(id)?.classList.add(look);
+  if (state.selection && (state.selection.extending || state.selection.picked)) itemElementFor(state.selection.head)?.classList.add("head");
   document.body.classList.toggle("selecting", selected.length > 0);
+}
+
+function keepPicksAndTheMarkOnScreen(): void {
+  const selection = state.selection;
+  if (!selection?.picked) return;
+  const shown = new Set(shownIds());
+  const { picked, ...rest } = selection;
+  const stillPicked = picked.filter((id) => shown.has(id));
+  const lastPicked = stillPicked.at(-1);
+  const markedWhereShown = rest.marked && !shown.has(rest.head) && lastPicked ? { anchor: lastPicked, head: lastPicked, marked: rest.marked } : rest;
+  state.selection = withPicked(markedWhereShown, stillPicked);
 }
 
 // ---- the mark: one item chosen by the keyboard, with no caret ----------------------------
 
+/** The head of the mark, only while nothing is picked: a command written for one marked item leaves picked items to the commands for several. */
 export function markedItem(): ItemId | null {
   const selection = state.selection;
-  return selection?.marked ? selection.head : null;
+  return selection?.marked && !selection.picked ? selection.head : null;
 }
 
 function markedEditor(): HTMLElement | null {
@@ -195,7 +249,7 @@ export function markItem(id: ItemId, { scroll = true } = {}): boolean {
   const row = rowToMark(id);
   if (!row) return false;
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
-  state.selection = { anchor: id, head: id, marked: true };
+  state.selection = withPicked({ anchor: id, head: id, marked: true }, state.selection?.picked);
   paintSelection();
   if (scroll) row.scrollIntoView({ block: "nearest", inline: "nearest" });
   return true;
@@ -272,7 +326,7 @@ function nodeOnTreePage(id: ItemId, step: Step): ItemId | null {
 }
 
 function shownRowNextTo(id: ItemId, direction: -1 | 1): ItemId | null {
-  const ids = treeEditors().map((editor) => editor.dataset.id!);
+  const ids = shownIds();
   return ids[ids.indexOf(id) + direction] ?? null;
 }
 
@@ -298,11 +352,23 @@ function canFold(id: ItemId): boolean {
   return !state.results && isFoldable(doc().items[id]) && foldShows(id);
 }
 
+function shownIds(): ItemId[] {
+  return treeEditors().map((editor) => editor.dataset.id!);
+}
+
+/** The shown rows that are picked, with the rows of the range unless the mark walks among picked items. */
 function selectedIds(): ItemId[] {
-  if (!state.selection) return [];
-  const ids = treeEditors().map((editor) => editor.dataset.id!);
-  const anchor = ids.indexOf(state.selection.anchor);
-  const head = ids.indexOf(state.selection.head);
+  const selection = state.selection;
+  if (!selection) return [];
+  const picked = new Set(selection.picked);
+  const inRange = new Set(selection.marked && selection.picked ? [] : rangeIds());
+  return shownIds().filter((id) => picked.has(id) || inRange.has(id));
+}
+
+function rangeIds(): ItemId[] {
+  const ids = shownIds();
+  const anchor = ids.indexOf(state.selection!.anchor);
+  const head = ids.indexOf(state.selection!.head);
   if (anchor === -1 || head === -1) return [];
   return ids.slice(Math.min(anchor, head), Math.max(anchor, head) + 1);
 }

@@ -54,6 +54,15 @@ export const ui = {
   toast: $("toast"),
 };
 
+/** `marked` with nothing picked is the mark; with `picked` it is the mark walking among picked items. Without `marked` the rows from `anchor` to `head` are selected, and `extending` says the move keys carry `head`. */
+export interface ItemSelection {
+  anchor: ItemId;
+  head: ItemId;
+  marked?: true;
+  extending?: true;
+  picked?: ItemId[];
+}
+
 export const state = {
   history: new History(syncedDoc() ?? storedDoc() ?? welcomeDoc()),
   prefs: loadPrefs(),
@@ -61,7 +70,7 @@ export const state = {
   query: "",
   results: null as SearchResult | null,
   openNotes: new Set<ItemId>(),
-  selection: null as { anchor: ItemId; head: ItemId; marked?: true } | null,
+  selection: null as ItemSelection | null,
   recent: [] as ItemId[],
   keptInResults: new Set<ItemId>(),
 };
