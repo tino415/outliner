@@ -2,6 +2,7 @@ import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, sp
 import { tagsWritten, takeTags } from "./inline";
 import { attachmentTitle } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
+import { HELP_SECTIONS, Line as HelpLine, PLACE_NAMES, SETTING_KEYS, SETTING_ROWS, rowLines } from "./settingsHelp";
 import { compareShortcutRows, defaultShortcutRows, isDefaultShortcutRow, isKeptKeyRow, isUnderShortcuts, topDefaultRows } from "./keyTree";
 
 export type ItemId = string;
@@ -34,7 +35,8 @@ export const PLUGINS: ItemId = "plugins";
 export const PLUGINS_ABOUT: ItemId = "about-plugins";
 export const SHORTCUTS: ItemId = "shortcuts";
 export const SHORTCUTS_ABOUT: ItemId = "about-shortcuts";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT]);
+export const HELP: ItemId = "help";
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, HELP]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -186,11 +188,14 @@ const KEPT_ITEMS: KeptItem[] = [
   },
 ];
 
+const HELP_HEADING: KeptItem = { id: HELP, parent: ROOT, title: "Help" };
+
 function keptItem(id: ItemId): KeptItem | undefined {
-  return KEPT_ITEMS.find((kept) => kept.id === id);
+  return id === HELP ? HELP_HEADING : KEPT_ITEMS.find((kept) => kept.id === id);
 }
 
 function aboutOwner(id: ItemId): KeptItem | undefined {
+  if (isHelpLine(id)) return HELP_HEADING;
   return KEPT_ITEMS.find((kept) => kept.about && (id === kept.about.id || id.startsWith(`${kept.about.id}-`)));
 }
 
@@ -207,11 +212,11 @@ function isAboutHeading(id: ItemId): boolean {
 }
 
 function isFixedInPlace(id: ItemId): boolean {
-  return isAboutItem(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
+  return id === HELP || isAboutItem(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
 }
 
 export function isReadOnly(id: ItemId, part: Part): boolean {
-  if (isAboutItem(id)) return true;
+  if (id === HELP || isAboutItem(id)) return true;
   if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && isKeptKeyRow(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
@@ -219,6 +224,7 @@ export function isReadOnly(id: ItemId, part: Part): boolean {
 const DEFAULT_KEY_STAYS = "A key the app comes with stays; none in its command column takes it away";
 
 export function readOnlyNotice(id: ItemId): string {
+  if (id === HELP || isHelpLine(id)) return "Help is read-only";
   const owner = aboutOwner(id);
   if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
   return owner ? `About ${owner.title} is read-only` : `${keptItem(id)?.title} is read-only`;
@@ -226,6 +232,7 @@ export function readOnlyNotice(id: ItemId): string {
 
 export function keptNotice(id: ItemId): string {
   if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
+  if (id === HELP) return "Help stays";
   return isAboutItem(id) ? readOnlyNotice(id) : `${keptItem(id)?.title} stays; empty it instead`;
 }
 
@@ -260,6 +267,98 @@ const aboutItems: Record<ItemId, Item[]> = Object.fromEntries(
     return [kept.id, items];
   }),
 );
+
+/**
+ * Help (doc/adr/0109): a page after Settings built from the table of settings,
+ * with ids named after its sections and keys. All of it lives in code: it is
+ * read-only, never saved or synced, and put back whenever it differs.
+ */
+const helpPage: { items: Item[]; settingLines: Set<ItemId> } = (() => {
+  const items: Item[] = [];
+  const settingLines = new Set<ItemId>();
+  const add = (id: ItemId, parent: ItemId, text: string, extra: Partial<Item> = {}): Item => {
+    const item = { ...blankItem(id, parent, text), updated: 0, ...extra };
+    items.push(item);
+    items.find((each) => each.id === parent)?.children.push(id);
+    return item;
+  };
+  const addLines = (prefix: ItemId, parent: ItemId, lines: HelpLine[]): void =>
+    lines.forEach((line, index) => {
+      const id = `${prefix}-${index + 1}`;
+      add(id, parent, line.text);
+      addLines(id, id, line.children ?? []);
+    });
+  add(HELP, ROOT, "Help", { collapsed: true });
+  for (const section of HELP_SECTIONS) {
+    const sectionId = `${HELP}-${section.slug}`;
+    add(sectionId, HELP, section.title, { note: section.does, collapsed: true });
+    const rows = SETTING_ROWS.flatMap((row) => rowLines(row).filter((line) => line.section === section.slug).map((line) => ({ row, ...line })));
+    const places = [...new Set([...rows.map(({ row }) => PLACE_NAMES[row.place]), ...(section.written ?? []).map((written) => written.place)])];
+    if (places.length > 0) {
+      const where = add(`${sectionId}-where`, sectionId, "Where you write it");
+      for (const place of places) {
+        const placeId = `${where.id}-${slugOf(place)}`;
+        add(placeId, where.id, place);
+        for (const { row, value, text } of rows.filter(({ row }) => PLACE_NAMES[row.place] === place)) {
+          const lineId = `${sectionId}-${row.key}-${row.place}${value ? `-${slugOf(value.value)}` : ""}`;
+          add(lineId, placeId, text);
+          settingLines.add(lineId);
+        }
+        addLines(placeId, placeId, (section.written ?? []).find((written) => written.place === place)?.lines.map((text) => ({ text })) ?? []);
+      }
+    }
+    if (section.writes) addLines(`${sectionId}-writes`, add(`${sectionId}-writes`, sectionId, "What the app writes").id, section.writes);
+    if (section.example) addLines(`${sectionId}-example`, add(`${sectionId}-example`, sectionId, "Example", { collapsed: true }).id, section.example);
+  }
+  return { items, settingLines };
+})();
+
+const helpIds: ReadonlySet<ItemId> = new Set(helpPage.items.map((item) => item.id));
+
+function slugOf(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+}
+
+export function isHelpItem(id: ItemId): boolean {
+  return helpIds.has(id);
+}
+
+export function isHelpLine(id: ItemId): boolean {
+  return id !== HELP && helpIds.has(id);
+}
+
+export function isSettingLine(id: ItemId): boolean {
+  return helpPage.settingLines.has(id);
+}
+
+/** Help after Settings, or last at the top when there is no Settings yet; a line folded or unfolded keeps that. */
+function withHelpPage(items: Record<ItemId, Item>, put: (item: Item) => void): void {
+  const root = items[ROOT];
+  if (!root) return;
+  for (const fixed of helpPage.items) {
+    if (fixed.id === HELP) continue;
+    const shown = items[fixed.id];
+    if (!shown || !sameHelpItem(shown, fixed)) put({ ...fixed, collapsed: shown?.collapsed ?? fixed.collapsed });
+  }
+  const help = helpPage.items[0];
+  if (!items[HELP] || !sameHelpItem(items[HELP], help)) put({ ...help, collapsed: items[HELP]?.collapsed ?? help.collapsed });
+  const others = root.children.filter((child) => child !== HELP);
+  const settingsAt = others.indexOf(SETTINGS_ITEM);
+  const children = settingsAt === -1 ? [...others, HELP] : [...others.slice(0, settingsAt + 1), HELP, ...others.slice(settingsAt + 1)];
+  if (!sameIds(root.children, children)) put({ ...root, children });
+}
+
+function sameHelpItem(shown: Item, fixed: Item): boolean {
+  return shown.text === fixed.text && shown.note === fixed.note && shown.parent === fixed.parent && !shown.completed && Object.keys(shown.properties).length === 0 && sameIds(shown.children, fixed.children);
+}
+
+export function withoutHelp(doc: Doc): Doc {
+  if (!doc.items[HELP]) return doc;
+  const items = { ...doc.items };
+  for (const id of helpIds) delete items[id];
+  items[ROOT] = withChildrenSaved(doc.items[ROOT], items);
+  return { items };
+}
 
 /** Settings and what lives under it made when missing, with their columns the one time each is made. */
 export function withSettingsItems(doc: Doc): Doc {
@@ -316,6 +415,7 @@ export function withKeptParts(doc: Doc): Doc {
     if (!aboutIntact) for (const fixed of aboutItems[kept.id]) put({ ...fixed, collapsed: items[fixed.id]?.collapsed ?? fixed.collapsed });
   }
   withDefaultShortcutRows(items, put);
+  withHelpPage(items, put);
   return changed ? { items } : doc;
 }
 
@@ -372,6 +472,10 @@ const listsAsSaved = new WeakMap<Item, Item>();
 
 /** The document as saved and synced: without the parts that live in code, About and the default keys no one changed. */
 export function withoutKeptAbouts(doc: Doc): Doc {
+  return withoutAboutsOrDefaultKeys(withoutHelp(doc));
+}
+
+function withoutAboutsOrDefaultKeys(doc: Doc): Doc {
   const withAbout = KEPT_ITEMS.filter((kept) => doc.items[kept.about?.id ?? ""]);
   const savedDefaults = doc.items[SHORTCUTS] ? defaultRowsSaved(doc.items) : new Set<ItemId>();
   const unsaved = doc.items[SHORTCUTS] ? [...defaultShortcutRows().keys()].filter((id) => doc.items[id] && !savedDefaults.has(id)) : [];
@@ -690,7 +794,7 @@ export function setNote(doc: Doc, id: ItemId, note: string): Doc {
 // ---- properties (doc/adr/0032) ---------------------------------------------------------
 
 /** Properties that set up the app rather than describe the item: shown muted, never offered as columns. */
-export const SETTINGS = new Set(["columns", "capture", "ask", "key", "at", "completed", "new", "view", "private", "plugin", "approved", "command", "mirror", "link-base", "insert", "logging"]);
+export const SETTINGS = SETTING_KEYS;
 
 /** Sets `key` to `value` on the item; an empty value removes it, and a key the sync server would refuse changes nothing. */
 export function setItemProperty(doc: Doc, id: ItemId, key: string, value: string): Doc {

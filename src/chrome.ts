@@ -1,4 +1,4 @@
-import { ItemId, ROOT, everythingFoldedInside, foldableInside, isFoldable, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere } from "./model";
+import { ItemId, ROOT, everythingFoldedInside, foldableInside, isFoldable, isHelpItem, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere, withoutHelp } from "./model";
 import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
@@ -332,10 +332,10 @@ const menuActions: Record<string, () => void> = {
     commitAndRender(result.doc, null);
     toastWithUndo(`Deleted ${result.count} completed ${result.count === 1 ? "item" : "items"}`);
   },
-  "export-markdown": () => download(`${pageSlug()}.md`, "text/markdown", exportMarkdown(doc(), state.zoom)),
-  "export-opml": () => download(`${pageSlug()}.opml`, "text/x-opml", exportOpml(doc(), state.zoom)),
+  "export-markdown": () => download(`${pageSlug()}.md`, "text/markdown", exportMarkdown(exported(), state.zoom)),
+  "export-opml": () => download(`${pageSlug()}.opml`, "text/x-opml", exportOpml(exported(), state.zoom)),
   "export-json": () =>
-    download(`outliner-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json", exportJson(doc())),
+    download(`outliner-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json", exportJson(withoutHelp(doc()))),
   import: () => ui.importFile.click(),
   help: () => {
     closeMenuForAnAction();
@@ -390,6 +390,11 @@ function addFormulaExample(example: FormulaExample): void {
   const result = withExampleLinkingItsOwnItems(doc(), example, state.zoom, newChildIndex(doc(), state.zoom));
   commitAndRender(result.doc, null);
   zoomTo(result.page);
+}
+
+/** What a page exports: the outline without Help, unless the page is in Help. */
+function exported() {
+  return isHelpItem(state.zoom) ? doc() : withoutHelp(doc());
 }
 
 function pageSlug(): string {

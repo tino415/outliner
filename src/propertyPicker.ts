@@ -1,5 +1,7 @@
 import { commitAndRender, doc, state } from "./app";
-import { ItemId, SETTINGS, setItemProperty, tagsOf, tagsProperty } from "./model";
+import { HELP, ItemId, setItemProperty, tagsOf, tagsProperty } from "./model";
+import { meaningAt, rowsAt, rowsOfKeyAt } from "./settingPlaces";
+import { rowsOf } from "./settingsHelp";
 import { tagsIn } from "./completion";
 import { checksFor, describeCheck, problemWith } from "./checks";
 import { isSealed, propertyKey, sealedKeyOf } from "./notes";
@@ -14,7 +16,7 @@ import { DATE_PROPERTIES } from "./dates";
 import { pickDate } from "./datePicker";
 import { onlyUrl } from "./inline";
 import { goToTargetOfItem } from "./capturing";
-import { setQuery } from "./navigation";
+import { setQuery, zoomTo } from "./navigation";
 import { COMMAND_KEY, NO_COMMAND, isUnderShortcuts } from "./keyTree";
 import { COMMAND_NAMES } from "./shortcuts";
 
@@ -30,6 +32,7 @@ interface Choice extends PaletteOption {
 }
 
 const OPEN = "\0open";
+const ABOUT = "\0about";
 
 const EDITS_A_PROPERTY = ".prop-chip, .type-field";
 
@@ -57,9 +60,9 @@ export function chooseProperty(id: ItemId): void {
     hint: "Pick a property or type a new name; its value comes next",
     candidates: (query) => {
       const wanted = query.trim().toLowerCase();
-      const keys = [...new Set([...columnKeys(), ...keysByUse()])].filter((key) => key.includes(wanted));
+      const keys = [...new Set([...columnKeys(), ...keysByUse(), ...settingKeysAt(id)])].filter((key) => key.includes(wanted));
       const fresh = propertyKey(wanted) === wanted && !keys.includes(wanted) ? [wanted] : [];
-      return [...keys, ...fresh].slice(0, 30).map((key) => ({ text: doc().items[id].properties[key] ? `${key}: ${doc().items[id].properties[key]}` : key, path: [], value: key }));
+      return [...keys, ...fresh].slice(0, 30).map((key) => ({ text: doc().items[id].properties[key] ? `${key}: ${doc().items[id].properties[key]}` : key, path: [], detail: meaningAt(doc(), id, key) ?? undefined, value: key }));
     },
     choose: ({ value }) => chooseValue(id, value),
   });
@@ -95,9 +98,11 @@ export function chooseValue(id: ItemId, key: string): void {
   const check = checksFor(doc(), id).get(key);
   if (isDateProperty(key) || check?.type.kind === "date") return chooseDate(id, key, current);
   const listed = check?.type.kind === "oneOf" ? check.type.values : commandsFor(id, key);
+  const meanings = new Map(rowsOf(key).flatMap((row) => row.values.map(({ value, meaning }) => [value.toLowerCase(), meaning])));
+  const about = helpSectionOf(id, key, current);
   openPalette<Choice>({
     placeholder: `${key}: ${current ?? "value…"}`,
-    hint: check ? describeCheck(doc(), check) : hintFor(key),
+    hint: check?.ruled ? describeCheck(doc(), check) : (meaningAt(doc(), id, key) ?? PLAIN_VALUE_HINT),
     candidates: (query) => {
       const typed = query.trim();
       const known = (listed ?? valuesOf(key)).filter((value) => value.toLowerCase().includes(typed.toLowerCase()) && (listed !== null || value !== typed));
@@ -106,15 +111,29 @@ export function chooseValue(id: ItemId, key: string): void {
       const choices: Choice[] = [
         ...(typed && !listed ? [{ text: `Set to ${typed}`, path: [], value: typed }] : []),
         ...open,
-        ...known.slice(0, listed ? known.length : 12).map((value) => ({ text: value, path: [], value })),
+        ...known.slice(0, listed ? known.length : 12).map((value) => ({ text: value, path: [], detail: meanings.get(value.toLowerCase()), value })),
       ];
-      return current !== undefined ? [...choices, { text: `Remove ${key}`, path: [], value: "" }] : choices;
+      const removing = current !== undefined ? [{ text: `Remove ${key}`, path: [], value: "" }] : [];
+      const reading = about && !typed ? [{ text: `About ${key}…`, path: ["Help"], value: ABOUT }] : [];
+      return [...choices, ...removing, ...reading];
     },
     choose: ({ value }) => {
       if (value === OPEN) openValue(current!);
+      else if (value === ABOUT) zoomTo(about!);
       else writeChecked(id, key, value);
     },
   });
+}
+
+/** The Help section of the key's value on the item, or of its row here. */
+function helpSectionOf(id: ItemId, key: string, current: string | undefined): ItemId | null {
+  const rows = rowsOfKeyAt(doc(), id, key);
+  const row = rows[0] ?? rowsOf(key)[0];
+  if (!row) return null;
+  const value = rowsOf(key)
+    .flatMap((each) => each.values)
+    .find((each) => each.value.toLowerCase() === current?.trim().toLowerCase());
+  return `${HELP}-${value?.section ?? row.section}`;
 }
 
 /** A key row under Settings / Shortcuts runs one command, or none to take the key away. */
@@ -156,9 +175,11 @@ function sealedHere(id: ItemId): boolean {
   return true;
 }
 
-function hintFor(key: string): string {
-  if (SETTINGS.has(key)) return "A setting of this page; see the README for its values";
-  return "A number with a unit (350 kcal), a duration (1h30m) or a time (9:00), or any text";
+const PLAIN_VALUE_HINT = "A number with a unit (350 kcal), a duration (1h30m) or a time (9:00), or any text";
+
+/** The keys the app reserves that mean something on the item, but those the app writes itself. */
+function settingKeysAt(id: ItemId): string[] {
+  return [...new Set(rowsAt(doc(), id).filter((row) => row.values.length > 0).map((row) => row.key))];
 }
 
 function columnKeys(): string[] {

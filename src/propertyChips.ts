@@ -5,6 +5,7 @@ import { keysDrawnByType } from "./nodeTypes";
 import { Cell } from "./properties";
 import { onlyReference } from "./references";
 import { DATE_PROPERTIES, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
+import { rowsOf } from "./settingsHelp";
 
 /* An item's properties as chips under its text (doc/adr/0032); a click on one edits it. */
 
@@ -34,7 +35,7 @@ function tagChipHtml(tag: string): string {
 function chipHtml(key: string, value: string, result: Cell | undefined, problem: string | undefined): string {
   const classes = ["prop-chip", SETTINGS.has(key) && "setting", result && "computed", result?.error && "error", problem && "bad"].filter(Boolean).join(" ");
   const shown = result?.text ?? value;
-  const title = result?.error ? `${key}: ${value} (${result.error})` : problem ? `${key}: ${value} (${problem})` : `${key}: ${value}`;
+  const title = result?.error ? `${key}: ${value} (${result.error})` : problem ? `${key}: ${value} (${problem})` : withMeaning(key, value);
   const url = result ? undefined : onlyUrl(value);
   if (url && opensLink(key)) return linkChipHtml(key, `<a class="link prop-value" href="${escape(url)}" target="_blank" rel="noopener" tabindex="-1">${escape(url)}</a>`, classes, title);
   const reference = result ? null : onlyReference(value);
@@ -60,4 +61,12 @@ function valueHtml(shown: string): string {
   const date = inReaderZone(read);
   const now = today();
   return `<span class="prop-value${date.day < now ? " past" : ""}" data-date="${escape(shown)}">${escape(dateLabel(date, now))}</span>`;
+}
+
+/** A setting's chip says on hover what its value does, or what the key does when the value is its own. */
+function withMeaning(key: string, value: string): string {
+  const rows = SETTINGS.has(key) ? rowsOf(key) : [];
+  const described = rows.flatMap((row) => row.values).find((each) => each.value.toLowerCase() === value.trim().toLowerCase());
+  const meaning = described?.meaning ?? rows[0]?.meaning;
+  return meaning ? `${key}: ${value}, ${meaning}` : `${key}: ${value}`;
 }

@@ -1,4 +1,4 @@
-import { Doc, ItemId, ROOT, privateKeyOf } from "./model";
+import { Doc, ItemId, ROOT, isHelpLine, privateKeyOf } from "./model";
 import { withoutCode } from "./notes";
 
 /*
@@ -59,7 +59,7 @@ export function linksAsLabels(doc: Doc, text: string): string {
 /** Items whose text or note refers to `id`, in reading order. */
 export function backlinks(doc: Doc, id: ItemId): ItemId[] {
   return inReadingOrder(doc).filter((other) => {
-    if (other === id) return false;
+    if (other === id || isHelpLine(other)) return false;
     const { text, note } = doc.items[other];
     return [...`${text}\n${withoutCode(note)}`.matchAll(REFERENCE)].some((match) => resolveReference(doc, match[1]) === id);
   });

@@ -1,4 +1,4 @@
-import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isShown, titleWithTags } from "./model";
+import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isHelpItem, isHelpLine, isSettingLine, isShown, titleWithTags } from "./model";
 import { dateFilter } from "./dates";
 import { itemNamedBy } from "./itemLink";
 
@@ -18,13 +18,14 @@ export function findItems(doc: Doc, query: string, limit: number, exclude: (id: 
   const terms = searchTerms(query);
   const path = isPathQuery(query) ? pathTier(query) : null;
   const quality = matchQuality(path ? path.ownPart : query);
+  const leftOut = isPathQuery(query) && /^\s*\/?\s*help\s*\//i.test(query) ? exclude : (id: ItemId) => isHelpLine(id) || exclude(id);
   const found: { id: ItemId; score: number }[] = [];
   const above: string[] = [];
   let order = 0;
   const walk = (id: ItemId, depth: number) => {
     for (const child of doc.items[id].children) {
       order += 1;
-      if (exclude(child)) continue;
+      if (leftOut(child)) continue;
       const text = doc.items[child].text;
       const lower = text.trim().toLowerCase();
       const tier = lower ? path?.tierOf(lower, above) ?? literalTier(lower, terms) : null;
@@ -129,17 +130,18 @@ export function searchTerms(query: string): string[] {
 export function search(doc: Doc, top: ItemId, query: string, filter: ViewFilter): SearchResult {
   const named = itemNamedBy(doc, query);
   if (named && named !== top) return searchForNamed(doc, top, named, filter);
-  const { terms, passes } = readQuery(query);
+  const { terms, passes, settingsOnly } = readQuery(query);
+  const readsHelp = settingsOnly || isHelpItem(top);
   const matches = new Set<ItemId>();
   const shown = new Set<ItemId>();
 
   const walk = (id: ItemId): boolean => {
     let anyBelow = false;
     for (const child of doc.items[id].children) {
-      if (!isShown(doc, child, filter)) continue;
+      if (!isShown(doc, child, filter) || (isHelpLine(child) && !readsHelp)) continue;
       const item = doc.items[child];
       const haystack = `${titleWithTags(item)}\n${item.note}`.toLowerCase();
-      const isMatch = terms.every((term) => haystack.includes(term)) && passes(item);
+      const isMatch = terms.every((term) => haystack.includes(term)) && passes(item) && (!settingsOnly || isSettingLine(child));
       if (isMatch) matches.add(child);
       if (walk(child) || isMatch) {
         shown.add(child);
@@ -161,10 +163,14 @@ function searchForNamed(doc: Doc, top: ItemId, named: ItemId, filter: ViewFilter
   return { matches: new Set([named]), shown, terms: [], elsewhere: null };
 }
 
-function readQuery(query: string): { terms: string[]; passes: (item: Item) => boolean } {
+const LISTS_SETTINGS = "is:setting";
+
+function readQuery(query: string): { terms: string[]; passes: (item: Item) => boolean; settingsOnly: boolean } {
   const words = query.split(/\s+/).filter(Boolean);
-  const filters = words.map((word) => dateFilter(word));
-  const terms = words.filter((_, index) => !filters[index]).map((word) => word.toLowerCase());
+  const settingsOnly = words.some((word) => word.toLowerCase() === LISTS_SETTINGS);
+  const searched = words.filter((word) => word.toLowerCase() !== LISTS_SETTINGS);
+  const filters = searched.map((word) => dateFilter(word));
+  const terms = searched.filter((_, index) => !filters[index]).map((word) => word.toLowerCase());
   const dateFilters = filters.filter((each) => each !== null);
-  return { terms, passes: (item) => dateFilters.every((passes) => passes(item)) };
+  return { terms, passes: (item) => dateFilters.every((passes) => passes(item)), settingsOnly };
 }

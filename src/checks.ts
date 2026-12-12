@@ -2,6 +2,8 @@ import { Doc, Item, ItemId, ancestors, appendChild, setCollapsed, setText } from
 import { propertyKey, splitPropertyLines } from "./notes";
 import { formulaIn } from "./properties";
 import { readWrittenDate } from "./dates";
+import { fixedValuesAt } from "./settingPlaces";
+import { SETTING_ROWS } from "./settingsHelp";
 
 /*
  * A `Checks:` child types the properties under its parent (doc/adr/0071):
@@ -18,7 +20,8 @@ export interface Check {
   key: string;
   unique: boolean;
   type: CheckType;
-  ruled: ItemId;
+  /** The item whose `Checks:` holds it; null for a built-in check of a setting (doc/adr/0109). */
+  ruled: ItemId | null;
 }
 
 const SIMPLE_TYPES = ["integer", "date", "time", "text"] as const;
@@ -59,6 +62,7 @@ interface ReadChecks {
   problems: Map<ItemId, string>;
 }
 
+/** The checks of the item's keys: the nearest `Checks:` up the tree, then the built-in ones of the settings whose values are fixed. */
 export function checksFor(doc: Doc, id: ItemId): Map<string, Check> {
   const found = new Map<string, Check>();
   if (inChecks(doc, id)) return found;
@@ -67,8 +71,14 @@ export function checksFor(doc: Doc, id: ItemId): Map<string, Check> {
     if (!checksId) continue;
     for (const check of readChecks(doc, checksId).checks) if (!found.has(check.key)) found.set(check.key, check);
   }
+  for (const key of FIXED_KEYS) {
+    const values = found.has(key) ? null : fixedValuesAt(doc, id, key);
+    if (values) found.set(key, { id: "", key, unique: false, type: { kind: "oneOf", values: values.map(({ value }) => value) }, ruled: null });
+  }
   return found;
 }
+
+const FIXED_KEYS = [...new Set(SETTING_ROWS.filter((row) => row.fixed).map((row) => row.key))];
 
 /** What is wrong with each row under a `Checks:` item; a row with a problem checks nothing. */
 export function problemsInChecks(doc: Doc, checksId: ItemId): Map<ItemId, string> {
@@ -155,19 +165,23 @@ function valueProblems(doc: Doc, checkId: ItemId): [ItemId, string][] {
 
 /** Why `value` may not be the `key` of the item, or null when it may. */
 export function problemWith(doc: Doc, id: ItemId, key: string, value: string): string | null {
+  return problemAgainst(doc, id, checksFor(doc, id).get(key.toLowerCase()), value);
+}
+
+function problemAgainst(doc: Doc, id: ItemId, check: Check | undefined, value: string): string | null {
   const written = value.trim();
-  const check = checksFor(doc, id).get(key.toLowerCase());
   if (!check || written === "" || formulaIn(written) !== null) return null;
   const shape = shapeProblem(check, written);
-  if (shape) return `${shape} (checked under "${doc.items[check.ruled].text}")`;
-  const other = check.unique ? holderOf(doc, check, id, written) : null;
-  return other ? `${check.key} ${written} is already on "${doc.items[other].text}" (unique under "${doc.items[check.ruled].text}")` : null;
+  if (shape) return check.ruled === null ? shape : `${shape} (checked under "${doc.items[check.ruled].text}")`;
+  const other = check.unique && check.ruled !== null ? holderOf(doc, check, check.ruled, id, written) : null;
+  return other ? `${check.key} ${written} is already on "${doc.items[other].text}" (unique under "${doc.items[check.ruled!].text}")` : null;
 }
 
 export function describeCheck(doc: Doc, { type, unique, ruled }: Check): string {
   const plain = { integer: "an integer", date: "a date", time: "a time like 9:30", text: "any text" };
   const what = type.kind === "oneOf" ? `one of ${type.range ?? type.values.join(", ")}` : plain[type.kind];
-  return `${unique ? "Unique, " : ""}${what} (checked under "${doc.items[ruled].text}")`;
+  const where = ruled === null ? "" : ` (checked under "${doc.items[ruled].text}")`;
+  return `${unique ? "Unique, " : ""}${what}${where}`;
 }
 
 function shapeProblem({ key, type }: Check, value: string): string | null {
@@ -185,7 +199,7 @@ function shapeProblem({ key, type }: Check, value: string): string | null {
   }
 }
 
-function holderOf(doc: Doc, check: Check, except: ItemId, value: string): ItemId | null {
+function holderOf(doc: Doc, check: Check, ruled: ItemId, except: ItemId, value: string): ItemId | null {
   const wanted = value.toLowerCase();
   const search = (parent: ItemId): ItemId | null => {
     for (const id of doc.items[parent].children) {
@@ -196,7 +210,7 @@ function holderOf(doc: Doc, check: Check, except: ItemId, value: string): ItemId
     }
     return null;
   };
-  return search(check.ruled);
+  return search(ruled);
 }
 
 /** The properties of the item that break their check, by key. */
@@ -205,7 +219,7 @@ export function problemsOfItem(doc: Doc, id: ItemId): Map<string, string> {
   const checks = checksFor(doc, id);
   if (checks.size === 0) return problems;
   for (const [key, value] of Object.entries(doc.items[id].properties)) {
-    const problem = problemWith(doc, id, key, value);
+    const problem = problemAgainst(doc, id, checks.get(key.toLowerCase()), value);
     if (problem) problems.set(key, problem);
   }
   return problems;

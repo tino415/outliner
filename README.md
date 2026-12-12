@@ -84,7 +84,11 @@ Child item, Attachment…, Tag… and Property…. Property…, Ctrl-J P (⌘J P
 Mac), Set a property… in the item menu or the Property button in the phone's
 toolbar ask for a key, then a value, offering the ones in use; a click on a chip
 changes or removes it, except on a value that is one URL: that opens the URL,
-and the key edits it (doc/adr/0057). Each property syncs on its own. Typing a line
+and the key edits it (doc/adr/0057). Each property syncs on its own.
+Property… also offers the setting keys that mean something on the item, each
+with what it does; a setting's values come with a line each, then About
+<key>…, which opens its section of Help. A setting's chip says what it does
+on hover, and typing `:logging: ` in a note offers its values the same way. Typing a line
 `:calories: 350 kcal` into a note still works: it becomes a property when
 the note is left. Exports write properties as such lines, as org mode does.
 A note is prose: list lines and headings typed in it become child items when
@@ -96,7 +100,9 @@ child per property, `effort: one of` with a child per value, `estimate: integer`
 `unique` in front when no two items under the parent may share a value. The
 nearest `Checks:` up the tree decides a key. A value that breaks its check is
 refused with a toast, in the app, in `outline set` and in `outline capture
---set`, and shows red when it got there another way. A board's Checks button and
+--set`, and shows red when it got there another way. A setting whose values
+are fixed, as `logging`, `view` or a template's `at`, is checked the same way
+where it applies, unless a `Checks:` names its key (doc/adr/0109). A board's Checks button and
 Ctrl-K, Edit checks of this page, zoom into the page's `Checks:` child, making
 it when it is missing.
 ⋯ → Columns (Ctrl-J C) shows the page's properties as columns, each
@@ -339,7 +345,8 @@ under its next date, which can be further ahead:
 ```
 
 Plain words, `#tag`, `is:open`, `is:done`, `is:overdue`, `is:query` and
-the other types, `has:key`, `under:A/B`, the date words of search, `-`
+the other types, `is:setting` (the lines of Help that name a setting's
+value), `has:key`, `under:A/B`, the date words of search, `-`
 before any of them, and `OR` between alternatives. `outline find QUERY
 --query` answers the same language.
 
@@ -501,6 +508,13 @@ key. Without templates, items go to
 item that explains them (doc/adr/0070); Settings also holds Bookmarks,
 Plugins and Shortcuts (doc/adr/0096).
 
+Help, after Settings, has a section per feature: what it does, where you
+write each setting with what every value does, what the app writes, and a
+folded example (doc/adr/0109). It comes with the build, is read-only, is
+never synced and cannot be deleted. Search, links, query views and exports
+leave it out, except on Help's own page, in a search with `is:setting` and
+in a query view with `under:Help`.
+
 The form's fields take the editor's typed triggers (doc/adr/0092): `[[`
 links an item, shown as `[[Oat flakes]]` and filed by id, `!!` writes a date,
 and `/` in Text opens Insert a date…, Link to an item, Bold, Italic and Code.
@@ -616,8 +630,11 @@ outline show <id> --logbook           # with the Logbook: children, left out oth
 outline add "Call the plumber" --before "Inbox/Pay rent"
 outline export --opml > outline.opml
 outline watch --json                  # a line per change, made anywhere, until stopped
+outline settings logging              # what a setting does, where it is written, its values
 outline help
 ```
+
+`outline settings` with no key prints every setting, and needs no server.
 
 `outline watch` asks the server for what is newer every 5 seconds
 (`--every N`) and prints each change made from then on, on any device:
