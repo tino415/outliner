@@ -18,7 +18,7 @@ export function parseQuery(query: string, now: Day = today()): Matcher {
   return (doc, id) => tests.some((all) => all.every((test) => test(doc, id)));
 }
 
-/** Help's lines (doc/adr/0109) are left out of a search unless it asks for them. */
+/** Help's lines (doc/adr/0111) are left out of a search unless it asks for them. */
 function readsHelp(word: string): boolean {
   const lower = unquote(word).toLowerCase();
   return lower === "is:setting" || lower === "under:help" || lower.startsWith("under:help/");

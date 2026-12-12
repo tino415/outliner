@@ -269,7 +269,7 @@ const aboutItems: Record<ItemId, Item[]> = Object.fromEntries(
 );
 
 /**
- * Help (doc/adr/0109): a page after Settings built from the table of settings,
+ * Help (doc/adr/0111): a page after Settings built from the table of settings,
  * with ids named after its sections and keys. All of it lives in code: it is
  * read-only, never saved or synced, and put back whenever it differs.
  */

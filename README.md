@@ -102,7 +102,7 @@ nearest `Checks:` up the tree decides a key. A value that breaks its check is
 refused with a toast, in the app, in `outline set` and in `outline capture
 --set`, and shows red when it got there another way. A setting whose values
 are fixed, as `logging`, `view` or a template's `at`, is checked the same way
-where it applies, unless a `Checks:` names its key (doc/adr/0109). A board's Checks button and
+where it applies, unless a `Checks:` names its key (doc/adr/0111). A board's Checks button and
 Ctrl-K, Edit checks of this page, zoom into the page's `Checks:` child, making
 it when it is missing.
 ⋯ → Columns (Ctrl-J C) shows the page's properties as columns, each
@@ -510,7 +510,7 @@ Plugins and Shortcuts (doc/adr/0096).
 
 Help, after Settings, has a section per feature: what it does, where you
 write each setting with what every value does, what the app writes, and a
-folded example (doc/adr/0109). It comes with the build, is read-only, is
+folded example (doc/adr/0111). It comes with the build, is read-only, is
 never synced and cannot be deleted. Search, links, query views and exports
 leave it out, except on Help's own page, in a search with `is:setting` and
 in a query view with `under:Help`.

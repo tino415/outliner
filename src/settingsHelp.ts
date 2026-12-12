@@ -1,6 +1,6 @@
 /*
  * What every key the app gives a meaning to does, and where it is written
- * (doc/adr/0109). The set of settings, the built-in checks, the property
+ * (doc/adr/0111). The set of settings, the built-in checks, the property
  * picker, note completion, `outline settings` and the Help page all read it.
  */
 

@@ -20,7 +20,7 @@ export interface Check {
   key: string;
   unique: boolean;
   type: CheckType;
-  /** The item whose `Checks:` holds it; null for a built-in check of a setting (doc/adr/0109). */
+  /** The item whose `Checks:` holds it; null for a built-in check of a setting (doc/adr/0111). */
   ruled: ItemId | null;
 }
 

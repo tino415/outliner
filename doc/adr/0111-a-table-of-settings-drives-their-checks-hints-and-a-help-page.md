@@ -1,4 +1,4 @@
-# 109. A table of settings drives their checks, their hints and a Help page
+# 111. A table of settings drives their checks, their hints and a Help page
 
 - **Status:** accepted, 2026-12-12
 - **Extends:** [66](0066-about-bookmarks-lives-in-code-and-bookmarks-is-fixed.md),

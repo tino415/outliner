@@ -2,7 +2,7 @@ import { BOOKMARKS, CAPTURE_TEMPLATES, Doc, ItemId, PLUGINS, SHORTCUTS, isDescen
 import { typeOf } from "./nodeTypes";
 import { Place, SETTING_ROWS, SettingRow, SettingValue, rowsOf } from "./settingsHelp";
 
-/* Where each place of the table of settings (doc/adr/0109) is, for one item of an outline. */
+/* Where each place of the table of settings (doc/adr/0111) is, for one item of an outline. */
 
 const isAt: Record<Place, (doc: Doc, id: ItemId) => boolean> = {
   page: () => true,
