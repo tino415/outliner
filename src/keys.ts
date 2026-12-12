@@ -238,7 +238,6 @@ const BINDINGS: Binding[] = [
   selection("Select all items", [], () => selectionActions.selectPage()),
   selection("Start / stop selecting", [], () => selectionActions.toggleExtending()),
   selection("Pick / unpick", [], () => selectionActions.togglePick(), "Pick / unpick"),
-  selection(undefined, ["Ctrl+g"], () => selectionActions.escape()),
   selection("Undo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.undo())),
   selection("Redo", [], () => selectionActions.onMarkWithoutItem(() => globalActions.redo())),
   onMark("Fold / unfold"),
@@ -252,6 +251,7 @@ const BINDINGS: Binding[] = [
   editingMark("New first child", ["Alt+Shift+Enter"]),
   selection("Add a tag", [], () => selectionActions.tagMark()),
   selection(undefined, ["Space"], () => selectionActions.swallow()),
+  selection(undefined, ["Ctrl+g"], () => void selectionActions.escape()),
 
   global("Search items and commands", [], "anywhere", () => globalActions.jump()),
   global("Run a command", [], "anywhere", () => globalActions.runCommand()),

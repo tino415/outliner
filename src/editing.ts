@@ -411,7 +411,8 @@ export function insertText(text: string): void {
 export function shiftClickRow(row: HTMLElement): boolean {
   const focused = editorOf(document.activeElement);
   if (state.selection) {
-    state.selection = { anchor: state.selection.anchor, head: row.dataset.id! };
+    const { marked, ...kept } = state.selection;
+    state.selection = { ...kept, head: row.dataset.id! };
     paintSelection();
     return true;
   }

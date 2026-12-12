@@ -482,6 +482,27 @@ test.describe("selecting from an anchor with Ctrl-Space and picking with Ctrl-M"
     await expect(texts(page, "head")).toHaveText("Dates");
   });
 
+  test("Shift-click after picking keeps the picked items beside the range", async ({ page }) => {
+    await markBread(page);
+    await page.keyboard.press("Control+m");
+    await page.keyboard.press("Control+n");
+    await row(page, "Eggs").click({ modifiers: ["Shift"] });
+    await expect(texts(page, "selected")).toHaveText(["Bread", "Dates", "Eggs"]);
+  });
+
+  test("hiding the marked row while items are picked puts the ring on the last picked item", async ({ page }) => {
+    await markBread(page, "Apples\nBread\nCoffee\nDates");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Meta+Enter");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Control+m");
+    await expect(texts(page, "head")).toHaveText("Coffee");
+    await page.keyboard.press("Meta+o");
+    await expectOutline(page, "Apples\nBread\nDates");
+    await expect(texts(page, "head")).toHaveText("Bread");
+    await expect(texts(page, "selected")).toHaveText(["Bread"]);
+  });
+
   test("Ctrl-F with an anchor set on a folded parent leaves it folded", async ({ page }) => {
     await freshOutline(page, "Apples\nBread\n  Crumbs\nCoffee");
     await page.keyboard.press("ArrowDown");

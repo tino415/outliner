@@ -210,7 +210,7 @@ export function selectWholePage(): void {
 }
 
 export function paintSelection(): void {
-  forgetPicksNoLongerShown();
+  keepPicksAndTheMarkOnScreen();
   const selected = selectedIds();
   if (selected.length === 0) state.selection = null;
   for (const outline of [ui.tree, ui.board]) outline.querySelectorAll(".item.selected, .item.marked, .item.head").forEach((item) => item.classList.remove("selected", "marked", "head"));
@@ -220,12 +220,15 @@ export function paintSelection(): void {
   document.body.classList.toggle("selecting", selected.length > 0);
 }
 
-function forgetPicksNoLongerShown(): void {
+function keepPicksAndTheMarkOnScreen(): void {
   const selection = state.selection;
   if (!selection?.picked) return;
   const shown = new Set(shownIds());
   const { picked, ...rest } = selection;
-  state.selection = withPicked(rest, picked.filter((id) => shown.has(id)));
+  const stillPicked = picked.filter((id) => shown.has(id));
+  const lastPicked = stillPicked.at(-1);
+  const markedWhereShown = rest.marked && !shown.has(rest.head) && lastPicked ? { anchor: lastPicked, head: lastPicked, marked: rest.marked } : rest;
+  state.selection = withPicked(markedWhereShown, stillPicked);
 }
 
 // ---- the mark: one item chosen by the keyboard, with no caret ----------------------------
