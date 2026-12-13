@@ -16,11 +16,12 @@ export interface Prefs {
   showCompleted: boolean;
   /** Pages whose column view was switched on or off by hand; others follow their `:columns:` property. */
   columnPages: Record<string, boolean>;
+  numbersWidth: number | null;
 }
 
 export type AppearancePref = keyof Pick<Prefs, "theme" | "textSize">;
 
-const defaultPrefs: Prefs = { theme: "system", textSize: "medium", showCompleted: true, columnPages: {} };
+const defaultPrefs: Prefs = { theme: "system", textSize: "medium", showCompleted: true, columnPages: {}, numbersWidth: null };
 
 /** The outline as IndexedDB keeps it; `save` counts its writes, so a copy of unsaved items knows which outline it applies to (doc/adr/0087); `schema` is the one it is written in, 0 when missing (doc/adr/0094). */
 interface StoredOutline extends Doc {

@@ -920,6 +920,16 @@ Day | :columns: kcal{+} protein{+} carbs{+} fat{+} fibre{+} sugar{+} salt{+} wat
     Rice | :kcal: 458; :protein: 29; :carbs: 70; :fat: 18; :fibre: 3; :sugar: 2; :salt: 2; :water: 200
 `;
 
+const NESTED_FOOD_DAY = `
+Day | :columns: kcal{+} protein{+} carbs{+} fat{+}
+  Monday
+    Meals
+      Breakfast
+        Porridge with oats and milk | :grams: 250; :kcal: 3380; :protein: 120; :carbs: 580; :fat: 60
+  Tuesday
+    Lunch | :kcal: 1258; :protein: 29; :carbs: 270; :fat: 18
+`;
+
 async function openDay(page: import("@playwright/test").Page, outline: string) {
   await freshOutline(page, outline);
   await row(page, "Day").locator(".bullet").click();
@@ -928,6 +938,16 @@ async function openDay(page: import("@playwright/test").Page, outline: string) {
 
 function rightEdges(cells: import("@playwright/test").Locator) {
   return cells.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().right)));
+}
+
+async function dragGrip(page: import("@playwright/test").Page, dx: number) {
+  const box = (await page.locator("#columns-head .columns-grip").boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.up();
 }
 
 test.describe("columns on a phone", { tag: "@touch" }, () => {
@@ -953,13 +973,87 @@ test.describe("columns on a phone", { tag: "@touch" }, () => {
     expect(width).toBeGreaterThanOrEqual(4.6 * fontSize - 0.5);
   });
 
-  test("eight columns take 55% of the screen and scroll inside it", async ({ page }) => {
+  test("eight columns take half the page and scroll inside it", async ({ page }) => {
     await openDay(page, EIGHT_COLUMNS);
     await expect(page.locator("#page")).toHaveClass(/columns-scroll/);
-    const [width, wanted] = await row(page, "Oats")
-      .locator(".cells")
-      .evaluate((element) => [element.getBoundingClientRect().width, Math.floor(innerWidth * 0.55)]);
+    const wanted = await page.locator("#columns-head").evaluate((head) => Math.floor(head.clientWidth * 0.5));
+    const width = (await row(page, "Oats").locator(".cells").boundingBox())!.width;
     expect(width).toBeCloseTo(wanted, 0);
+  });
+
+  test.describe("on a 360 px phone", () => {
+    test.use({ viewport: { width: 360, height: 780 } });
+
+    test("a title three levels down is as high as a top-level one", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      const topLevel = (await editor(page, "Monday").boundingBox())!.height;
+      expect((await editor(page, "Breakfast").boundingBox())!.height).toBeCloseTo(topLevel, 1);
+      expect((await editor(page, "Porridge with oats and milk").boundingBox())!.height).toBeCloseTo(topLevel, 1);
+    });
+
+    test("the grip dragged right gives the titles that much more room, and a reload keeps it", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      const numbers = row(page, "Monday").locator(".cells");
+      const before = (await numbers.boundingBox())!.width;
+      await dragGrip(page, 70);
+      expect((await numbers.boundingBox())!.width).toBeCloseTo(before - 70, 0);
+      await page.reload();
+      await expect(page.locator("#columns-head")).toBeVisible();
+      expect((await numbers.boundingBox())!.width).toBeCloseTo(before - 70, 0);
+    });
+
+    test("the grip dragged far left shows every column whole", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      await dragGrip(page, -300);
+      await expect(page.locator("#page")).not.toHaveClass(/columns-scroll/);
+      const cut = await page.locator(".cell, #columns-head .cell span").evaluateAll((elements) => elements.filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.textContent));
+      expect(cut).toEqual([]);
+    });
+
+    test("the fade is as wide as what is hidden when under 24 px are", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      await dragGrip(page, -300);
+      await dragGrip(page, 10);
+      await expect(page.locator("#page")).toHaveClass(/columns-more-right/);
+      expect(await page.locator("#page").evaluate((element) => element.style.getPropertyValue("--columns-fade"))).toBe("10px");
+    });
+
+    test("only the marked row shows its chips, and no row keeps room for the +", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      const porridge = row(page, "Porridge with oats and milk");
+      await expect(porridge.locator(".props")).toBeHidden();
+      await expect(porridge.locator(".prop-add")).toBeHidden();
+      await editor(page, "Porridge with oats and milk").tap();
+      await expect(porridge.locator("xpath=..")).toHaveClass(/\bmarked\b/);
+      await expect(porridge.locator(".props")).toBeVisible();
+      await expect(porridge.locator(".prop-add")).toBeHidden();
+    });
+
+    test("a cut title shows whole on the marked row and on the edited row", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      const title = editor(page, "Porridge with oats and milk");
+      const isCut = () => title.evaluate((element) => element.scrollWidth > element.clientWidth);
+      expect(await isCut()).toBe(true);
+      await title.tap();
+      await expect(row(page, "Porridge with oats and milk").locator("xpath=..")).toHaveClass(/\bmarked\b/);
+      expect(await isCut()).toBe(false);
+      await title.tap();
+      await expect(title).toBeFocused();
+      expect(await isCut()).toBe(false);
+    });
+
+    test("a tap on a chip of the marked row changes its value and keeps the mark", async ({ page }) => {
+      await openDay(page, NESTED_FOOD_DAY);
+      const porridge = row(page, "Porridge with oats and milk");
+      await editor(page, "Porridge with oats and milk").tap();
+      await expect(porridge.locator("xpath=..")).toHaveClass(/\bmarked\b/);
+      await porridge.locator('.prop-chip[data-key="grams"]').tap();
+      await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "grams: 250");
+      await page.keyboard.type("300");
+      await page.keyboard.press("Enter");
+      await expect(porridge.locator("xpath=..")).toHaveClass(/\bmarked\b/);
+      await expect(porridge.locator('.prop-chip[data-key="grams"]')).toHaveText("grams 300");
+    });
   });
 
   test.describe("sideways drags on scrolling columns", () => {

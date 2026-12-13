@@ -3,7 +3,7 @@ import { pluginsMayHaveChanged } from "./pluginHost";
 import { Doc, ItemId, ROOT, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, withSettingsItems, withPrivateIds } from "./model";
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
-import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, storedDoc } from "./storage";
+import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
 import { SearchResult } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
@@ -18,7 +18,7 @@ import { migratedDoc } from "./migrations";
 import { enableRowSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
 import { rememberPressTypes } from "./clicks";
-import { enableColumnScroll } from "./columnFit";
+import { StoredWidth, enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
 import { bindCapture, captureFromAddress } from "./capturing";
 import { today } from "./dates";
@@ -101,7 +101,7 @@ export function start(): void {
   enableRowSwipes(ui.tree);
   rememberPressTypes();
   enableTapToMark([ui.tree, ui.board]);
-  enableColumnScroll(ui.page, ui.columnsHead);
+  enableColumnScroll(ui.page, ui.columnsHead, numbersWidthInPrefs);
   onDocChangedInAnotherTab((incoming) => {
     const caret = caretNow();
     state.history.replaceFromElsewhere(incoming);
@@ -135,6 +135,14 @@ function keepWhatIsUnsaved(): void {
   else copyUnsavedDoc();
   void flushSave();
 }
+
+const numbersWidthInPrefs: StoredWidth = {
+  read: () => state.prefs.numbersWidth,
+  write: (width) => {
+    state.prefs = { ...state.prefs, numbersWidth: width };
+    savePrefs(state.prefs);
+  },
+};
 
 /** The tree's rows land by the outline's rules, or by the node's when the page is drawn as a tree or a map. */
 function dropsOfShownView(outline: DropPlaces): DropPlaces {
