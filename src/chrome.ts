@@ -578,6 +578,7 @@ export function renderPageBar(): void {
   const folded = everythingFoldedInside(doc(), state.zoom);
   const fold = pageBar().querySelector<HTMLElement>('[data-page-action="fold-all"]')!;
   fold.setAttribute("aria-label", folded ? "Expand all" : "Collapse all");
+  fold.querySelector(".bar-label")!.textContent = folded ? "Expand" : "Collapse";
   fold.querySelector("path")!.setAttribute("d", folded ? EXPAND_ALL_PATH : FOLD_ALL_PATH);
 }
 
