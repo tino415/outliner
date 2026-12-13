@@ -1,5 +1,5 @@
 import { Doc, ItemId, ROOT, isHelpLine, privateKeyOf } from "./model";
-import { withoutCode } from "./notes";
+import { noteOutsideCode } from "./notes";
 
 /*
  * References between items (doc/adr/0024), written as org links:
@@ -60,8 +60,8 @@ export function linksAsLabels(doc: Doc, text: string): string {
 export function backlinks(doc: Doc, id: ItemId): ItemId[] {
   return inReadingOrder(doc).filter((other) => {
     if (other === id || isHelpLine(other)) return false;
-    const { text, note } = doc.items[other];
-    return [...`${text}\n${withoutCode(note)}`.matchAll(REFERENCE)].some((match) => resolveReference(doc, match[1]) === id);
+    const item = doc.items[other];
+    return [...`${item.text}\n${noteOutsideCode(item)}`.matchAll(REFERENCE)].some((match) => resolveReference(doc, match[1]) === id);
   });
 }
 

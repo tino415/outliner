@@ -27,7 +27,8 @@ import {
   setNote,
   setText,
 } from "../src/model";
-import { TypedLine, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
+import { TypedLine, isCodeNode, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
+import { fencedForm, withoutCodeType } from "../src/codeNodes";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
 import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, sizeText, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
 import { attachmentTitle } from "../src/attachmentTitle";
@@ -71,7 +72,9 @@ commands:
                            short paragraph with no list lines or headings;
                            code fences and attachment links are fine.
                            An item whose note is one code fence is a code
-                           node; its title is the caption.
+                           node; its title is the caption. --json gives its
+                           code without the fences, with the properties
+                           type: code and language.
                            A quote is "> words — source": the words are
                            its title, the source its property; a plain
                            title that starts with > is written \\>.
@@ -249,7 +252,7 @@ async function perform(command: string, args: string[], options: Options, outlin
       if (args[0]) writable(doc, resolve(doc, args[0]));
       const note = textFrom(args.slice(1).join(" "), stdin, 'note ITEM "" removes a note');
       requireNote(note);
-      return changeItem(outline, args, (next, id) => setNote(next, id, note), "note");
+      return changeItem(outline, args, (next, id) => setNote(isCodeNode(next.items[id]) ? withoutCodeType(next, id) : next, id, note), "note");
     }
     case "done":
       return changeItem(outline, args, (next, id) => setFlags(next, id, { completed: true }), "completed");
@@ -549,7 +552,7 @@ function requireWellFormed(incoming: Doc): void {
   for (const [id, item] of Object.entries(incoming.items)) {
     if (id === ROOT) continue;
     requireTitle(item.text);
-    requireNote(item.note);
+    if (!isCodeNode(item)) requireNote(item.note);
   }
 }
 
@@ -755,7 +758,8 @@ function line(doc: Doc, id: ItemId, depth: number, sizes: Sizes, options: Option
   const pad = "  ".repeat(depth);
   const title = typedTitle(titleWithTags(item), item);
   const text = item.completed ? `~~${title}~~` : title;
-  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(propertiesNotInLineForm(item)), item.note].filter(Boolean).join("\n");
+  const written = fencedForm(item);
+  const shownNote = isSealed(item.note) ? `🔒 private, sealed with the key ${sealedKeyOf(item.note)}` : [...propertyLines(propertiesNotInLineForm({ ...item, properties: written.properties })), written.note].filter(Boolean).join("\n");
   const note = shownNote ? `\n${shownNote.split("\n").map((noteLine) => `${pad}  ${noteLine}`).join("\n")}` : "";
   return `${pad}- ${text}${sizeAfterTitle(doc, id, sizes)}${options.ids ? `  [${id}]` : ""}${note}`;
 }

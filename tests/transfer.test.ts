@@ -125,10 +125,18 @@ describe("parseIndentedText", () => {
     expect(doc.items[doc.items[ROOT].children[1]].text).toBe("d");
   });
 
-  it("keeps a code fence's lines in the note, even when they look like items", () => {
+  it("reads back a code node written as Markdown, its code holding a line of backticks", () => {
+    const doc = parseIndentedText("- Readme\n  ````md\n  Example:\n  ```js\n  ````");
+    const id = doc.items[ROOT].children[0];
+    expect([doc.items[id].note, doc.items[id].properties]).toEqual(["Example:\n```js", { type: "code", language: "md" }]);
+    expect(exportMarkdown(doc, ROOT)).toBe("- Readme\n  ````md\n  Example:\n  ```js\n  ````\n");
+  });
+
+  it("reads a note of one code fence as a code node, keeping lines that look like items", () => {
     const doc = parseIndentedText("- Recipe\n  ```\n  - not an item\n    nested\n  ```\n- Next");
     const [recipe, next] = doc.items[ROOT].children.map((id) => doc.items[id]);
-    expect(recipe.note).toBe("```\n- not an item\n  nested\n```");
+    expect(recipe.note).toBe("- not an item\n  nested");
+    expect(recipe.properties).toEqual({ type: "code" });
     expect(recipe.children).toEqual([]);
     expect(next.text).toBe("Next");
   });

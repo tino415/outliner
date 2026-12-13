@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, SHORTCUTS, appendChild, isAboutItem, setItemProperty, withKeptParts, withSettingsItems, withoutKeptAbouts } from "../src/model";
-import { MIGRATIONS, Migration, SCHEMA, migratedDoc, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown, shortcutRowsAsKeyTree } from "../src/migrations";
+import { MIGRATIONS, Migration, SCHEMA, codeOutOfFences, migratedDoc, liftWhatChanged, liftWhatIsWrittenInText, migrationChanges, nameShortcutRowsAsShown, shortcutRowsAsKeyTree } from "../src/migrations";
 import { Clock } from "../src/sync/clock";
 import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, materialize, merge } from "../src/sync/replica";
@@ -211,6 +211,63 @@ describe("migration 3", () => {
     expect(migrated.items[SHORTCUTS].properties.columns).toBe("command");
     expect(Object.keys(withoutKeptAbouts(withKeptParts(migrated)).items).filter((id) => id.startsWith("key.")).sort()).toEqual(["key.Cmd", "key.Cmd.b", "key.Cmd.k", "key.Ctrl", "key.Ctrl.b", "key.Ctrl.k"]);
     expect(shortcutRowsAsKeyTree(migrated).items).toEqual(migrated.items);
+  });
+});
+
+describe("migration 4", () => {
+  const notes: [ItemId, string][] = [
+    ["bare", "```\nls -la\n```"],
+    ["js", "```js\nconst a = 1;\n\nrun(a);\n```"],
+    ["text", "```text\nplain words\n```"],
+    ["info", "  ```sh title=build\n  npm test\n  ```"],
+    ["empty", "```nix\n```"],
+    ["mixed", "What it prints:\n```\nok\n```"],
+    ["quoted", "```\nquoted\n```"],
+    ["mirrored", "```js\nmirrored()\n```"],
+    ["sealed", sealedNote],
+  ];
+
+  function stored(): Replica {
+    return replicaOf(
+      ...notes.map(([id, note], index) => itemFields(id, { text: id, note, position: String.fromCharCode(97 + index) }, source)),
+      [
+        { item: "quoted", field: "prop:type", value: "quote", clock: source },
+        { item: "mirrored", field: "prop:mirror", value: "js", clock: source },
+      ],
+    );
+  }
+
+  it("takes the code of each item whose note is one fenced block out of its fences, with its language", () => {
+    const replica = stored();
+    migrationChanges(replica, 3);
+    const items = materialize(replica).items;
+    expect([items.bare, items.js, items.text, items.info, items.empty].map((item) => [item.note, item.properties])).toEqual([
+      ["ls -la", { type: "code" }],
+      ["const a = 1;\n\nrun(a);", { type: "code", language: "js" }],
+      ["plain words", { type: "code" }],
+      ["  npm test", { type: "code", language: "sh" }],
+      ["", { type: "code", language: "nix" }],
+    ]);
+  });
+
+  it("leaves a note mixing a sentence and a block, an item with a type, a mirror and a sealed note", () => {
+    const replica = stored();
+    migrationChanges(replica, 3);
+    const items = materialize(replica).items;
+    expect([items.mixed, items.quoted, items.mirrored, items.sealed].map((item) => [item.note, item.properties])).toEqual([
+      ["What it prints:\n```\nok\n```", {}],
+      ["```\nquoted\n```", { type: "quote" }],
+      ["```js\nmirrored()\n```", { mirror: "js" }],
+      [sealedNote, {}],
+    ]);
+  });
+
+  it("changes nothing run a second time", () => {
+    const replica = stored();
+    migrationChanges(replica, 3);
+    const once = materialize(replica);
+    expect(codeOutOfFences(once)).toBe(once);
+    expect(migrationChanges(replica, 3)).toEqual([]);
   });
 });
 

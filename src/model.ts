@@ -2,6 +2,7 @@ import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, sp
 import { tagsWritten, takeTags } from "./inline";
 import { attachmentTitle } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
+import { isCodeNode } from "./nodeTypes";
 import { HELP_SECTIONS, Line as HelpLine, PLACE_NAMES, SETTING_KEYS, SETTING_ROWS, rowLines } from "./settingsHelp";
 import { compareShortcutRows, defaultShortcutRows, isDefaultShortcutRow, isKeptKeyRow, isUnderShortcuts, topDefaultRows } from "./keyTree";
 
@@ -808,11 +809,11 @@ export function setItemProperty(doc: Doc, id: ItemId, key: string, value: string
   });
 }
 
-/** Moves `:key: value` lines out of the notes of `ids` (every item by default) into their properties, except the lines `refused` says no to. */
+/** Moves `:key: value` lines out of the notes of `ids` (every item by default) into their properties, except the lines `refused` says no to; a code node's note is code and keeps them. */
 export function liftNoteProperties(doc: Doc, ids: ItemId[] = Object.keys(doc.items), refused: (id: ItemId, key: string, value: string) => boolean = () => false): Doc {
   const lifted = ids.flatMap((id) => {
     const item = doc.items[id];
-    if (!item || !item.note.includes(":") || sealedKeyOf(item.note)) return [];
+    if (!item || !item.note.includes(":") || sealedKeyOf(item.note) || isCodeNode(item)) return [];
     const { properties, rest } = splitPropertyLines(item.note, (key, value) => refused(id, key, value));
     return properties.size === 0 ? [] : [{ id, properties, rest }];
   });
@@ -852,14 +853,14 @@ function distinctTags(tags: string[]): string[] {
   return tags.filter((tag) => tag !== "" && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
 }
 
-/** Moves the #tags written in the title and note of `ids` (every item by default) into their `tags` property. A title that is only a tag keeps it. */
+/** Moves the #tags written in the title and note of `ids` (every item by default) into their `tags` property. A title that is only a tag keeps it, and a code node keeps its note. */
 export function liftTags(doc: Doc, ids: ItemId[] = Object.keys(doc.items)): Doc {
   const lifted = ids.flatMap((id) => {
     const item = doc.items[id];
     if (!item || isReadOnly(id, "properties") || sealedKeyOf(item.note)) return [];
     const fromTitle = isReadOnly(id, "title") ? { rest: item.text, tags: [] } : takeTags(item.text);
     const title = fromTitle.rest === "" ? { rest: item.text, tags: [] } : fromTitle;
-    const fromNote = isReadOnly(id, "note") ? { note: item.note, tags: [] } : takeTagsFromNote(item.note);
+    const fromNote = isReadOnly(id, "note") || isCodeNode(item) ? { note: item.note, tags: [] } : takeTagsFromNote(item.note);
     const taken = [...title.tags, ...fromNote.tags];
     if (taken.length === 0) return [];
     return [{ id, text: title.rest, note: fromNote.note, tags: distinctTags([...tagsProperty(item), ...taken]) }];

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { byDate, byParent, groupingOf, parseQuery, queryMatches, queryOf } from "../src/query";
 import { Doc, ROOT, setFlags, setItemProperty, setNote, titleWithTags } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
+import { withCode } from "../src/codeNodes";
 
 const MONDAY = "2026-10-19";
 
@@ -74,7 +75,7 @@ describe("the query language", () => {
   });
 
   it("finds code nodes, not items whose note mixes a sentence and a block", () => {
-    const doc = outline(OUTLINE, (doc, idOf) => setNote(setNote(doc, idOf("Call mum"), "```sh\ncall mum\n```"), idOf("Draft #feature"), "The draft:\n```\ntext\n```"));
+    const doc = outline(OUTLINE, (doc, idOf) => setNote(withCode(doc, idOf("Call mum"), { language: "sh", code: "call mum" }), idOf("Draft #feature"), "The draft:\n```\ntext\n```"));
     expect(found(doc, "is:code")).toEqual(["Call mum"]);
   });
 

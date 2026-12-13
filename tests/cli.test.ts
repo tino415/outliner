@@ -685,6 +685,16 @@ describe("outline CLI", () => {
     await expect(outline("move plugins --under root")).rejects.toThrow("Plugins stays; empty it instead");
   });
 
+  it("shows a code node between fences, gives its code raw in --json and takes the fenced form in note", async () => {
+    const id = await outline('add "build" --note "```sh\nnpm test\n```"');
+    expect(await outlineWithoutBookmarks("show")).toBe("- build\n  ```sh\n  npm test\n  ```");
+    await outline(`note ${id} "\`\`\`nix\n#include <x>\n:key: value\n\`\`\`"`);
+    const node = JSON.parse(await outline(`show ${id} --json`));
+    expect(node).toMatchObject({ note: "#include <x>\n:key: value", properties: { type: "code", language: "nix" } });
+    await outline(`note ${id} "now prose"`);
+    expect(JSON.parse(await outline(`show ${id} --json`))).not.toHaveProperty("properties");
+  });
+
   it("prints the tree as JSON with ids", async () => {
     await outline('add "a" --note "about a"');
     const tree = JSON.parse(await outline("show --json"));

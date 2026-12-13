@@ -1,5 +1,6 @@
 import { Doc, ItemId, ROOT, insertChild, isReadOnly, remove, setNote } from "./model";
 import { isOutsideCode, isSealed, propertyLine } from "./notes";
+import { isCodeNode } from "./nodeTypes";
 import { referenceTo } from "./references";
 import { ATTACHMENT, attachmentTitle } from "./attachmentTitle";
 
@@ -70,7 +71,7 @@ export function attachmentsToChildren(doc: Doc): Lifted {
   const lifted: ItemId[] = [];
   let next = doc;
   for (const id of Object.keys(doc.items)) {
-    if (id === ROOT || isSealed(doc.items[id].note) || isReadOnly(id, "note") || isReadOnly(id, "children")) continue;
+    if (id === ROOT || isSealed(doc.items[id].note) || isCodeNode(doc.items[id]) || isReadOnly(id, "note") || isReadOnly(id, "children")) continue;
     const before = next;
     next = liftFrom(next, id);
     if (next !== before) lifted.push(id);

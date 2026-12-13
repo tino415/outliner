@@ -1,4 +1,6 @@
 import { Doc, Item, ItemId, SHORTCUTS, isAboutItem, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
+import { liftFencedNotes } from "./codeNodes";
+import { isSealed } from "./notes";
 import { COMMAND_KEY, KEYS_BY_POSITION, NAMED_KEYS, NO_COMMAND, defaultShortcutRows, pathTakesACommand, shortcutRowId } from "./keyTree";
 import { isCommandName } from "./shortcuts";
 import { problemWith } from "./checks";
@@ -15,7 +17,7 @@ import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica
 
 export type Migration = (doc: Doc) => Doc;
 
-export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown, shortcutRowsAsKeyTree];
+export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown, shortcutRowsAsKeyTree, codeOutOfFences];
 
 export const SCHEMA = MIGRATIONS.length;
 
@@ -41,10 +43,8 @@ export function liftWhatIsWrittenInText(doc: Doc): Doc {
 
 /** Lifts the items `after` changed or added since `before`, as leaving an editor does; the one still being typed in is lifted when its editor is left. */
 export function liftWhatChanged(before: Doc, after: Doc, typingIn?: ItemId): Doc {
-  return liftWrittenText(
-    after,
-    Object.keys(after.items).filter((id) => id !== typingIn && before.items[id] !== after.items[id]),
-  );
+  const ids = Object.keys(after.items).filter((id) => id !== typingIn && before.items[id] !== after.items[id]);
+  return liftFencedNotes(liftWrittenText(after, ids), ids);
 }
 
 function liftWrittenText(doc: Doc, ids: ItemId[]): Doc {
@@ -251,6 +251,32 @@ function pieceOfOldKey(written: string, shift: boolean): string | null {
   if (/^[a-z]$/i.test(written)) return shift ? written.toUpperCase() : written.toLowerCase();
   if (KEYS_BY_POSITION.includes(written)) return shift ? `Shift+${written}` : written;
   return shift ? null : written;
+}
+
+/**
+ * Migration 4: an item with no type whose note is one closed fenced block, as
+ * code nodes were stored (doc/adr/0093), gets the type `code`, its code raw as
+ * the note and the fence's language as `language` (doc/adr/0114). A mirror and
+ * a sealed note are left as they are.
+ */
+export function codeOutOfFences(doc: Doc): Doc {
+  const moved = Object.values(doc.items).flatMap((item) => {
+    const fenced = item.properties.type || item.properties.mirror !== undefined || isSealed(item.note) ? null : fencedAsStored(item.note);
+    if (!fenced) return [];
+    const language: Record<string, string> = fenced.language === "" || fenced.language === "text" ? {} : { language: fenced.language };
+    return [{ ...item, note: fenced.code, properties: { ...item.properties, type: "code", ...language } }];
+  });
+  if (moved.length === 0) return doc;
+  return { ...doc, items: { ...doc.items, ...Object.fromEntries(moved.map((item) => [item.id, item])) } };
+}
+
+function fencedAsStored(note: string): { language: string; code: string } | null {
+  const lines = note.split("\n");
+  if (lines.length < 2) return null;
+  const opening = /^[ \t]*```[ \t]*([^\s`]*)[^`]*$/.exec(lines[0]);
+  const inside = lines.slice(1, -1);
+  if (!opening || !/^[ \t]*```[ \t]*$/.test(lines.at(-1)!) || inside.some((line) => /^[ \t]*```/.test(line))) return null;
+  return { language: opening[1], code: inside.join("\n") };
 }
 
 // ---- stamps --------------------------------------------------------------------------------
