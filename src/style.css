@@ -2804,6 +2804,7 @@ body.dragging {
   .page-bar button,
   .toolbar.on-mark:not(.active) button {
     grid-template-rows: 21px auto;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: 3px;
     height: 48px;
@@ -2813,6 +2814,9 @@ body.dragging {
   .page-bar .bar-label,
   .toolbar.on-mark:not(.active) .bar-label {
     display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 10px;
     line-height: 12px;
     letter-spacing: -0.1px;
@@ -2946,6 +2950,8 @@ body.dragging {
   .page-bar button,
   .toolbar.on-mark:not(.active) button {
     height: 32px;
+    grid-template-rows: none;
+    gap: 0;
   }
 
   .page-bar .bar-label,

@@ -3,6 +3,9 @@
 - **Status:** accepted, 2026-12-13
 - **Extends:** [110](0110-a-bottom-bar-on-a-touch-screen-holds-the-page-tools-or-the-marks.md),
   [98](0098-writing-on-a-short-touch-screen-hides-the-top-bar.md)
+- **Supersedes:** the rule of
+  [110](0110-a-bottom-bar-on-a-touch-screen-holds-the-page-tools-or-the-marks.md)
+  that the bottom bar has the editing toolbar's height
 - **Applies to:** `#page-bar` and `#toolbar` in `index.html`,
   `renderPageBar` in `src/chrome.ts`, the touch rules in `src/style.css`
 
@@ -19,7 +22,8 @@ always.** The page bar reads Parent, Search, Collapse, Undo, Capture,
 Bkmrks, Jump and Menu; Collapse reads Expand when the button would unfold
 the page. The item tools read Outdent, Indent, Up, Down, Complete, Undo,
 More and Close. A name is at most what fits beside its neighbours on a
-360 px wide phone, so Bookmarks is shortened to Bkmrks.
+360 px wide phone, so Bookmarks is shortened to Bkmrks; on a narrower one
+a name that does not fit its button is cut short with an ellipsis.
 
 **The name is for the eye only.** Each button keeps the accessible name
 ADR 110 gave it; the visible name is hidden from assistive technology.
