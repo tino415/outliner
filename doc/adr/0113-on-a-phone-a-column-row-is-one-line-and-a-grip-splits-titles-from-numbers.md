@@ -22,13 +22,15 @@ none. The fix of 0080 was measured on a 412 px phone with a top-level title.
 - A grip in the head, left of the first column, drags the border. Right gives
   the titles more room, left gives the numbers more. It moves freely, with no
   snap to whole columns. The phone remembers the width, one value for every
-  page, in `Prefs`.
+  page, in `Prefs`. A drag that ends with every column whole only widens it,
+  so a page of few columns does not shrink the numbers of the others. A drag
+  the browser cancels keeps nothing.
 - The numbers never get less than the room a typed number needs: the 10 px
   lead plus the wider of the first column and the 4.6em cell field. They never
   get more than they need, nor over three quarters of the page.
 - In column view on a phone every row is one line. A title that does not fit
-  is cut and ends in "…". Chips show only on the row that is marked or
-  edited, and that row shows its whole title. The room kept for the `+` after
+  is cut and ends in "…". Chips and a typed item's field show only on the row
+  that is marked or edited, and that row shows its whole title. The room kept for the `+` after
   a title is gone; the bottom bar's property tool stays. A note under a title
   stays in sight.
 - A tap on a chip of the marked row keeps the mark, so the chip stays in place

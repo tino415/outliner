@@ -3049,6 +3049,10 @@ body.dragging {
     background: var(--faint);
   }
 
+  .tree.with-columns .fold-count {
+    padding-right: 0;
+  }
+
   .tree.with-columns .row .text {
     padding-right: 0;
     white-space: nowrap;
@@ -3062,7 +3066,7 @@ body.dragging {
     overflow: visible;
   }
 
-  .tree.with-columns .item:not(.marked) > .row:not(:focus-within) .props,
+  .tree.with-columns .item:not(.marked) > .row:not(:focus-within) :is(.props, .type-field),
   .tree.with-columns .prop-add {
     display: none;
   }

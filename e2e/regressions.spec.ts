@@ -1013,9 +1013,21 @@ test.describe("columns on a phone", { tag: "@touch" }, () => {
     test("the fade is as wide as what is hidden when under 24 px are", async ({ page }) => {
       await openDay(page, NESTED_FOOD_DAY);
       await dragGrip(page, -300);
-      await dragGrip(page, 10);
+      await dragGrip(page, 16);
       await expect(page.locator("#page")).toHaveClass(/columns-more-right/);
-      expect(await page.locator("#page").evaluate((element) => element.style.getPropertyValue("--columns-fade"))).toBe("10px");
+      expect(await page.locator("#page").evaluate((element) => element.style.getPropertyValue("--columns-fade"))).toBe("16px");
+    });
+
+    test("a drag on a page whose columns all fit leaves other pages half the page", async ({ page }) => {
+      await freshOutline(page, `Snack | :columns: kcal{+}\n  Apple | :kcal: 52\n${NESTED_FOOD_DAY}`);
+      await row(page, "Snack").locator(".bullet").click();
+      await expect(page.locator("#columns-head")).toBeVisible();
+      await dragGrip(page, -30);
+      await page.goBack();
+      await row(page, "Day").locator(".bullet").click();
+      await expect(page.locator("#page")).toHaveClass(/columns-scroll/);
+      const half = await page.locator("#columns-head").evaluate((head) => Math.floor(head.clientWidth / 2));
+      expect((await row(page, "Monday").locator(".cells").boundingBox())!.width).toBeCloseTo(half, 0);
     });
 
     test("only the marked row shows its chips, and no row keeps room for the +", async ({ page }) => {

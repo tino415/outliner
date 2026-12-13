@@ -49,7 +49,7 @@ let place: ColumnsPlace | null = null;
 let fitted: { view: FittedView | null; zoom: ItemId } | null = null;
 let range = 0;
 let shift = 0;
-let shownWindow = 0;
+let shown = { window: 0, needed: 0, least: 0, room: 0 };
 let draggedWindow: number | null = null;
 
 export function fitColumns(view: FittedView | null, zoom: ItemId): void {
@@ -60,8 +60,9 @@ export function fitColumns(view: FittedView | null, zoom: ItemId): void {
   if (!view || !fonts) return unfit(place.page);
   const widths = fittedWidths(view.columns, view.cells, measuredIn(fonts));
   const least = LEAD + Math.max(widths[0], Math.ceil(fonts.cellFieldWidth));
-  const columns = columnsWindow(widths, place.head.clientWidth, draggedWindow ?? place.numbersWidth.read(), least);
-  shownWindow = columns.window;
+  const room = place.head.clientWidth;
+  const columns = columnsWindow(widths, room, draggedWindow ?? place.numbersWidth.read(), least);
+  shown = { window: columns.window, needed: columns.needed, least, room };
   place.page.style.setProperty("--column-widths", widths.map((width) => `${width}px`).join(" "));
   place.page.style.setProperty("--columns-window", `${columns.window}px`);
   range = columns.range;
@@ -108,12 +109,12 @@ export function enableColumnScroll(page: HTMLElement, head: HTMLElement, numbers
     },
     { passive: false },
   );
-  let fittedWidth = window.innerWidth;
-  window.addEventListener("resize", () => {
-    if (window.innerWidth === fittedWidth) return;
-    fittedWidth = window.innerWidth;
+  let fittedRoom = head.clientWidth;
+  new ResizeObserver(() => {
+    if (head.clientWidth === fittedRoom) return;
+    fittedRoom = head.clientWidth;
     refitColumns();
-  });
+  }).observe(head);
 }
 
 export function fittedWidths(columns: Pick<Column, "key">[], cells: Map<ItemId, Map<string, Pick<Cell, "text">>>, widthOf: WidthOf): number[] {
@@ -168,11 +169,14 @@ function followDrag(start: PointerEvent): void {
 }
 
 function followGrip(start: PointerEvent): void {
-  const startWindow = shownWindow;
+  if (!start.isPrimary || start.button !== 0) return;
+  const startWindow = shown.window;
 
   const move = (event: PointerEvent) => {
     if (event.pointerId !== start.pointerId) return;
-    draggedWindow = startWindow - (event.clientX - start.clientX);
+    const dx = event.clientX - start.clientX;
+    if (draggedWindow === null && Math.abs(dx) < SLOP) return;
+    draggedWindow = startWindow - dx;
     refitColumns();
   };
 
@@ -182,14 +186,21 @@ function followGrip(start: PointerEvent): void {
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);
     if (draggedWindow === null) return;
+    if (event.type === "pointerup") place!.numbersWidth.write(widthToKeep(draggedWindow));
     draggedWindow = null;
-    place!.numbersWidth.write(shownWindow);
+    refitColumns();
   };
 
   start.preventDefault();
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", end);
   window.addEventListener("pointercancel", end);
+}
+
+function widthToKeep(dragged: number): number {
+  const kept = Math.max(shown.least, Math.min(dragged, Math.floor(shown.room * NUMBERS_MOST)));
+  const everyColumnWhole = shown.window === shown.needed;
+  return everyColumnWhole ? Math.max(kept, place!.numbersWidth.read() ?? Math.floor(shown.room * NUMBERS_SHARE)) : kept;
 }
 
 function shiftColumnsTo(wanted: number): void {
