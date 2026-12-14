@@ -169,6 +169,7 @@ function columnsHeadHtml(view: ColumnView): string {
   if (view.columns.length === 0) return `<p class="columns-empty">No properties on this page yet. Add one with Set a property… (Ctrl-J P or the item menu).</p>`;
   const totals = view.cells.get(state.zoom)!;
   return (
+    `<button type="button" class="columns-grip" tabindex="-1" aria-label="Drag to give the titles or the numbers more room"></button>` +
     `<div class="cells">` +
     view.columns
       .map(

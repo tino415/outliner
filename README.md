@@ -116,9 +116,10 @@ roll up, put a `columns` property on the page, as in org mode:
 `{+}` sums (the default), `{min}`, `{max}` and `{mean}` take the least, most
 or average of the children. A page with `:columns:`, and everything under
 it, opens in column view. Cells are editable; a click writes the property.
-On a phone each column is as wide as its widest value (doc/adr/0080). Columns
-that need more than 55% of the screen scroll sideways under a drag on the
-numbers, while the titles stay.
+On a phone each column is as wide as its widest value (doc/adr/0080). The
+numbers take at most half the page and scroll sideways under a drag, while the
+titles stay; a grip in the head moves the border between them, and every row
+is one line until it is marked (doc/adr/0113).
 
 A column with a formula in its braces is computed for every row below the
 page that has no value of its own (doc/adr/0022). A day planned as a

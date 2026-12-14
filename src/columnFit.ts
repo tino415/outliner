@@ -3,8 +3,8 @@ import { Cell, Column } from "./properties";
 import { swallowNextClick } from "./clicks";
 
 /*
- * On a phone a column is as wide as its widest value, and columns that need more than 55% of the screen
- * scroll sideways under a fixed window (doc/adr/0080).
+ * On a phone a column is as wide as its widest value, and columns that need more than half the page
+ * scroll sideways under a window whose width a grip in the head drags (doc/adr/0080, doc/adr/0113).
  */
 
 export interface WidthOf {
@@ -27,19 +27,30 @@ const PHONE = "(max-width: 640px)";
 const CELL_PADDING = 8;
 const GAP = 2;
 const LEAD = 10;
-const SHARE_OF_SCREEN = 0.55;
+const NUMBERS_SHARE = 0.5;
+const NUMBERS_MOST = 0.75;
+const CELL_FIELD_EMS = 4.6;
+const FADE = 24;
 const SLOP = 10;
 const LINE_PIXELS = 16;
+
+export interface StoredWidth {
+  read(): number | null;
+  write(width: number): void;
+}
 
 interface ColumnsPlace {
   page: HTMLElement;
   head: HTMLElement;
+  numbersWidth: StoredWidth;
 }
 
 let place: ColumnsPlace | null = null;
 let fitted: { view: FittedView | null; zoom: ItemId } | null = null;
 let range = 0;
 let shift = 0;
+let shown = { window: 0, needed: 0, least: 0, room: 0 };
+let draggedWindow: number | null = null;
 
 export function fitColumns(view: FittedView | null, zoom: ItemId): void {
   if (!place) return;
@@ -48,7 +59,10 @@ export function fitColumns(view: FittedView | null, zoom: ItemId): void {
   const fonts = view?.columns.length && matchMedia(PHONE).matches ? headFonts(place.head) : null;
   if (!view || !fonts) return unfit(place.page);
   const widths = fittedWidths(view.columns, view.cells, measuredIn(fonts));
-  const columns = columnsWindow(widths, window.innerWidth);
+  const least = LEAD + Math.max(widths[0], Math.ceil(fonts.cellFieldWidth));
+  const room = place.head.clientWidth;
+  const columns = columnsWindow(widths, room, draggedWindow ?? place.numbersWidth.read(), least);
+  shown = { window: columns.window, needed: columns.needed, least, room };
   place.page.style.setProperty("--column-widths", widths.map((width) => `${width}px`).join(" "));
   place.page.style.setProperty("--columns-window", `${columns.window}px`);
   range = columns.range;
@@ -78,10 +92,11 @@ export function scrollingNumbersLeft(inside: Element): number {
   return box.getBoundingClientRect().left + parseFloat(getComputedStyle(box).paddingLeft);
 }
 
-export function enableColumnScroll(page: HTMLElement, head: HTMLElement): void {
-  place = { page, head };
+export function enableColumnScroll(page: HTMLElement, head: HTMLElement, numbersWidth: StoredWidth): void {
+  place = { page, head, numbersWidth };
   page.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
+    if (target.closest(".columns-grip")) return followGrip(event);
     if (event.pointerType !== "touch" || !event.isPrimary || target.closest(".cell-input") || !columnsScrollUnder(target)) return;
     followDrag(event);
   });
@@ -94,12 +109,12 @@ export function enableColumnScroll(page: HTMLElement, head: HTMLElement): void {
     },
     { passive: false },
   );
-  let fittedWidth = window.innerWidth;
-  window.addEventListener("resize", () => {
-    if (window.innerWidth === fittedWidth) return;
-    fittedWidth = window.innerWidth;
+  let fittedRoom = head.clientWidth;
+  new ResizeObserver(() => {
+    if (head.clientWidth === fittedRoom) return;
+    fittedRoom = head.clientWidth;
     refitColumns();
-  });
+  }).observe(head);
 }
 
 export function fittedWidths(columns: Pick<Column, "key">[], cells: Map<ItemId, Map<string, Pick<Cell, "text">>>, widthOf: WidthOf): number[] {
@@ -113,9 +128,10 @@ export function fittedWidths(columns: Pick<Column, "key">[], cells: Map<ItemId, 
   });
 }
 
-export function columnsWindow(widths: number[], screenWidth: number): ColumnsWindow {
+export function columnsWindow(widths: number[], room: number, chosen: number | null, least: number): ColumnsWindow {
   const needed = LEAD + widths.reduce((sum, width) => sum + width, 0) + GAP * Math.max(0, widths.length - 1);
-  const window = Math.min(needed, Math.floor(screenWidth * SHARE_OF_SCREEN));
+  const wanted = Math.min(chosen ?? Math.floor(room * NUMBERS_SHARE), needed, Math.floor(room * NUMBERS_MOST));
+  const window = Math.max(Math.min(needed, least), wanted);
   return { needed, window, range: needed - window };
 }
 
@@ -152,10 +168,47 @@ function followDrag(start: PointerEvent): void {
   window.addEventListener("pointercancel", end);
 }
 
+function followGrip(start: PointerEvent): void {
+  if (!start.isPrimary || start.button !== 0) return;
+  const startWindow = shown.window;
+
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    if (draggedWindow === null && Math.abs(dx) < SLOP) return;
+    draggedWindow = startWindow - dx;
+    refitColumns();
+  };
+
+  const end = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    if (draggedWindow === null) return;
+    if (event.type === "pointerup") place!.numbersWidth.write(widthToKeep(draggedWindow));
+    draggedWindow = null;
+    refitColumns();
+  };
+
+  start.preventDefault();
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+}
+
+function widthToKeep(dragged: number): number {
+  const kept = Math.max(shown.least, Math.min(dragged, Math.floor(shown.room * NUMBERS_MOST)));
+  const everyColumnWhole = shown.window === shown.needed;
+  return everyColumnWhole ? Math.max(kept, place!.numbersWidth.read() ?? Math.floor(shown.room * NUMBERS_SHARE)) : kept;
+}
+
 function shiftColumnsTo(wanted: number): void {
   const page = place!.page;
   shift = Math.min(Math.max(wanted, 0), range);
   page.style.setProperty("--columns-shift", `${shift}px`);
+  page.style.setProperty("--columns-fade-left", `${Math.min(FADE, shift)}px`);
+  page.style.setProperty("--columns-fade", `${Math.min(FADE, range - shift)}px`);
   page.classList.toggle("columns-more-left", shift > 0);
   page.classList.toggle("columns-more-right", shift < range);
 }
@@ -168,7 +221,7 @@ function wheelPixels(event: WheelEvent): number {
 
 function unfit(page: HTMLElement): void {
   range = 0;
-  for (const property of ["--column-widths", "--columns-window", "--columns-shift"]) page.style.removeProperty(property);
+  for (const property of ["--column-widths", "--columns-window", "--columns-shift", "--columns-fade-left", "--columns-fade"]) page.style.removeProperty(property);
   page.classList.remove("columns-scroll", "columns-more-left", "columns-more-right");
 }
 
@@ -176,13 +229,19 @@ interface HeadFonts {
   value: string;
   name: string;
   nameLetterSpacing: number;
+  cellFieldWidth: number;
 }
 
 function headFonts(head: HTMLElement): HeadFonts | null {
   const total = head.querySelector(".column-total");
   const name = head.querySelector(".column-name");
   if (!total || !name) return null;
-  return { value: fontOf(total), name: fontOf(name), nameLetterSpacing: parseFloat(getComputedStyle(name).letterSpacing) || 0 };
+  return {
+    value: fontOf(total),
+    name: fontOf(name),
+    nameLetterSpacing: parseFloat(getComputedStyle(name).letterSpacing) || 0,
+    cellFieldWidth: CELL_FIELD_EMS * parseFloat(getComputedStyle(total).fontSize),
+  };
 }
 
 function measuredIn(fonts: HeadFonts): WidthOf {

@@ -1503,7 +1503,7 @@ code {
   cursor: pointer;
 }
 
-.prop-chip.link-chip .prop-value {
+.prop-chip .prop-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2144,6 +2144,10 @@ body:has(.page.with-board) {
 
 .column-total {
   font-weight: 700;
+}
+
+.columns-grip {
+  display: none;
 }
 
 .columns-empty {
@@ -2994,15 +2998,15 @@ body.dragging {
   }
 
   .page.columns-more-right .cells {
-    mask-image: linear-gradient(to left, transparent, #000 24px);
+    mask-image: linear-gradient(to left, transparent, #000 var(--columns-fade));
   }
 
   .page.columns-more-left .cells {
-    mask-image: linear-gradient(to right, transparent 6px, #000 30px);
+    mask-image: linear-gradient(to right, transparent 6px, #000 calc(6px + var(--columns-fade-left)));
   }
 
   .page.columns-more-left.columns-more-right .cells {
-    mask-image: linear-gradient(to right, transparent 6px, #000 30px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, transparent 6px, #000 calc(6px + var(--columns-fade-left)), #000 calc(100% - var(--columns-fade)), transparent);
   }
 
   .cell:has(> .cell-input) {
@@ -3021,6 +3025,50 @@ body.dragging {
     right: 0;
     z-index: 1;
     width: max(100%, 4.6em);
+  }
+
+  .columns-head .columns-grip {
+    display: block;
+    flex: 0 0 28px;
+    align-self: stretch;
+    margin-right: -8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    touch-action: none;
+    cursor: col-resize;
+  }
+
+  .columns-head .columns-grip::before {
+    content: "";
+    display: block;
+    width: 4px;
+    height: 28px;
+    margin: 0 auto;
+    border-radius: 2px;
+    background: var(--faint);
+  }
+
+  .tree.with-columns .fold-count {
+    padding-right: 0;
+  }
+
+  .tree.with-columns .row .text {
+    padding-right: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tree.with-columns .item.marked > .row .text,
+  .tree.with-columns .row:focus-within .text {
+    white-space: pre-wrap;
+    overflow: visible;
+  }
+
+  .tree.with-columns .item:not(.marked) > .row:not(:focus-within) :is(.props, .type-field),
+  .tree.with-columns .prop-add {
+    display: none;
   }
 
   .topbar {

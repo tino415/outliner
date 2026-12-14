@@ -119,3 +119,4 @@ file that says so.
 110. [A bottom bar on a touch screen holds the page tools, or the mark's](0110-a-bottom-bar-on-a-touch-screen-holds-the-page-tools-or-the-marks.md) (extends 97, 98, 99)
 111. [A table of settings drives their checks, their hints and a Help page](0111-a-table-of-settings-drives-their-checks-hints-and-a-help-page.md) (extends 66, 70, 71)
 112. [The bottom bar names its icons](0112-the-bottom-bar-names-its-icons.md) (extends 98 and 110, supersedes part of 110)
+113. [On a phone a column row is one line, and a grip splits titles from numbers](0113-on-a-phone-a-column-row-is-one-line-and-a-grip-splits-titles-from-numbers.md) (amends 80)
