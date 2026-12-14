@@ -4,10 +4,10 @@ import { describedValueAt, meaningAt, rowsAt, rowsOfKeyAt } from "./settingPlace
 import { rowsOf } from "./settingsHelp";
 import { tagsIn } from "./completion";
 import { checksFor, describeCheck, problemWith } from "./checks";
-import { isSealed, propertyKey, sealedKeyOf } from "./notes";
+import { propertyKey } from "./notes";
 import { PaletteOption, openPalette } from "./palette";
 import { declaredColumns } from "./properties";
-import { TagChoice, caretNow, followReference, tagRemovals, typedTag, withTagChosen } from "./editing";
+import { TagChoice, caretNow, followReference, sealedHere, tagRemovals, typedTag, withTagChosen } from "./editing";
 import { onlyReference } from "./references";
 import { choosePrivacy } from "./privateItems";
 import { toast } from "./chrome";
@@ -156,14 +156,6 @@ function chooseDate(id: ItemId, key: string, current: string | undefined): void 
     write,
     remove: current === undefined ? undefined : { label: `Remove ${key}`, run: () => write("") },
   });
-}
-
-/** A private item this device has no key for: its properties are inside the seal, and a change could never be sent. */
-function sealedHere(id: ItemId): boolean {
-  const note = doc().items[id]?.note ?? "";
-  if (!isSealed(note)) return false;
-  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to change its properties`);
-  return true;
 }
 
 const PLAIN_VALUE_HINT = "A number with a unit (350 kcal), a duration (1h30m) or a time (9:00), or any text";

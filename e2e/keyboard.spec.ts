@@ -299,7 +299,7 @@ test.describe("navigating with a mark and no caret", { tag: "@keys" }, () => {
     await expect(marked(page)).toHaveText("one");
     await page.keyboard.press("ControlOrMeta+j");
     await page.keyboard.press("t");
-    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Add a tag…");
+    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Add or remove a tag…");
     await page.keyboard.type("urgent");
     await page.keyboard.press("Enter");
     await expect(row(page, "one #urgent")).toBeVisible();

@@ -40,6 +40,7 @@ import {
   toggleCompleted,
   tagsOf,
   tagsProperty,
+  distinctTags,
   withTagAdded,
   withTagRemoved,
 } from "./model";
@@ -59,7 +60,7 @@ import { queryOf } from "./query";
 import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, moveCodeBlocksToChildren, typedFenceLanguage, withCode, withLanguage, withoutCodeType } from "./codeNodes";
 import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
-import { isInCode } from "./notes";
+import { isInCode, isSealed, sealedKeyOf } from "./notes";
 import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
@@ -1114,9 +1115,9 @@ export interface TagChoice extends PaletteOption {
 }
 
 export function chooseTagFor(id: ItemId): void {
-  if (refusedAsReadOnly([id], "properties")) return;
+  if (sealedHere(id) || refusedAsReadOnly([id], "properties")) return;
   openPalette<TagChoice>({
-    placeholder: "Add a tag…",
+    placeholder: "Add or remove a tag…",
     hint: "Adds a tag, or removes one the item has; the item stays marked",
     candidates: (query) => [...tagChoices(query, tagsOf(doc().items[id])), ...tagRemovals(id, query)],
     choose: (choice) => commitAndRender(withTagChosen(doc(), id, choice), null),
@@ -1129,12 +1130,20 @@ export function withTagChosen(current: Doc, id: ItemId, choice: TagChoice): Doc 
 
 export function tagRemovals(id: ItemId, query: string): TagChoice[] {
   const typed = typedTag(query).toLowerCase();
-  const removable = tagsProperty(doc().items[id]).filter((tag) => tag !== "" && tag.toLowerCase().includes(typed));
+  const removable = distinctTags(tagsProperty(doc().items[id])).filter((tag) => tag.toLowerCase().includes(typed));
   return removable.map((tag) => ({ text: `Remove #${tag}`, path: [], tag, removes: true }));
 }
 
 export function typedTag(query: string): string {
   return query.trim().replace(/^#+/, "");
+}
+
+/** A private item this device has no key for: its properties are inside the seal, and a change could never be sent. */
+export function sealedHere(id: ItemId): boolean {
+  const note = doc().items[id]?.note ?? "";
+  if (!isSealed(note)) return false;
+  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to change its properties`);
+  return true;
 }
 
 function tagChoices(query: string, carried: string[]): TagChoice[] {

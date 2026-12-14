@@ -854,7 +854,7 @@ export function withTagRemoved(doc: Doc, id: ItemId, tag: string): Doc {
   return setItemProperty(doc, id, "tags", kept.join(" "));
 }
 
-function distinctTags(tags: string[]): string[] {
+export function distinctTags(tags: string[]): string[] {
   const seen = new Set<string>();
   return tags.filter((tag) => tag !== "" && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
 }
