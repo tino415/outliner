@@ -2595,6 +2595,10 @@ body:has(.page.with-board) {
   stroke: none;
 }
 
+.bar-label {
+  display: none;
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -2797,6 +2801,29 @@ body.dragging {
     display: none;
   }
 
+  .page-bar button,
+  .toolbar.on-mark:not(.active) button {
+    grid-template-rows: 21px auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 3px;
+    height: 48px;
+    min-width: 0;
+  }
+
+  .page-bar .bar-label,
+  .toolbar.on-mark:not(.active) .bar-label {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    line-height: 12px;
+    letter-spacing: -0.1px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
   #menu-button {
     display: none;
   }
@@ -2918,6 +2945,18 @@ body.dragging {
   .page-bar,
   .toolbar.on-mark:not(.active) {
     padding-bottom: calc(2px + env(safe-area-inset-bottom));
+  }
+
+  .page-bar button,
+  .toolbar.on-mark:not(.active) button {
+    height: 32px;
+    grid-template-rows: none;
+    gap: 0;
+  }
+
+  .page-bar .bar-label,
+  .toolbar.on-mark:not(.active) .bar-label {
+    display: none;
   }
 }
 

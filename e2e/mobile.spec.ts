@@ -518,3 +518,96 @@ test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () =>
     expect(toast.y + toast.height).toBeLessThan(barTop);
   });
 });
+
+test.describe("names under the icons of the bottom bar", { tag: "@touch" }, () => {
+  const pageBar = (page: Page) => page.locator("#page-bar");
+  const itemTools = (page: Page) => page.locator("#toolbar");
+
+  async function shownLabels(bar: Locator): Promise<string[]> {
+    return bar.locator(".bar-label").evaluateAll((labels) => labels.filter((label) => label.checkVisibility()).map((label) => label.textContent!));
+  }
+
+  async function buttonHeight(bar: Locator): Promise<number> {
+    return (await bar.locator("button").first().boundingBox())!.height;
+  }
+
+  async function cutLabels(bar: Locator): Promise<string[]> {
+    return bar.locator(".bar-label").evaluateAll((labels) => labels.filter((label) => label.checkVisibility() && label.scrollWidth > label.clientWidth).map((label) => label.textContent!));
+  }
+
+  async function labelsOutsideTheirButtons(bar: Locator): Promise<string[]> {
+    return bar.locator(".bar-label").evaluateAll((labels) =>
+      labels
+        .filter((label) => label.checkVisibility())
+        .filter((label) => {
+          const shown = label.getBoundingClientRect();
+          const button = label.closest("button")!.getBoundingClientRect();
+          return shown.left < button.left || shown.right > button.right;
+        })
+        .map((label) => label.textContent!),
+    );
+  }
+
+  async function overlappingLabels(bar: Locator): Promise<string[]> {
+    return bar.locator(".bar-label").evaluateAll((labels) => {
+      const boxes = labels.filter((label) => label.checkVisibility()).map((label) => ({ text: label.textContent!, box: label.getBoundingClientRect() }));
+      return boxes.slice(1).flatMap((next, i) => (boxes[i].box.right > next.box.left ? [`${boxes[i].text}/${next.text}`] : []));
+    });
+  }
+
+  test("the page bar names its buttons", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    expect(await shownLabels(pageBar(page))).toEqual(["Parent", "Search", "Collapse", "Undo", "Capture", "Bkmrks", "Jump", "Menu"]);
+  });
+
+  test("the fold button's name follows what a tap on it does", async ({ page }) => {
+    await freshOutline(page, "a\n  a1\nb");
+    const fold = pageBar(page).locator('[data-page-action="fold-all"] .bar-label');
+    await fold.tap();
+    await expect(fold).toHaveText("Expand");
+    await fold.tap();
+    await expect(fold).toHaveText("Collapse");
+  });
+
+  test("the item tools name their buttons", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await editor(page, "a").tap();
+    expect(await shownLabels(itemTools(page))).toEqual(["Outdent", "Indent", "Up", "Down", "Complete", "Undo", "More", "Close"]);
+  });
+
+  test("the editing toolbar shows no names", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    await tapToEdit(editor(page, "a"));
+    await expect(itemTools(page).locator('[data-action="done"]')).toBeVisible();
+    expect(await shownLabels(itemTools(page))).toEqual([]);
+  });
+
+  test("the page bar and the item tools are one height", async ({ page }) => {
+    await freshOutline(page, "a\nb");
+    const pageBarButton = await buttonHeight(pageBar(page));
+    const pageBarHeight = (await pageBar(page).boundingBox())!.height;
+    await editor(page, "a").tap();
+    expect(await buttonHeight(itemTools(page))).toBe(48);
+    expect(pageBarButton).toBe(48);
+    expect((await itemTools(page).boundingBox())!.height).toBe(pageBarHeight);
+  });
+
+  test("on a 360 px wide phone no two names overlap", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await freshOutline(page, "a\nb");
+    expect(await overlappingLabels(pageBar(page))).toEqual([]);
+    expect(await cutLabels(pageBar(page))).toEqual([]);
+    await editor(page, "a").tap();
+    expect(await shownLabels(itemTools(page))).toHaveLength(8);
+    expect(await overlappingLabels(itemTools(page))).toEqual([]);
+    expect(await cutLabels(itemTools(page))).toEqual([]);
+  });
+
+  test("on a phone narrower than 360 px a name is cut short inside its button", async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 640 });
+    await freshOutline(page, "a\nb");
+    expect(await labelsOutsideTheirButtons(pageBar(page))).toEqual([]);
+    await editor(page, "a").tap();
+    expect(await labelsOutsideTheirButtons(itemTools(page))).toEqual([]);
+  });
+});
