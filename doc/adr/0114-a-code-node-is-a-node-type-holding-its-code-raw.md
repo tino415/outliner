@@ -5,7 +5,7 @@
   **supersedes:** the storage part of
   [93](0093-a-code-node-is-an-item-whose-note-is-one-fenced-block.md) (the
   fences stay in the stored note, no property marks a code node, a line
-  typed as ``` ends the block)
+  typed as a fence ends the block)
 - **Applies to:** `codeOutOfFences` in `src/migrations.ts`,
   `src/codeNodes.ts`, `src/nodeTypes.ts`, `liftTags` and
   `liftNoteProperties` in `src/model.ts`, `noteOutsideCode` in
@@ -19,7 +19,7 @@ ADR 93 kept a code node's fences in its stored note, because older builds
 rewrite note text outside a fence: they lift `#tag` and `:key: value` lines
 out of it. Code without fences would have lost a C `#include` line on any
 device still running one. The editor wrapped and unwrapped the fences on
-every keystroke, and code could not hold a ``` line, since typing one
+every keystroke, and code could not hold a fence line, since typing one
 ended the block.
 
 ADR 94 gave the outline a schema number, and a client on another schema no
@@ -29,7 +29,7 @@ longer syncs. No old build can reach raw code any more.
 
 **A code node is an item of type `code` whose note is its code, raw.** It
 joins the node type registry beside quote and query, with the ‹› bullet and
-its own key `language`. A bare fence or ```text gives no language, shown as
+its own key `language`. A bare fence or a fence naming `text` gives no language, shown as
 "text". The language shows in the editor's corner, not on a line under the
 title.
 
@@ -43,8 +43,9 @@ written**: where tags and property lines are lifted, on leaving an editor,
 in an import, a CLI write, a capture and a plugin write. Tags and property
 lines are lifted first, then the block.
 
-**Raw code is never lifted or read as text.** Tag lines, property lines,
-list lines, links and attachment links in a code node's note stay code.
+**Raw code is never lifted or read as text.** Tag lines, property lines, a
+`:private:` line, list lines, links and attachment links in a code node's
+note stay code, and "Move code blocks to children" leaves its fence lines.
 
 **The fenced form stays the form outside the app.** `outline show`,
 Markdown export and copy as text print the code between fences, one
@@ -58,14 +59,14 @@ its first js code child.** A code node's code is read through its fenced
 form, so it is the text an approval signed while it was stored fenced, and
 approved plugins stay approved.
 
-**Code may hold a ``` line.** "Code block" on a code node turns it back
+**Code may hold a fence line.** "Code block" on a code node turns it back
 into an ordinary item whose note is the code, unfenced; it is the way out
-now that ``` no longer ends the block.
+now that a fence line no longer ends the block.
 
 ## Options considered
 
 **Keeping the fences in the stored note.** Rejected: the schema check made
-the reason for them go, and the wrapping kept a ``` line out of code.
+the reason for them go, and the wrapping kept a fence line out of code.
 
 **A new item field for the code.** Rejected: a type and a property already
 travel through sync, the server and the CLI, as quote and query do.

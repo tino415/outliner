@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftNoteProperties, liftTags, setItemProperty, setNote } from "../src/model";
+import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftNoteProperties, liftTags, privateKeyOf, setItemProperty, setNote } from "../src/model";
 import { codeFromFence, codeNodeOf, fencedCode, languagesIn, liftFencedNotes, lineCountLabel, moveCodeBlocksToChildren, withCode, withLanguage, withoutCodeType } from "../src/codeNodes";
 import { liftWhatChanged } from "../src/migrations";
 import { backlinks } from "../src/references";
@@ -110,7 +110,26 @@ describe("a note written as one closed block", () => {
   });
 });
 
+describe("a code node's code", () => {
+  it("names no private key in a :private: line", () => {
+    const { doc, id } = codeItem("org", ":PROPERTIES:\n:private: work\n:END:");
+    expect(privateKeyOf(doc.items[id])).toBeNull();
+  });
+
+  it("is not cut into children at its ``` lines", () => {
+    const { doc, id } = codeItem("md", "Intro\n```sh\nls\n```");
+    expect(moveCodeBlocksToChildren(doc, id)).toBe(doc);
+  });
+});
+
 describe("moving a note's code blocks to children", () => {
+  it("closes a block of four backticks only on a line of at least four", () => {
+    const { doc, id } = itemWithNote("Intro\n````md\n```js\nx\n```\n````");
+    const moved = moveCodeBlocksToChildren(doc, id);
+    const [child] = moved.items[id].children.map((each) => moved.items[each]);
+    expect([moved.items[id].note, child.note, child.properties]).toEqual(["Intro", "```js\nx\n```", { type: "code", language: "md" }]);
+  });
+
   it("moves every block in order into untitled code children and keeps the other lines", () => {
     const { doc, id } = itemWithNote("What the CLI prints.\n```\nrefused\n```\nAnd the fix:\n```sh\nnpm test");
     const moved = moveCodeBlocksToChildren(doc, id);

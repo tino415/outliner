@@ -63,13 +63,23 @@ export function isOutsideCode(lines: string[]): boolean[] {
 function walkFences(lines: string[]): { outside: boolean[]; open: number } {
   let open = 0;
   const outside = lines.map((line) => {
-    const fence = /^\s*(`{3,})/.exec(line)?.[1].length ?? 0;
+    const fence = fenceLength(line);
     if (fence === 0) return open === 0;
     if (open === 0) open = fence;
     else if (fence >= open) open = 0;
     return false;
   });
   return { outside, open };
+}
+
+/** The line closing the fence opened at `start`: the next one starting with at least as many backticks, or -1. */
+export function closingFenceOf(lines: string[], start: number): number {
+  const opened = fenceLength(lines[start]);
+  return lines.findIndex((line, index) => index > start && fenceLength(line) >= opened);
+}
+
+function fenceLength(line: string): number {
+  return /^\s*(`{3,})/.exec(line)?.[1].length ?? 0;
 }
 
 /** The `:key: value` lines of a note taken out of it, and the note without them; a line `refused` says no to stays in the note. */

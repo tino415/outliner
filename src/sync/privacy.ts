@@ -1,5 +1,6 @@
 import { ItemId, ROOT } from "../model";
-import { SEALED_NOTE, isSealed, privateKeyInNote } from "../notes";
+import { SEALED_NOTE, isSealed, privateKeyInNote, sealedKeyOf } from "../notes";
+import { isCodeNode } from "../nodeTypes";
 import { Change, Field, Replica, allChanges, merge } from "./replica";
 import { SCHEMA } from "../migrations";
 
@@ -184,12 +185,18 @@ class Privacy {
     return change.field === "deleted" && change.value === true && this.renamedFrom.has(change.item);
   }
 
-  /** The `private` property, or the key the note names. */
+  /** The `private` property, or the key the note names; a code node's code names none. */
   keyNameOf(item: ItemId): string | null {
     const note = this.read(item, "note");
     const key = this.read(item, "prop:private");
     if (typeof key === "string") return key;
-    return typeof note === "string" ? privateKeyInNote(note) : null;
+    if (typeof note !== "string") return null;
+    return this.isCode(item) ? sealedKeyOf(note) : privateKeyInNote(note);
+  }
+
+  private isCode(item: ItemId): boolean {
+    const type = this.read(item, "prop:type");
+    return isCodeNode({ properties: typeof type === "string" ? { type } : {} });
   }
 
   isPrivate(item: ItemId): boolean {

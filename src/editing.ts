@@ -756,7 +756,7 @@ export const actions = {
   },
 
   codeToChildren(c: EditorContext): void {
-    if (!hasCodeBlock(doc().items[c.id].note)) return void toast("This note has no code block");
+    if (!hasCodeBlock(doc().items[c.id])) return void toast("This note has no code block");
     if (refusedAsReadOnly([c.id], "note") || refusedAsReadOnly([c.id], "children")) return;
     commitAndRender(moveCodeBlocksToChildren(doc(), c.id), { id: c.id, offset: END });
   },

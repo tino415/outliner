@@ -4,7 +4,7 @@ import { parseIndentedText } from "../src/transfer";
 import { approvalOf, codeOf, isApproved, listenedEvents, pluginsIn } from "../src/plugins";
 import { newKey } from "../src/sync/privacy";
 import { appendChild } from "../src/model";
-import { moveCodeBlocksToChildren } from "../src/codeNodes";
+import { moveCodeBlocksToChildren, withCode } from "../src/codeNodes";
 
 const CODE = 'outline.command("Shout", async (item) => outline.setText(item.id, item.text.toUpperCase()));\n';
 
@@ -31,6 +31,15 @@ describe("plugins", () => {
     expect(await isApproved(approved, newKey())).toBe(false);
     const [changed] = pluginsIn(withPlugin(`:plugin: shout\n:approved: ${approval}\n\`\`\`js\n${CODE}fetch("x")\n\`\`\``));
     expect(await isApproved(changed, trust)).toBe(false);
+  });
+
+  it("read the code of a js code child holding a line of backticks", () => {
+    const doc = withPlugin(":plugin: shout\nShouts the title.");
+    const shout = doc.items.root.children[0];
+    const added = appendChild(doc, shout, "");
+    const code = "const help = `\n```\n`;";
+    const [plugin] = pluginsIn(withCode(added.doc, added.id, { language: "js", code }));
+    expect(plugin).toMatchObject({ id: shout, code: `${code}\n` });
   });
 
   it("read their code from a js code child when their own note has none", () => {

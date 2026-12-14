@@ -1,5 +1,5 @@
 import { Doc, Item, ItemId, insertChild, isReadOnly, newChildIndex, setCollapsed, setItemProperty, setNote } from "./model";
-import { isSealed } from "./notes";
+import { closingFenceOf, isSealed } from "./notes";
 import { isCodeNode } from "./nodeTypes";
 
 /*
@@ -95,8 +95,8 @@ function canTurnIntoCode(item: Item): boolean {
 
 /** The note's blocks as untitled code children, in order, and the note without them; an unclosed block runs to the end of the note. */
 export function moveCodeBlocksToChildren(doc: Doc, id: ItemId): Doc {
+  if (!hasCodeBlock(doc.items[id])) return doc;
   const { blocks, rest } = splitBlocks(doc.items[id].note);
-  if (blocks.length === 0) return doc;
   const first = newChildIndex(doc, id);
   let next = setNote(setCollapsed(doc, id, false), id, rest);
   for (const [index, block] of blocks.entries()) {
@@ -107,8 +107,9 @@ export function moveCodeBlocksToChildren(doc: Doc, id: ItemId): Doc {
   return next;
 }
 
-export function hasCodeBlock(note: string): boolean {
-  return !isSealed(note) && splitBlocks(note).blocks.length > 0;
+/** A note with a fenced block in it; a code node's code is code, not blocks. */
+export function hasCodeBlock(item: Item): boolean {
+  return !isCodeNode(item) && !isSealed(item.note) && splitBlocks(item.note).blocks.length > 0;
 }
 
 function splitBlocks(note: string): { blocks: CodeNode[]; rest: string } {
@@ -120,7 +121,7 @@ function splitBlocks(note: string): { blocks: CodeNode[]; rest: string } {
       kept.push(lines[index]);
       continue;
     }
-    const close = lines.findIndex((line, at) => at > index && FENCE.test(line));
+    const close = closingFenceOf(lines, index);
     const end = close === -1 ? lines.length : close;
     const language = /^[ \t]*`+[ \t]*([^\s`]*)/.exec(lines[index])![1];
     blocks.push({ language: namedLanguage(language), code: lines.slice(index + 1, end).join("\n") });

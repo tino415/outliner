@@ -1,5 +1,5 @@
 import { Doc, Item, ItemId } from "./model";
-import { codeNodeOf, fencedCode } from "./codeNodes";
+import { codeNodeOf } from "./codeNodes";
 
 /*
  * Plugins (doc/adr/0030): an item with a `plugin` property and js code: a
@@ -33,10 +33,12 @@ function pluginCodeOf(doc: Doc, item: Item): string | null {
   return child ? jsCodeOf(child) : null;
 }
 
-/** A code node's code is read from its fenced form, so it is the text an approval signed while it was stored fenced. */
+/** A js code node's code ends with a line break, as the code of a note's block does. */
 function jsCodeOf(item: Item): string | null {
-  const code = codeNodeOf(item);
-  return codeOf(code ? fencedCode(code) : item.note);
+  const node = codeNodeOf(item);
+  if (!node) return codeOf(item.note);
+  if (!isJavaScript(node.language)) return null;
+  return node.code === "" ? "" : `${node.code}\n`;
 }
 
 function isJavaScript(language: string | undefined): boolean {

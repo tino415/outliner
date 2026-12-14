@@ -892,7 +892,7 @@ function takeTagsFromNote(note: string): { note: string; tags: string[] } {
 
 /** The key a private item is sealed with: its `private` property where it is open, else the key its note names (doc/adr/0029). */
 export function privateKeyOf(item: Item): string | null {
-  return item.properties.private ?? privateKeyInNote(item.note);
+  return item.properties.private ?? (isCodeNode(item) ? sealedKeyOf(item.note) : privateKeyInNote(item.note));
 }
 
 /** An item shown as a board: its children are columns, theirs are cards (doc/adr/0031). */
