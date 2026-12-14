@@ -5,7 +5,8 @@ import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./n
 import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
 import { SCHEMA, migratedDoc } from "./migrations";
-import { propertiesNotInLineForm, readTypedLine, typedTitle } from "./nodeTypes";
+import { fencedForm, liftFencedNotes } from "./codeNodes";
+import { isCodeNode, propertiesNotInLineForm, readTypedLine, typedTitle } from "./nodeTypes";
 
 export function exportJson(doc: Doc): string {
   return JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA, doc }, null, 2);
@@ -47,14 +48,16 @@ export function exportMarkdown(doc: Doc, top: ItemId): string {
   return subtreesAsText(doc, doc.items[top].children, readable) + "\n";
 }
 
-/** Links written as their labels, for readers outside the app; code blocks stay as written. */
+/** Links written as their labels, for readers outside the app; code stays as written. */
 function readable(doc: Doc, item: Item): Item {
-  return { ...item, text: linksAsLabels(doc, item.text), note: mapLinesOutsideCode(item.note, (line) => linksAsLabels(doc, line)) };
+  const note = isCodeNode(item) ? item.note : mapLinesOutsideCode(item.note, (line) => linksAsLabels(doc, line));
+  return { ...item, text: linksAsLabels(doc, item.text), note };
 }
 
 /**
  * A Markdown list: completed items struck through, notes as indented lines
- * without a bullet. `parseIndentedText` reads the same shape back.
+ * without a bullet, a code node's code between fences. `parseIndentedText`
+ * reads the same shape back.
  */
 export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, item: Item) => item): string {
   const lines: string[] = [];
@@ -63,7 +66,8 @@ export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, ite
     const pad = "  ".repeat(depth);
     const title = typedTitle(titleWithTags(item), item);
     lines.push(`${pad}- ${item.completed ? `~~${title}~~` : title}`);
-    for (const noteLine of [...propertyLines(propertiesNotInLineForm(item)), ...item.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
+    const shown = fencedForm(item);
+    for (const noteLine of [...propertyLines(propertiesNotInLineForm({ ...item, properties: shown.properties })), ...shown.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
     for (const child of item.children) walk(child, depth + 1);
   };
   for (const root of roots) walk(root, 0);
@@ -100,7 +104,7 @@ function importOpml(xml: string): Doc {
     }
   };
   walk(body, ROOT);
-  return liftTags(liftNoteProperties(doc));
+  return liftFencedNotes(liftTags(liftNoteProperties(doc)));
 }
 
 const BULLET = /^([-*+]|\d+[.)])\s+/;
@@ -138,7 +142,7 @@ export function parseIndentedText(text: string): Doc {
       stack.push({ indent, item: created, bulleted });
     }
   });
-  return liftTags(liftNoteProperties(parsed));
+  return liftFencedNotes(liftTags(liftNoteProperties(parsed)));
 }
 
 /** Copies every top-level item of `incoming`, with fresh ids, into `parent` starting at `index`. */
@@ -173,7 +177,7 @@ export function download(filename: string, mime: string, content: string): void 
 /** List lines and headings in an item's note become its last children; prose and code stay in the note. */
 export function noteListsToChildren(doc: Doc, id: ItemId): Doc {
   const item = doc.items[id];
-  if (!item || listLinesOf(item.note).length === 0) return doc;
+  if (!item || isCodeNode(item) || listLinesOf(item.note).length === 0) return doc;
   const lines = item.note.split("\n");
   const outside = isOutsideCode(lines);
   const prose: string[] = [];

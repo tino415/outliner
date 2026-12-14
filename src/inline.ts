@@ -7,7 +7,7 @@
 
 import { kindOf } from "./kinds";
 import { ATTACHMENT } from "./attachmentTitle";
-import { SEALED_NOTE } from "./notes";
+import { SEALED_NOTE, closingFenceOf } from "./notes";
 import { DATE_WRITTEN, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
 
 /** A tag starts a line, or follows a space or an opening bracket, and has a letter: not `.#flake`, `a#b` or `#123`. */
@@ -141,29 +141,25 @@ export function renderNote(note: string): string {
   const lines = note.split("\n");
   let html = "";
   for (let index = 0; index < lines.length; index++) {
-    const fenceEnd = FENCE.test(lines[index]) ? closingFence(lines, index) : null;
+    const close = FENCE.test(lines[index]) ? closingFenceOf(lines, index) : null;
+    const fenceEnd = close === -1 ? lines.length - 1 : close;
     const end = fenceEnd ?? index;
     const lineBreak = end < lines.length - 1 ? "\n" : "";
     html +=
       fenceEnd === null
         ? renderNoteLine(lines[index], lineBreak)
-        : renderCodeBlock(lines.slice(index, end + 1), FENCE.test(lines[end]) && end > index) + lineBreak;
+        : renderCodeBlock(lines.slice(index, end + 1), close !== -1) + lineBreak;
     index = end;
   }
   return html;
 }
 
-/** The code of a code node: no markers, no formatting, no tags (doc/adr/0093). */
+/** The code of a code node: no markers, no formatting, no tags (doc/adr/0114). */
 export function renderCode(code: string): string {
   return escape(code);
 }
 
 /** The line that closes the fence opened at `start`, or the last line when it is never closed. */
-function closingFence(lines: string[], start: number): number {
-  const close = lines.findIndex((line, index) => index > start && FENCE.test(line));
-  return close === -1 ? lines.length - 1 : close;
-}
-
 function renderCodeBlock(lines: string[], closed: boolean): string {
   const [opening, ...rest] = lines;
   const code = closed ? rest.slice(0, -1) : rest;

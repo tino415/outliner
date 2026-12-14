@@ -301,7 +301,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   const results = ownFormulaResults(id);
   const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + mirroredChildrenHtml(doc(), id, filter()) : null;
   const code = mirror === null ? codeShownFor(item) : null;
-  const type = mirror === null ? typeOf(item) : null;
+  const type = mirror === null ? shownType(item, code) : null;
   const foldedCode = code !== null && item.collapsed;
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);
@@ -359,6 +359,12 @@ function renderItem(id: ItemId): HTMLLIElement {
   return li;
 }
 
+/** A code node the editor cannot show as code, a sealed one, is drawn as a plain row. */
+function shownType(item: Item, code: CodeNode | null): NodeType | null {
+  const type = typeOf(item);
+  return type?.name === "code" && code === null ? null : type;
+}
+
 /** A node of the tree or the map view shows the count in its round fold button, which has room for a number only. */
 function foldedCountLabel(item: Item, shown: ItemId[]): string {
   return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children.filter((child) => !isLogbookItem(doc().items[child])));
@@ -404,7 +410,7 @@ export function bulletMark(attachment: boolean, code: boolean, type: NodeType | 
 
 /** A type's own fields on lines under the text; dates stay as written and a click edits the field as a chip would. */
 export function typeFieldsHtml(item: Item, type: NodeType | null): string {
-  if (!type) return "";
+  if (!type || type.fieldsInNote) return "";
   return type.ownKeys
     .map((key) => {
       const value = item.properties[key]?.trim();

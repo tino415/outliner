@@ -3,7 +3,7 @@ import { CodeNode, codeNodeOf, shownLanguage } from "./codeNodes";
 import { escape, renderCode, renderNote } from "./inline";
 import { isSealed } from "./notes";
 
-/** The note of a row: the code alone for a code node (doc/adr/0093), else the note with its markers. */
+/** The note of a row: the code for a code node (doc/adr/0114), else the note with its markers. */
 export function noteEditorHtml(item: Item, open: boolean): string {
   const code = codeShownFor(item);
   if (code) return codeEditorHtml(item, code);

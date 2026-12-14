@@ -1,5 +1,8 @@
 /* Lines of an item's note: `:key: value` lines, which become properties when the note is left (doc/adr/0032), and ``` code blocks (doc/adr/0021). */
 
+import type { Item } from "./model";
+import { isCodeNode } from "./nodeTypes";
+
 const PROPERTY_LINE = /^:([\p{L}\p{N}_-]+):[ \t]*(.*)$/u;
 
 export function propertyLine(line: string): { key: string; value: string } | null {
@@ -35,6 +38,11 @@ export function withoutCode(note: string): string {
   return linesOutsideCode(note).join("\n");
 }
 
+/** What links, tags and properties are read from in an item's note: none of a code node's, whose note is code. */
+export function noteOutsideCode(item: Pick<Item, "note" | "properties">): string {
+  return isCodeNode(item) ? "" : withoutCode(item.note);
+}
+
 export function mapLinesOutsideCode(note: string, change: (line: string) => string): string {
   const lines = note.split("\n");
   const outside = isOutsideCode(lines);
@@ -43,17 +51,35 @@ export function mapLinesOutsideCode(note: string, change: (line: string) => stri
 
 /** True when the note text before the caret has opened a ``` fence and not closed it. */
 export function isInCode(noteBefore: string): boolean {
-  return noteBefore.split("\n").filter((line) => /^\s*```/.test(line)).length % 2 === 1;
+  return walkFences(noteBefore.split("\n")).open > 0;
 }
 
 /** For each line, whether it is ordinary note text rather than a ``` fence or a line inside one. */
 export function isOutsideCode(lines: string[]): boolean[] {
-  let inCode = false;
-  return lines.map((line) => {
-    const fence = /^\s*```/.test(line);
-    if (fence) inCode = !inCode;
-    return !inCode && !fence;
+  return walkFences(lines).outside;
+}
+
+/** A fence of three or more backticks closes on a line starting with at least as many. */
+function walkFences(lines: string[]): { outside: boolean[]; open: number } {
+  let open = 0;
+  const outside = lines.map((line) => {
+    const fence = fenceLength(line);
+    if (fence === 0) return open === 0;
+    if (open === 0) open = fence;
+    else if (fence >= open) open = 0;
+    return false;
   });
+  return { outside, open };
+}
+
+/** The line closing the fence opened at `start`: the next one starting with at least as many backticks, or -1. */
+export function closingFenceOf(lines: string[], start: number): number {
+  const opened = fenceLength(lines[start]);
+  return lines.findIndex((line, index) => index > start && fenceLength(line) >= opened);
+}
+
+function fenceLength(line: string): number {
+  return /^\s*(`{3,})/.exec(line)?.[1].length ?? 0;
 }
 
 /** The `:key: value` lines of a note taken out of it, and the note without them; a line `refused` says no to stays in the note. */

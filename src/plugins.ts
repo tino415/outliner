@@ -2,8 +2,8 @@ import { Doc, Item, ItemId } from "./model";
 import { codeNodeOf } from "./codeNodes";
 
 /*
- * Plugins (doc/adr/0030): an item with a `plugin` property and a ```js block
- * in its note, or in a js code child (doc/adr/0093). A plugin runs only where its code is approved: `approved`
+ * Plugins (doc/adr/0030): an item with a `plugin` property and js code: a
+ * ```js block in its note, its own code or a js code child (doc/adr/0114). A plugin runs only where its code is approved: `approved`
  * holds an HMAC of the code made with the key named "trust", which only
  * trusted devices have. Changing the code, from anywhere, stops it
  * everywhere until a trusted device approves it again.
@@ -27,10 +27,18 @@ export function pluginsIn(doc: Doc): Plugin[] {
 }
 
 function pluginCodeOf(doc: Doc, item: Item): string | null {
-  const own = codeOf(item.note);
+  const own = jsCodeOf(item);
   if (own !== null) return own;
   const child = item.children.map((id) => doc.items[id]).find((each) => isJavaScript(codeNodeOf(each)?.language));
-  return child ? codeOf(child.note) : null;
+  return child ? jsCodeOf(child) : null;
+}
+
+/** A js code node's code ends with a line break, as the code of a note's block does. */
+function jsCodeOf(item: Item): string | null {
+  const node = codeNodeOf(item);
+  if (!node) return codeOf(item.note);
+  if (!isJavaScript(node.language)) return null;
+  return node.code === "" ? "" : `${node.code}\n`;
 }
 
 function isJavaScript(language: string | undefined): boolean {

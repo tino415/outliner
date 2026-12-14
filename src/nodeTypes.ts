@@ -26,6 +26,8 @@ export interface NodeType {
   placeholders?: Readonly<Record<string, string>>;
   /** Own fields shown as written, with no tag, link or date drawn in them. */
   fieldsAsWritten?: boolean;
+  /** Own fields drawn by the note's editor instead of on lines under the text. */
+  fieldsInNote?: boolean;
   /** The one line the CLI and Markdown write the item as; a type without one is written as its property lines. */
   line?: LineForm;
 }
@@ -74,7 +76,20 @@ const query: NodeType = {
   fieldsAsWritten: true,
 };
 
-export const NODE_TYPES: readonly NodeType[] = [quote, query];
+/** A code node (doc/adr/0114) holds its code raw in the note; its language shows in the editor's corner. */
+const code: NodeType = {
+  name: "code",
+  rowClass: "code-node",
+  bulletHtml: `<span class="code-mark">‹›</span>`,
+  ownKeys: ["language"],
+  fieldsInNote: true,
+};
+
+export const NODE_TYPES: readonly NodeType[] = [quote, query, code];
+
+export function isCodeNode(item: Pick<Item, "properties">): boolean {
+  return typeOf(item) === code;
+}
 
 export function typeOf(item: Pick<Item, "properties">): NodeType | null {
   const name = item.properties.type?.trim().toLowerCase();
