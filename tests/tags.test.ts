@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftTags, setNote, titleWithTags } from "../src/model";
+import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftTags, setItemProperty, setNote, titleWithTags, withTagRemoved } from "../src/model";
 import { subtreesAsText, parseIndentedText } from "../src/transfer";
 import { parseQuery, queryMatches } from "../src/query";
 
@@ -78,5 +78,22 @@ describe("edge cases", () => {
   it("names a tag once when the title still holds it", () => {
     const { doc, id } = withItem("#todo", "also #todo");
     expect(titleWithTags(liftTags(doc).items[id])).toBe("#todo");
+  });
+});
+
+describe("withTagRemoved", () => {
+  function tagged(tags: string) {
+    const { doc, id } = withItem("a");
+    return { doc: setItemProperty(doc, id, "tags", tags), id };
+  }
+
+  it("removes #Outliner given outliner and leaves the other tags", () => {
+    const { doc, id } = tagged("feature Outliner bug");
+    expect(withTagRemoved(doc, id, "outliner").items[id].properties.tags).toBe("feature bug");
+  });
+
+  it("drops the tags property with its last tag", () => {
+    const { doc, id } = tagged("Outliner");
+    expect(withTagRemoved(doc, id, "#outliner").items[id].properties).toEqual({});
   });
 });

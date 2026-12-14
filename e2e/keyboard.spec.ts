@@ -308,6 +308,21 @@ test.describe("navigating with a mark and no caret", { tag: "@keys" }, () => {
     expect(await nothingHasFocus(page)).toBe(true);
   });
 
+  test("Mod-J T removes a tag the marked item has, narrowed by typing, and Ctrl-Z brings it back", async ({ page }) => {
+    await freshOutline(page, "one | :tags: urgent home\ntwo");
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("t");
+    await expect(page.locator("#palette li")).toHaveText(["Remove #urgent", "Remove #home"]);
+    await page.keyboard.type("urgent");
+    await expect(page.locator("#palette li")).toHaveText(["Remove #urgent"]);
+    await page.keyboard.press("Enter");
+    await expect(row(page, "one").locator(".tag-chip")).toHaveText(["#home"]);
+    await expect(marked(page)).toHaveText("one");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(row(page, "one").locator(".tag-chip")).toHaveText(["#urgent", "#home"]);
+  });
+
   test("Mod-J T then Escape adds no tag and keeps the mark", async ({ page }) => {
     await freshOutline(page, "one\ntwo");
     await expect(marked(page)).toHaveText("one");

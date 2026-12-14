@@ -184,6 +184,16 @@ test("+ then Tag… puts a tag chip on the item", { tag: "@phone" }, async ({ pa
   await expect(row(page, "Soup").locator(".prop-chip")).toHaveText("#hot");
 });
 
+test("+ then Tag… removes one of the item's two tags and no longer offers them to add", { tag: "@phone" }, async ({ page }) => {
+  await freshOutline(page, "Oats | :tags: grain\nSoup | :tags: hot spicy");
+  await editor(page, "Soup").click();
+  await row(page, "Soup").getByRole("button", { name: "Add…" }).click();
+  await page.getByRole("button", { name: "Tag…" }).click();
+  await expect(page.locator("#palette li")).toHaveText(["#grain", "Remove #hot", "Remove #spicy"]);
+  await page.locator("#palette li", { hasText: "Remove #hot" }).click();
+  await expect(row(page, "Soup").locator(".tag-chip")).toHaveText(["#spicy"]);
+});
+
 test("+ then Property… opens the property palette", async ({ page }) => {
   await freshOutline(page, "Soup");
   await editor(page, "Soup").click();
