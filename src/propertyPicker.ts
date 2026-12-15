@@ -1,13 +1,13 @@
 import { commitAndRender, doc, state } from "./app";
-import { HELP, ItemId, setItemProperty, tagsOf, tagsProperty } from "./model";
+import { HELP, ItemId, setItemProperty, tagsOf } from "./model";
 import { describedValueAt, meaningAt, rowsAt, rowsOfKeyAt } from "./settingPlaces";
 import { rowsOf } from "./settingsHelp";
 import { tagsIn } from "./completion";
 import { checksFor, describeCheck, problemWith } from "./checks";
-import { isSealed, propertyKey, sealedKeyOf } from "./notes";
+import { propertyKey } from "./notes";
 import { PaletteOption, openPalette } from "./palette";
 import { declaredColumns } from "./properties";
-import { caretNow, followReference } from "./editing";
+import { TagChoice, caretNow, followReference, sealedHere, tagRemovals, typedTag, withTagChosen } from "./editing";
 import { onlyReference } from "./references";
 import { choosePrivacy } from "./privateItems";
 import { toast } from "./chrome";
@@ -70,24 +70,19 @@ export function chooseProperty(id: ItemId): void {
 
 export function chooseTag(id: ItemId): void {
   if (sealedHere(id) || refusedAsReadOnly([id], "properties")) return;
-  openPalette<Choice>({
+  openPalette<TagChoice>({
     placeholder: "Tag…",
-    hint: "Pick a tag or type a new one",
+    hint: "Pick a tag or type a new one; the item's own tags come last, to remove",
     candidates: (query) => {
-      const typed = query.trim().replace(/^#+/, "");
+      const typed = typedTag(query);
+      const own = new Set(tagsOf(doc().items[id]).map((tag) => tag.toLowerCase()));
       const known = tagsIn(doc()).filter((tag) => tag.toLowerCase().includes(typed.toLowerCase()));
       const isNew = /^\S+$/.test(typed) && !known.some((tag) => tag.toLowerCase() === typed.toLowerCase());
-      return [...(isNew ? [typed] : []), ...known].slice(0, 30).map((tag) => ({ text: `#${tag}`, path: [], value: tag }));
+      const adding = [...(isNew ? [typed] : []), ...known.filter((tag) => !own.has(tag.toLowerCase()))].slice(0, 30);
+      return [...adding.map((tag) => ({ text: `#${tag}`, path: [], tag, removes: false })), ...tagRemovals(id, query)];
     },
-    choose: ({ value }) => addTag(id, value),
+    choose: (choice) => commitAndRender(withTagChosen(doc(), id, choice), caretNow()),
   });
-}
-
-function addTag(id: ItemId, tag: string): void {
-  const item = doc().items[id];
-  if (tagsOf(item).some((present) => present.toLowerCase() === tag.toLowerCase())) return toast(`Already tagged #${tag}`);
-  const tags = [...tagsProperty(item).filter(Boolean), tag].join(" ");
-  commitAndRender(setItemProperty(doc(), id, "tags", tags), caretNow());
 }
 
 export function chooseValue(id: ItemId, key: string): void {
@@ -161,14 +156,6 @@ function chooseDate(id: ItemId, key: string, current: string | undefined): void 
     write,
     remove: current === undefined ? undefined : { label: `Remove ${key}`, run: () => write("") },
   });
-}
-
-/** A private item this device has no key for: its properties are inside the seal, and a change could never be sent. */
-function sealedHere(id: ItemId): boolean {
-  const note = doc().items[id]?.note ?? "";
-  if (!isSealed(note)) return false;
-  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to change its properties`);
-  return true;
 }
 
 const PLAIN_VALUE_HINT = "A number with a unit (350 kcal), a duration (1h30m) or a time (9:00), or any text";

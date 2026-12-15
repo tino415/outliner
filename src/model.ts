@@ -848,7 +848,13 @@ export function withTagAdded(doc: Doc, id: ItemId, tag: string): Doc {
   return setItemProperty(doc, id, "tags", tags.join(" "));
 }
 
-function distinctTags(tags: string[]): string[] {
+export function withTagRemoved(doc: Doc, id: ItemId, tag: string): Doc {
+  const removed = tag.replace(/^#+/, "").toLowerCase();
+  const kept = tagsProperty(doc.items[id]).filter((present) => present !== "" && present.toLowerCase() !== removed);
+  return setItemProperty(doc, id, "tags", kept.join(" "));
+}
+
+export function distinctTags(tags: string[]): string[] {
   const seen = new Set<string>();
   return tags.filter((tag) => tag !== "" && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
 }

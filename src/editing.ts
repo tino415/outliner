@@ -39,7 +39,10 @@ import {
   split,
   toggleCompleted,
   tagsOf,
+  tagsProperty,
+  distinctTags,
   withTagAdded,
+  withTagRemoved,
 } from "./model";
 import { Caret } from "./store";
 import { Candidate, findItems } from "./search";
@@ -57,7 +60,7 @@ import { queryOf } from "./query";
 import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, moveCodeBlocksToChildren, typedFenceLanguage, withCode, withLanguage, withoutCodeType } from "./codeNodes";
 import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
-import { isInCode } from "./notes";
+import { isInCode, isSealed, sealedKeyOf } from "./notes";
 import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
@@ -1106,27 +1109,51 @@ function kindChoices(query: string, current: string | null): KindChoice[] {
   return [...(isNew ? [choice(wanted, `New kind: ${wanted}`)] : []), ...inUse.map((kind) => choice(kind)), ...(current ? [choice("", "No kind")] : [])];
 }
 
-interface TagChoice extends PaletteOption {
+export interface TagChoice extends PaletteOption {
   tag: string;
+  removes: boolean;
 }
 
 export function chooseTagFor(id: ItemId): void {
-  if (refusedAsReadOnly([id], "properties")) return;
+  if (sealedHere(id) || refusedAsReadOnly([id], "properties")) return;
   openPalette<TagChoice>({
-    placeholder: "Add a tag…",
-    hint: "Added to the item's tags; the item stays marked",
-    candidates: (query) => tagChoices(query, tagsOf(doc().items[id])),
-    choose: (choice) => commitAndRender(withTagAdded(doc(), id, choice.tag), null),
+    placeholder: "Add or remove a tag…",
+    hint: "Adds a tag, or removes one the item has; the item stays marked",
+    candidates: (query) => [...tagChoices(query, tagsOf(doc().items[id])), ...tagRemovals(id, query)],
+    choose: (choice) => commitAndRender(withTagChosen(doc(), id, choice), null),
   });
 }
 
+export function withTagChosen(current: Doc, id: ItemId, choice: TagChoice): Doc {
+  return choice.removes ? withTagRemoved(current, id, choice.tag) : withTagAdded(current, id, choice.tag);
+}
+
+export function tagRemovals(id: ItemId, query: string): TagChoice[] {
+  const typed = typedTag(query).toLowerCase();
+  const removable = distinctTags(tagsProperty(doc().items[id])).filter((tag) => tag.toLowerCase().includes(typed));
+  return removable.map((tag) => ({ text: `Remove #${tag}`, path: [], tag, removes: true }));
+}
+
+export function typedTag(query: string): string {
+  return query.trim().replace(/^#+/, "");
+}
+
+/** A private item this device has no key for: its properties are inside the seal, and a change could never be sent. */
+export function sealedHere(id: ItemId): boolean {
+  const note = doc().items[id]?.note ?? "";
+  if (!isSealed(note)) return false;
+  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to change its properties`);
+  return true;
+}
+
 function tagChoices(query: string, carried: string[]): TagChoice[] {
-  const typed = query.trim().replace(/^#+/, "");
+  const typed = typedTag(query);
   const lower = (tag: string) => tag.toLowerCase();
   const offered = tagsIn(doc()).filter((tag) => !carried.map(lower).includes(lower(tag)));
   const matching = offered.filter((tag) => lower(tag).includes(lower(typed)));
   const isNew = /^\S+$/.test(typed) && !tagsIn(doc()).some((tag) => lower(tag) === lower(typed));
-  return [...matching.map((tag) => ({ text: `#${tag}`, path: [], tag })), ...(isNew ? [{ text: `New tag #${typed}`, path: [], tag: typed }] : [])];
+  const adding = (text: string, tag: string): TagChoice => ({ text, path: [], tag, removes: false });
+  return [...matching.map((tag) => adding(`#${tag}`, tag)), ...(isNew ? [adding(`New tag #${typed}`, typed)] : [])];
 }
 
 export function followReference(target: string): void {
