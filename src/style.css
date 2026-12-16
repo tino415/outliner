@@ -3453,6 +3453,65 @@ body.dragging {
   padding-right: 0;
 }
 
+.tree.sideways .code-node > .row {
+  width: var(--node-width);
+}
+
+.tree.sideways .code-node > .row > .body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.tree.sideways .code-node > .row .prop-add {
+  grid-column: auto;
+}
+
+.tree.sideways .code-node:not(.folded) > .row .fold-count {
+  padding-right: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Leave the empty title clickable beside the language button or over the summary. */
+.tree.sideways .code-node > .row .text.empty:not(:focus) {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+
+.tree.sideways .code-node:not(.folded) > .row .text.empty:not(:focus) ~ .fold-count,
+.tree.sideways .code-node > .row .text.empty:not(:focus) ~ .code-wrap {
+  grid-area: 1 / 1;
+}
+
+.tree.sideways .code-wrap {
+  overflow-x: auto;
+}
+
+.tree.sideways .code-language {
+  position: sticky;
+  inset: auto auto auto 0;
+  z-index: 2;
+  display: block;
+  margin-left: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tree.sideways .text.empty:not(:focus) ~ .code-wrap .code-language {
+  left: 2em;
+  max-width: calc(100% - 2em);
+}
+
+.tree.sideways .code-wrap > .note.code {
+  overflow: visible;
+}
+
+.tree.sideways .code-wrap > .note.code:not(:focus) {
+  width: max-content;
+  min-width: 100%;
+}
+
 .tree:is(.sideways, .map) .item > .row .toggle {
   position: absolute;
   right: -10px;

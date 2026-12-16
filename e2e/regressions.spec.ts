@@ -1336,6 +1336,133 @@ test("on a touch screen Arrow Down keeps the caret above the toolbar", { tag: "@
   expect(caret.y + caret.height).toBeLessThanOrEqual(toolbar.y);
 });
 
+test.describe("Tree code nodes", { tag: ["@keys", "@phone"] }, () => {
+  const example = "Replace the single T3 model table and hard-coded brief";
+  const lines = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} ${"long ".repeat(24)}end`);
+
+  async function openCode(page: import("@playwright/test").Page, title: string, children = "") {
+    await freshOutline(page, `Plan | :view: tree\n  ${title} | \`\`\`markdown; ${lines.join("; ")}; \`\`\`${children}`);
+    await row(page, "Plan").locator(".bullet").click();
+    const node = page.locator("#tree.sideways .code-node > .row");
+    await expect(node.locator(".note")).toHaveText(lines.join("\n"));
+    return node;
+  }
+
+  function placement(node: import("@playwright/test").Locator) {
+    return node.evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const add = row.querySelector(".prop-add")!.getBoundingClientRect();
+      return { width: box.width, top: add.top - box.top, right: box.right - add.right };
+    });
+  }
+
+  test("the folded summary sits below whole words", async ({ page, isMobile }) => {
+    const node = await openCode(page, example);
+    await node.locator(".toggle").click();
+    const summary = node.locator(".fold-count");
+    await expect(summary).toHaveText("markdown · 12 lines");
+    const title = node.locator(".text");
+    const box = (await title.boundingBox())!;
+    expect((await summary.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+    if (!isMobile) {
+      const split = await title.evaluate((el) => {
+        const range = document.createRange();
+        const words = [];
+        for (const match of el.textContent!.matchAll(/\w+/g)) {
+          range.setStart(el.firstChild!, match.index);
+          range.setEnd(el.firstChild!, match.index + match[0].length);
+          if (range.getClientRects().length > 1) words.push(match[0]);
+        }
+        return words;
+      });
+      expect(split).toEqual([]);
+    }
+  });
+
+  for (const title of [example, "Short"]) {
+    test(`scrolling and folding keep + beside the title: ${title}`, async ({ page }) => {
+      const node = await openCode(page, title);
+      const toggle = node.locator(".toggle");
+      await toggle.click();
+      if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+        await node.hover();
+        await expect(node.locator(".prop-add")).toBeVisible();
+      }
+      const folded = await placement(node);
+      await toggle.click();
+      const note = node.locator(".note");
+      const language = (await node.locator(".code-language").boundingBox())!;
+      expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(language.y + language.height);
+      const wrap = node.locator(".code-wrap");
+      for (const end of [false, true]) {
+        const scroll = await wrap.evaluate((el, end) => {
+          el.scrollLeft = end ? el.scrollWidth : 0;
+          const box = el.getBoundingClientRect();
+          const row = el.closest(".row")!.getBoundingClientRect();
+          return { left: el.scrollLeft, max: el.scrollWidth - el.clientWidth, inset: Math.min(box.left - row.left, row.right - box.right, row.bottom - box.bottom) };
+        }, end);
+        expect(scroll.max).toBeGreaterThan(0);
+        expect(scroll.left).toBe(end ? scroll.max : 0);
+        expect(scroll.inset).toBeGreaterThan(0);
+        expect(await placement(node)).toEqual(folded);
+      }
+      await note.click();
+      await expect(note).toBeFocused();
+      await expect(note).toHaveCSS("white-space", "pre-wrap");
+      expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      await expect(node.locator(".prop-add")).toBeVisible();
+      await note.evaluate((el) => getSelection()!.collapse(el, 0));
+      await page.keyboard.type("Edited ");
+      await note.blur();
+      expect(await note.textContent()).toBe("Edited " + lines.join("\n"));
+      await expect(note).toHaveCSS("white-space", "pre");
+      await toggle.click();
+      await expect(note).toBeHidden();
+      expect(await placement(node)).toEqual(folded);
+    });
+  }
+
+  test("an empty title shares the first line until clicked", async ({ page }) => {
+    const node = await openCode(page, "Temporary");
+    const title = node.locator(".text");
+    const initial = await placement(node);
+    for (const folded of [true, false]) {
+      await node.locator(".toggle").click();
+      await title.fill("");
+      await title.blur();
+      const label = node.locator(folded ? ".fold-count" : ".code-language");
+      await expect(label).toHaveText(folded ? "markdown · 12 lines" : "markdown");
+      const first = (await title.boundingBox())!;
+      expect((await label.boundingBox())!.y).toBeLessThan(first.y + first.height);
+      expect(await placement(node)).toEqual(initial);
+      await title.click({ position: { x: 4, y: 8 } });
+      await expect(title).toBeFocused();
+      await page.keyboard.type("Title");
+      await expect(title).toHaveText("Title");
+      await title.fill("");
+      await title.blur();
+      expect((await label.boundingBox())!.y).toBeLessThan((await title.boundingBox())!.y + first.height);
+      expect(await placement(node)).toEqual(initial);
+    }
+    await node.locator(".code-language").click();
+    await expect(page.locator("#palette input")).toHaveAttribute("placeholder", "Language…");
+    await page.keyboard.type("a-very-long-language-name");
+    await page.keyboard.press("Enter");
+    await expect(node.locator(".code-language")).toHaveText("a-very-long-language-name");
+    await title.click({ position: { x: 4, y: 8 } });
+    await expect(title).toBeFocused();
+  });
+
+  test("the child count leaves the toggle clickable", async ({ page }) => {
+    const node = await openCode(page, example, "\n    Child");
+    await node.locator(".toggle").click();
+    await expect(node.locator(".fold-count")).toHaveText("1");
+    await expect(row(page, "Child")).toBeHidden();
+    await node.locator(".toggle").click();
+    await expect(row(page, "Child")).toBeVisible();
+  });
+});
+
 test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
   const plan = (view?: string) => `Plan${view ? ` | :view: ${view}` : ""}\n  Pro: one\n    a\n    b\n  Pro: two\n    c\n  Con: three\n    d\n      deep\n    e`;
 
