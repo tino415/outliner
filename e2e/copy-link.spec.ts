@@ -144,7 +144,15 @@ test.describe("share on a phone", { tag: "@touch" }, () => {
     const copy = menu.getByRole("button", { name: "Copy link" });
     const share = menu.getByRole("button", { name: "Share" });
     await expect(share).toBeVisible();
-    expect(await copy.evaluate((button) => button.offsetTop)).toBe(await share.evaluate((button) => button.offsetTop));
+    const pair = menu.locator(".item-links");
+    await expect(pair).toHaveCSS("border-top-width", "1px");
+    await expect(pair).toHaveCSS("gap", "4px");
+    for (const button of [copy, share]) {
+      await expect(button).toHaveCSS("justify-content", "center");
+      await expect(button).toHaveCSS("background-color", "rgb(239, 236, 229)");
+    }
+    const left = await copy.evaluate((button) => [button.offsetTop, button.offsetWidth]);
+    expect(await share.evaluate((button) => [button.offsetTop, button.offsetWidth])).toEqual(left);
     await copy.tap();
     await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
     await expect(page.locator("#toast")).toHaveText("Link copied");
@@ -160,7 +168,10 @@ test.describe("share on a phone", { tag: "@touch" }, () => {
     await freshOutline(page, "a\nb");
     await openItemMenu(page, "b");
     await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
-    await page.locator('[data-item-action="copy-link"]').tap();
+    const copy = page.locator('[data-item-action="copy-link"]');
+    await expect(copy).toHaveCSS("justify-content", "center");
+    expect(await copy.evaluate((button) => button.offsetWidth)).toBe(await page.locator(".item-links").evaluate((row) => row.clientWidth));
+    await copy.tap();
     await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
   });
 

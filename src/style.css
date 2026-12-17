@@ -2962,6 +2962,7 @@ body.dragging {
 
   #item-menu .menu-item {
     min-height: 44px;
+    padding: 10px 12px;
     overflow-wrap: anywhere;
   }
 
@@ -2970,6 +2971,24 @@ body.dragging {
     display: flex;
     align-items: center;
     flex: none;
+  }
+
+  .item-links {
+    gap: 4px;
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+    margin-top: 6px;
+  }
+
+  .item-links .menu-item {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    background: var(--hover);
+  }
+
+  .item-links .menu-item:is(:hover, :focus-visible) {
+    background: var(--accent-soft);
   }
 
   .item-menu-list {
