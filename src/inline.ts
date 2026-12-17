@@ -190,6 +190,38 @@ export function plainText(text: string): string {
   return container.textContent ?? "";
 }
 
+/** The text as a reader hears it: like plainText, with a tag's # dropped and a date as its chip shows it. */
+export function spokenText(text: string): string {
+  let spoken = "";
+  let last = 0;
+  for (const match of text.matchAll(TOKEN)) {
+    spoken += text.slice(last, match.index) + spokenToken(match.groups!, match[0]);
+    last = match.index! + match[0].length;
+  }
+  return spoken + text.slice(last);
+}
+
+function spokenToken(groups: Record<string, string | undefined>, raw: string): string {
+  if (groups.code) return raw.slice(1, -1);
+  if (groups.bold) return raw.slice(2, -2);
+  if (groups.italic) return raw.slice(1, -1);
+  if (groups.ref) {
+    const [, target, label] = /^\[\[([^\]]+)\](?:\[([^\]]+)\])?\]$/.exec(raw)!;
+    return label ?? target;
+  }
+  if (groups.att) return ATTACHMENT.exec(raw)![2];
+  if (groups.mdlink) return /^\[([^\]]+)\]/.exec(raw)![1];
+  if (groups.date) return spokenDate(raw);
+  if (groups.escaped) return "";
+  if (groups.tag) return raw.slice(1);
+  return raw;
+}
+
+function spokenDate(raw: string): string {
+  const read = readWrittenDate(raw);
+  return read ? dateLabel(inReaderZone(read), today()) : raw;
+}
+
 export function shortLabel(text: string, length: number): string {
   const plain = plainText(text).trim();
   return plain.length > length ? `${plain.slice(0, length - 1).trimEnd()}…` : plain;

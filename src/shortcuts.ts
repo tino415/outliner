@@ -43,6 +43,8 @@ export const COMMAND_NAMES = [
   "Attach a file…",
   "Encrypt…",
   "Copy link",
+  "Read aloud",
+  "Stop reading",
   "Undo",
   "Redo",
   "Select all items",

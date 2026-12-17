@@ -9,6 +9,7 @@ import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
+import { canReadAloud, stopReading } from "./readAloud";
 import { Doc, ItemId } from "./model";
 import { treeWithColumnsShown } from "./render";
 import { walkBackFromText, walkFromText } from "./columns";
@@ -194,6 +195,7 @@ const BINDINGS: Binding[] = [
   editor("Attach a file…", [], (c) => actions.attachFile(c)),
   editor("Encrypt…", [], (c) => actions.makePrivate(c)),
   withHint(COPY_LINK_HINT, editor("Copy link", [], (c) => copyLink(c.id))),
+  { ...editor("Read aloud", [], (c) => globalActions.readAloud(c.id)), hidden: !canReadAloud() },
   editor("Undo", [], () => globalActions.undo()),
   editor("Redo", [], () => globalActions.redo()),
   typing(["Escape"], "Stop editing", (c) => actions.blur(c)),
@@ -246,6 +248,7 @@ const BINDINGS: Binding[] = [
   onMark("Expand"),
   onMark("Zoom in"),
   onMark("Zoom out"),
+  onMark("Read aloud"),
   selection("Up to the parent item", [], () => selectionActions.toParent()),
   editingMark("Add or leave a note", ["Shift+Enter"]),
   editingMark("New first child", ["Alt+Shift+Enter"]),
@@ -282,6 +285,7 @@ const BINDINGS: Binding[] = [
   ...(["Next item", "Previous item", "Forward a character", "Back a character"] as const).map((name) => global(name, [], "onPage", () => globalActions.markFirstItem(), true)),
   global("Zoom out", [], "outsideFields", () => globalActions.zoomOut()),
   global("Show the path", [], "anywhere", () => globalActions.showPath()),
+  global("Stop reading", [], "anywhere", () => stopReading(), !canReadAloud()),
   global("Select all items", [], "inViewer", () => selectShownText(), true),
 ];
 
