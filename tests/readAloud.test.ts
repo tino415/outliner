@@ -3,7 +3,7 @@ import { Doc, ItemId, ROOT, setFlags, setItemProperty, setNote } from "../src/mo
 import { parseIndentedText } from "../src/transfer";
 import { withCode } from "../src/codeNodes";
 import { mirrorHere } from "../src/mirrors";
-import { CODE_SKIPPED, PRIVATE_SKIPPED, TABLE_SKIPPED, chunks, scriptOf, speechOfMarkdown, speechOfText } from "../src/readAloud";
+import { CODE_SKIPPED, PRIVATE_SKIPPED, TABLE_SKIPPED, chunks, englishVoice, scriptOf, speechOfMarkdown, speechOfText } from "../src/readAloud";
 
 function outline(text: string): { doc: Doc; idOf: (title: string) => ItemId } {
   const doc = parseIndentedText(text);
@@ -113,5 +113,21 @@ describe("chunks", () => {
 
   it("splits one word longer than 200 characters", () => {
     expect(chunks("x".repeat(450)).map((piece) => piece.length)).toEqual([199, 199, 52]);
+  });
+});
+
+describe("the voice a reading picks", () => {
+  const voices = (...langs: string[]) => langs.map((lang) => ({ name: `Voice ${lang}`, lang }) as SpeechSynthesisVoice);
+
+  it("prefers US English, reading Android's en_US as en-US", () => {
+    expect(englishVoice(voices("de_DE", "en_GB", "en_US"))?.lang).toBe("en_US");
+  });
+
+  it("takes any English voice when there is no US one", () => {
+    expect(englishVoice(voices("fr-FR", "en-GB"))?.lang).toBe("en-GB");
+  });
+
+  it("finds none in a list without English", () => {
+    expect(englishVoice(voices("fr-FR", "de-DE"))).toBeUndefined();
   });
 });
