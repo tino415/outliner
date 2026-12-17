@@ -2927,6 +2927,108 @@ body.dragging {
   }
 }
 
+/* Reading aloud (doc/adr/0116): the item being read is highlighted; the reading bar is a pill on a desktop and the bottom bar on a touch screen. */
+.item.reading > .row {
+  background: var(--mark);
+  border-radius: 6px;
+}
+
+.reading-bar {
+  left: 50%;
+  right: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 101;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 4px 6px 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+  transform: translateX(-50%);
+}
+
+.reading-what {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  margin-right: 8px;
+  font-size: 13px;
+}
+
+.reading-label,
+.reading-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-where {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reading-bar button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.reading-bar .bar-label {
+  display: none;
+}
+
+.reading-bar [data-reading-action="stop"] {
+  color: light-dark(#c4362b, #ff8a80);
+}
+
+body.reading-aloud .toast {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+@media (pointer: coarse) {
+  .reading-bar {
+    left: 0;
+    right: 0;
+    bottom: var(--keyboard);
+    width: auto;
+    max-width: none;
+    padding: 4px max(8px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .reading-bar button {
+    grid-template-rows: 21px auto;
+    align-content: center;
+    gap: 3px;
+    width: 56px;
+    height: 48px;
+  }
+
+  .reading-bar .bar-label {
+    display: block;
+    font-size: 10px;
+    line-height: 12px;
+    color: var(--muted);
+  }
+
+  body.reading-aloud .page-bar,
+  body.reading-aloud .toolbar.on-mark:not(.active),
+  body:has(.toolbar.active) .reading-bar {
+    display: none;
+  }
+
+  body.reading-aloud .toast {
+    bottom: max(calc(var(--keyboard) + var(--bottom-bar-height, 0px) + 15px), calc(24px + env(safe-area-inset-bottom)));
+  }
+}
+
 /* Writing on a short touch screen (doc/adr/0098): the top bar shrinks to the safe area and the toolbar is one slim row. */
 @media (pointer: coarse) and (max-height: 500px) {
   :root:has(.toolbar.active) {

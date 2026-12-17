@@ -23,6 +23,8 @@ import { bindCrumbs, showPath } from "./crumbs";
 import { bindPrivateKeys, openPrivateKeys } from "./privateItems";
 import { bindPlugins, openPlugins, pluginCommands, pluginTarget } from "./pluginHost";
 import { typeOf } from "./nodeTypes";
+import { bindReadingBar, readItemAloud } from "./readingBar";
+import { canReadAloud } from "./readAloud";
 
 export function bindChrome(): void {
   bindSearchBox();
@@ -38,6 +40,7 @@ export function bindChrome(): void {
   bindPropertyChips();
   bindAddMenu();
   bindCrumbs();
+  bindReadingBar();
 
   window.addEventListener("hashchange", showZoomOfNewHash);
   window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 4), { passive: true });
@@ -72,6 +75,7 @@ export const globalActions = {
   toggleColumns: () => toggleColumnView(),
   capture: () => openCapture(),
   goToTarget: () => openGoToTarget(),
+  readAloud: (id: ItemId) => readItemAloud(id),
   undo: () => undo(),
   redo: () => redo(),
   clearSearch: (): boolean | void => {
@@ -524,7 +528,9 @@ function bindPageBar(): void {
   actOnTap(pageBar(), "[data-page-action]", (button) => {
     if (!(button as HTMLButtonElement).disabled) pageBarActions[button.dataset.pageAction!]();
   });
-  new ResizeObserver(shareBottomBarHeight).observe(pageBar());
+  const bottomBars = new ResizeObserver(shareBottomBarHeight);
+  bottomBars.observe(pageBar());
+  bottomBars.observe($("reading-bar"));
 }
 
 /** The bars act on pointerup, as WebKit sends no click after a pointerdown whose default was prevented. A keyboard or a screen reader sends only the click. */
@@ -584,7 +590,7 @@ export function renderPageBar(): void {
 
 /** Only one bar shows at the bottom of a touch screen; a hidden one measures 0. */
 function shareBottomBarHeight(): void {
-  const height = Math.max(ui.toolbar.offsetHeight, pageBar().offsetHeight);
+  const height = Math.max(ui.toolbar.offsetHeight, pageBar().offsetHeight, $("reading-bar").offsetHeight);
   document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
 }
 
@@ -626,6 +632,7 @@ export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean):
   for (const entry of menu.querySelectorAll<HTMLElement>('[data-item-action$="-inside"]')) entry.hidden = !holdsFolds;
   for (const entry of menu.querySelectorAll<HTMLElement>('[data-item-action^="column-"]')) entry.hidden = !isCard(id);
   menu.querySelector<HTMLElement>('[data-item-action="insert"]')!.hidden = !canInsertFromList(id);
+  menu.querySelector<HTMLElement>('[data-item-action="read-aloud"]')!.hidden = !canReadAloud();
   fillSendToColumns(menu, id);
   menu.showPopover();
   const rect = anchor.getBoundingClientRect();
@@ -668,6 +675,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
     copyItems([c.id]);
     toast("Copied as text");
   },
+  "read-aloud": (c) => readItemAloud(c.id),
   delete: (c) => actions.deleteItem(c),
 };
 

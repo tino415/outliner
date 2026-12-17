@@ -3,6 +3,7 @@ import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { attachmentLink } from "./attachmentLinks";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
+import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdown, speechOfText, stopReading } from "./readAloud";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -115,6 +116,19 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   if (isCancelled()) return;
   if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name) : showText(text, url, name);
   download(url, name || "file");
+}
+
+/** An attachment child as it is read aloud: a markdown or text file by its content, any other by its name. */
+export async function spokenFile({ item, file }: FileToRead): Promise<Spoken[]> {
+  const blob = await blobFor(file.hash).catch(() => null);
+  if (!blob) return [{ item, text: `${file.name}. ${NOT_LOADED}` }];
+  const text = await textOf(blob);
+  if (text === null) return [{ item, text: file.name }];
+  return [{ item, text: file.name }, ...speechOf(text, file.name).map((part) => ({ item, text: part }))];
+}
+
+function speechOf(text: string, name: string): string[] {
+  return isMarkdownName(name) ? speechOfMarkdown(text) : speechOfText(text);
 }
 
 function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: () => void } {
@@ -243,6 +257,7 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
+const READ_BUTTON = `<button class="link-button viewer-read" type="button">Read aloud</button>`;
 const SOURCE_BUTTON = `<button class="link-button viewer-toggle viewer-source" type="button" aria-pressed="false">Source</button>`;
 const WRAP_BUTTON = `<button class="link-button viewer-toggle viewer-wrap" type="button" aria-pressed="true">Wrap</button>`;
 const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy</button>`;
@@ -251,10 +266,10 @@ const COPIED_SHOWS_FOR_MS = 2000;
 
 function showText(text: string, fileUrl: string, name: string): void {
   if (closeViewer) return;
-  const viewer = viewerWithBar(name, WRAP_BUTTON + COPY_BUTTON);
+  const viewer = viewerWithBar(name, READ_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const source = sourceViewOf(text);
   viewer.append(source);
-  bindTextViewer(viewer, text, fileUrl, name);
+  bindTextViewer(viewer, text, fileUrl, name, () => speechOfText(text));
   source.focus();
 }
 
@@ -262,12 +277,12 @@ function showMarkdown(text: string, fileUrl: string, name: string): void {
   if (closeViewer) return;
   const html = renderedOrNull(text);
   if (html === null) return showText(text, fileUrl, name);
-  const viewer = viewerWithBar(name, SOURCE_BUTTON + WRAP_BUTTON + COPY_BUTTON);
+  const viewer = viewerWithBar(name, READ_BUTTON + SOURCE_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const rendered = Object.assign(document.createElement("article"), { className: "viewer-markdown", tabIndex: 0, innerHTML: html });
   const source = Object.assign(sourceViewOf(text), { hidden: true });
   viewer.querySelector<HTMLElement>(".viewer-wrap")!.hidden = true;
   viewer.append(rendered, source);
-  bindTextViewer(viewer, text, fileUrl, name);
+  bindTextViewer(viewer, text, fileUrl, name, () => speechOfMarkdown(text));
   bindSourceSwitch(viewer, rendered, source);
   scrollToHeadingsOnAnchorLinks(rendered);
   rendered.focus();
@@ -286,10 +301,20 @@ function sourceViewOf(text: string): HTMLElement {
   return Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
 }
 
-function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name: string): void {
+function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name: string, speech: () => string[]): void {
   const focusedBefore = document.activeElement as HTMLElement | null;
-  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => focusedBefore?.focus());
+  let reading: number | null = null;
+  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
+    if (reading !== null) stopReading(reading);
+    focusedBefore?.focus();
+  });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
+
+  const read = viewer.querySelector<HTMLElement>(".viewer-read")!;
+  read.hidden = !canReadAloud();
+  read.addEventListener("click", () => {
+    reading = readAloud(speech().map((part) => ({ item: null, text: part })), { source: name });
+  });
 
   const wrap = viewer.querySelector<HTMLElement>(".viewer-wrap")!;
   wrap.addEventListener("click", () => {

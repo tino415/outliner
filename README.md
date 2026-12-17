@@ -409,6 +409,16 @@ outline detach "Outliner/TODO/Some bug" <sha256>   # remove the child, then dele
 outline lift-attachments   # once: move links still in notes into children
 ```
 
+## Reading aloud
+
+Read aloud in the item menu, or the Read aloud command on the marked item or
+the one being edited, speaks the item and everything under it with the
+browser's English voice (doc/adr/0116). A reading bar shows what is read, with
+Pause, Skip and Stop; the row being read is highlighted. An open markdown or
+text attachment has Read aloud in the viewer's bar. Neither command has a
+default key; set one under Settings / Shortcuts. Reading stops when the phone
+locks.
+
 ## Private items
 
 Ctrl-J X (or Make private… in the item menu) sets the item's `private`

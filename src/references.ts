@@ -56,6 +56,14 @@ export function linksAsLabels(doc: Doc, text: string): string {
   });
 }
 
+/** Links with the current title of the item each leads to, where it is found. */
+export function linksAsTitles(doc: Doc, text: string): string {
+  return text.replace(REFERENCE, (_, target: string, label: string | undefined) => {
+    const found = resolveReference(doc, target);
+    return found ? doc.items[found].text : (label ?? target);
+  });
+}
+
 /** Items whose text or note refers to `id`, in reading order. */
 export function backlinks(doc: Doc, id: ItemId): ItemId[] {
   return inReadingOrder(doc).filter((other) => {

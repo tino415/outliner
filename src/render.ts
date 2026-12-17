@@ -31,6 +31,7 @@ import { fitColumns } from "./columnFit";
 import { placeSidewaysPage, sidewaysShown } from "./sideways";
 import { mapDrawsChildrenOf, mapInsideLink, mapShown, placeMap } from "./mapView";
 import { renderCrumbs } from "./crumbs";
+import { paintReading } from "./readingBar";
 
 /** Caret offset meaning "the end of the text, whatever its length". */
 export const END = Number.POSITIVE_INFINITY;
@@ -77,6 +78,7 @@ export function render(request: FocusRequest): void {
   renderPageBar();
   highlightMatches();
   paintSelection();
+  paintReading();
   placeMap(map);
   placeSidewaysPage(sideways);
   shareColumnsHeadHeight();
