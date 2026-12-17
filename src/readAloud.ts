@@ -6,6 +6,7 @@ import { closingFenceOf, isSealed } from "./notes";
 import { linksAsTitles } from "./references";
 import { spokenText } from "./inline";
 import { renderMarkdown } from "./markdown";
+import { liveMirrorTarget } from "./mirrors";
 
 /*
  * An item, everything under it and an open text file, read aloud by the
@@ -35,12 +36,19 @@ export const NOT_LOADED = "Attachment not loaded.";
 // ---- what is read ------------------------------------------------------------------------
 
 export function scriptOf(doc: Doc, id: ItemId, showCompleted: boolean): Part[] {
+  return scriptUnder(doc, id, showCompleted, new Set());
+}
+
+/** A mirror reads as its target, every part on the mirror's row; a mirror met again inside its own target is not read twice. */
+function scriptUnder(doc: Doc, id: ItemId, showCompleted: boolean, mirrored: ReadonlySet<ItemId>): Part[] {
+  const target = liveMirrorTarget(doc, id);
+  if (target) return mirrored.has(target) ? [] : scriptUnder(doc, target, showCompleted, new Set([...mirrored, target])).map((part) => ({ ...part, item: id }));
   const item = doc.items[id];
   const attachment = attachmentTitle(item.text);
   const own: Part[] = attachment ? [attachment.image ? { item: id, text: attachment.name } : { item: id, file: attachment }] : spokenItem(doc, id);
   if (isSealed(item.note) || typeOf(item)?.name === "query") return own;
   const children = item.children.filter((child) => showCompleted || !doc.items[child].completed);
-  return [...own, ...children.flatMap((child) => scriptOf(doc, child, showCompleted))];
+  return [...own, ...children.flatMap((child) => scriptUnder(doc, child, showCompleted, mirrored))];
 }
 
 function spokenItem(doc: Doc, id: ItemId): Spoken[] {
@@ -53,6 +61,7 @@ function spokenItem(doc: Doc, id: ItemId): Spoken[] {
 
 const PROPERTY_LINE = /^\s*:[\p{L}\p{N}_-]+:/u;
 const FENCE = /^\s*```/;
+const BLOCK_MARKER = /^\s*(?:[-*+]\s+|\d+[.)]\s+|#{1,6}\s+|>\s?)/;
 
 function spokenNote(doc: Doc, note: string): string[] {
   const lines = note.split("\n");
@@ -62,7 +71,7 @@ function spokenNote(doc: Doc, note: string): string[] {
       spoken.push(CODE_SKIPPED);
       const close = closingFenceOf(lines, index);
       index = close === -1 ? lines.length : close;
-    } else if (!PROPERTY_LINE.test(lines[index])) spoken.push(spokenLine(doc, lines[index]));
+    } else if (!PROPERTY_LINE.test(lines[index])) spoken.push(spokenLine(doc, lines[index].replace(BLOCK_MARKER, "")));
   }
   return spoken;
 }
@@ -197,7 +206,7 @@ export function readAloud(parts: Part[], { source = null, load = notLoaded }: { 
   const id = ++readings;
   if (parts.length === 0) return id;
   playing = { id, parts: [...parts], index: 0, chunks: [], chunk: 0, paused: false, source, load };
-  void keepScreenOn();
+  keepScreenOn();
   void startPart();
   return id;
 }
@@ -210,20 +219,25 @@ export function pauseReading(): void {
   if (!playing || playing.paused) return;
   cutSpeech();
   playing.paused = true;
+  letScreenSleep();
   changed();
 }
 
+/** Starts the interrupted sentence again, or the part when it was still loading. */
 export function resumeReading(): void {
   if (!playing || !playing.paused) return;
   playing.paused = false;
+  keepScreenOn();
   changed();
-  speakChunk(++turn);
+  if (playing.chunks.length === 0) void startPart();
+  else speakChunk(++turn);
 }
 
 export function skipReading(): void {
   if (!playing) return;
   cutSpeech();
   playing.index += 1;
+  if (playing.paused) keepScreenOn();
   playing.paused = false;
   void startPart();
 }
@@ -232,7 +246,7 @@ export function stopReading(id?: number): void {
   if (!playing || (id !== undefined && playing.id !== id)) return;
   cutSpeech();
   playing = null;
-  void letScreenSleep();
+  letScreenSleep();
   changed();
 }
 
@@ -240,6 +254,8 @@ async function startPart(): Promise<void> {
   const now = playing;
   if (!now) return;
   const myTurn = ++turn;
+  now.chunks = [];
+  now.chunk = 0;
   const part = now.parts[now.index];
   if (!part) return stopReading();
   if (!("text" in part)) {
@@ -250,7 +266,6 @@ async function startPart(): Promise<void> {
     return startPart();
   }
   now.chunks = chunks(part.text);
-  now.chunk = 0;
   changed();
   speakChunk(myTurn);
 }
@@ -265,13 +280,21 @@ function speakChunk(myTurn: number): void {
   }
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-US";
-  utterance.onend = utterance.onerror = () => {
+  const next = () => {
     if (myTurn !== turn) return;
     now.chunk += 1;
     speakChunk(myTurn);
   };
+  utterance.onend = next;
+  utterance.onerror = (event) => {
+    if (CUT_SHORT.has(event.error)) next();
+    else if (myTurn === turn) pauseReading();
+  };
   speechSynthesis.speak(utterance);
 }
+
+/** Errors of an utterance cut short, after which the next one can still be spoken; any other, such as `not-allowed`, pauses until Resume. */
+const CUT_SHORT = new Set<SpeechSynthesisErrorCode>(["interrupted", "canceled"]);
 
 function cutSpeech(): void {
   turn += 1;
@@ -284,23 +307,22 @@ function changed(): void {
 
 // ---- the screen stays on while reading ---------------------------------------------------
 
-let wakeLock: WakeLockSentinel | null = null;
+let wakeLock: Promise<WakeLockSentinel | null> | null = null;
 
-async function keepScreenOn(): Promise<void> {
+function keepScreenOn(): void {
   if (wakeLock || !("wakeLock" in navigator)) return;
-  wakeLock = await navigator.wakeLock.request("screen").catch(() => null);
-  if (!playing) void letScreenSleep();
+  wakeLock = navigator.wakeLock.request("screen").catch(() => null);
 }
 
-async function letScreenSleep(): Promise<void> {
+function letScreenSleep(): void {
   const held = wakeLock;
   wakeLock = null;
-  await held?.release().catch(() => {});
+  void held?.then((sentinel) => sentinel?.release()).catch(() => {});
 }
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && playing) void keepScreenOn();
     if (document.visibilityState === "hidden") wakeLock = null;
+    else if (playing && !playing.paused) keepScreenOn();
   });
 }

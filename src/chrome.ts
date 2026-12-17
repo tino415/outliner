@@ -588,9 +588,10 @@ export function renderPageBar(): void {
   fold.querySelector("path")!.setAttribute("d", folded ? EXPAND_ALL_PATH : FOLD_ALL_PATH);
 }
 
-/** Only one bar shows at the bottom of a touch screen; a hidden one measures 0. */
+/** Only one bar shows at the bottom of a touch screen; a hidden one measures 0, and the reading pill of a desktop floats over the page. */
 function shareBottomBarHeight(): void {
-  const height = Math.max(ui.toolbar.offsetHeight, pageBar().offsetHeight, $("reading-bar").offsetHeight);
+  const readingBar = matchMedia("(pointer: coarse)").matches ? $("reading-bar").offsetHeight : 0;
+  const height = Math.max(ui.toolbar.offsetHeight, pageBar().offsetHeight, readingBar);
   document.documentElement.style.setProperty("--bottom-bar-height", `${height}px`);
 }
 

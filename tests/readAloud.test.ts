@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, setFlags, setItemProperty, setNote } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { withCode } from "../src/codeNodes";
+import { mirrorHere } from "../src/mirrors";
 import { CODE_SKIPPED, PRIVATE_SKIPPED, TABLE_SKIPPED, chunks, scriptOf, speechOfMarkdown, speechOfText } from "../src/readAloud";
 
 function outline(text: string): { doc: Doc; idOf: (title: string) => ItemId } {
@@ -29,6 +30,23 @@ describe("what an item reads aloud", () => {
     const { doc, idOf } = outline("Trip");
     const noted = setNote(doc, idOf("Trip"), "Two seats.\n:budget: 300\n```\nls -la\n```\nBy the window.");
     expect(texts(noted, idOf("Trip"))).toEqual([`Trip\nTwo seats.\n${CODE_SKIPPED}\nBy the window.`]);
+  });
+
+  it("reads a note's list, heading and quote lines without their markers", () => {
+    const { doc, idOf } = outline("Trip");
+    const noted = setNote(doc, idOf("Trip"), "## Bags\n- socks\n2. boots\n> pack light");
+    expect(texts(noted, idOf("Trip"))).toEqual(["Trip\nBags\nsocks\nboots\npack light"]);
+  });
+
+  it("reads a mirror as the item it mirrors, every part on the mirror's row", () => {
+    const { doc, idOf } = outline("Garden\n  Tomatoes\nToday\n  Water");
+    const { doc: mirrored, id } = mirrorHere(doc, idOf("Water"), idOf("Garden"));
+    expect(scriptOf(mirrored, idOf("Today"), false)).toEqual([
+      { item: idOf("Today"), text: "Today" },
+      { item: idOf("Water"), text: "Water" },
+      { item: id, text: "Garden" },
+      { item: id, text: "Tomatoes" },
+    ]);
   });
 
   it("announces a code node after its caption instead of reading its code", () => {

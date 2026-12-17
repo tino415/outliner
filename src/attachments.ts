@@ -3,6 +3,7 @@ import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { attachmentLink } from "./attachmentLinks";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
+import { fileSizeOf } from "./fileSizes";
 import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdown, speechOfText, stopReading } from "./readAloud";
 
 /*
@@ -118,9 +119,12 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   download(url, name || "file");
 }
 
-/** An attachment child as it is read aloud: a markdown or text file by its content, any other by its name. */
+/** An attachment child as it is read aloud: a markdown or text file by its content, any other by its name. A file not kept here is fetched only when the server reports it small enough to be text. */
 export async function spokenFile({ item, file }: FileToRead): Promise<Spoken[]> {
-  const blob = await blobFor(file.hash).catch(() => null);
+  const kept = await load(file.hash).catch(() => undefined);
+  const size = kept?.blob.size ?? fileSizeOf(file.hash);
+  if (size === undefined || size > LARGEST_SHOWN_TEXT) return [{ item, text: file.name }];
+  const blob = kept?.blob ?? (await blobFor(file.hash).catch(() => null));
   if (!blob) return [{ item, text: `${file.name}. ${NOT_LOADED}` }];
   const text = await textOf(blob);
   if (text === null) return [{ item, text: file.name }];
@@ -128,7 +132,13 @@ export async function spokenFile({ item, file }: FileToRead): Promise<Spoken[]> 
 }
 
 function speechOf(text: string, name: string): string[] {
-  return isMarkdownName(name) ? speechOfMarkdown(text) : speechOfText(text);
+  if (!isMarkdownName(name)) return speechOfText(text);
+  try {
+    return speechOfMarkdown(text);
+  } catch (error) {
+    console.warn("markdown not read as markdown", error);
+    return speechOfText(text);
+  }
 }
 
 function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: () => void } {

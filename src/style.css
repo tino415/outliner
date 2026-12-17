@@ -3064,6 +3064,21 @@ body.reading-aloud .toast {
   .toolbar.on-mark:not(.active) .bar-label {
     display: none;
   }
+
+  .reading-bar {
+    padding-top: 2px;
+    padding-bottom: calc(2px + env(safe-area-inset-bottom));
+  }
+
+  .reading-bar button {
+    height: 32px;
+    grid-template-rows: none;
+    gap: 0;
+  }
+
+  .reading-bar .bar-label {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {

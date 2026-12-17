@@ -252,7 +252,7 @@ test.describe("an attached markdown file", { tag: "@keys" }, () => {
     expect(await shown(page).evaluate((pre) => pre.textContent)).toBe(RELEASE_NOTES);
     await expect(shown(page)).toBeFocused();
     await expect(page.locator(".viewer-wrap")).toBeVisible();
-    await expect(page.locator(".viewer-bar button")).toHaveText(["Source", "Wrap", "Copy", "Download", ""]);
+    await expect(page.locator(".viewer-bar button")).toHaveText(["Read aloud", "Source", "Wrap", "Copy", "Download", ""]);
     await sourceSwitch(page).click();
     await expect(rendered(page)).toBeVisible();
     await expect(page.locator(".viewer-wrap")).toBeHidden();
@@ -316,7 +316,7 @@ test.describe("an attached markdown file", { tag: "@keys" }, () => {
     await openText(page, "notes.txt", RELEASE_NOTES);
     await expect(rendered(page)).toHaveCount(0);
     await expect(sourceSwitch(page)).toHaveCount(0);
-    await expect(page.locator(".viewer-bar button")).toHaveText(["Wrap", "Copy", "Download", ""]);
+    await expect(page.locator(".viewer-bar button")).toHaveText(["Read aloud", "Wrap", "Copy", "Download", ""]);
   });
 });
 
@@ -332,5 +332,5 @@ test("on a phone every button of the markdown viewer's bar shows, and the name i
     expect(await page.locator(".viewer-name").evaluate((span) => span.scrollWidth > span.clientWidth)).toBe(true);
     if (view === "rendered") await sourceSwitch(page).click();
   }
-  await expect(page.locator(".viewer-bar button:visible")).toHaveCount(5);
+  await expect(page.locator(".viewer-bar button:visible")).toHaveCount(6);
 });
