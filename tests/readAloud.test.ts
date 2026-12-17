@@ -127,6 +127,12 @@ describe("the voice a reading picks", () => {
     expect(englishVoice(voices("fr-FR", "en-GB"))?.lang).toBe("en-GB");
   });
 
+  it("takes the device's default voice when it speaks English", () => {
+    const albert = { name: "Albert", lang: "en-US", default: false } as SpeechSynthesisVoice;
+    const samantha = { name: "Samantha", lang: "en-US", default: true } as SpeechSynthesisVoice;
+    expect(englishVoice([albert, samantha])).toBe(samantha);
+  });
+
   it("finds none in a list without English", () => {
     expect(englishVoice(voices("fr-FR", "de-DE"))).toBeUndefined();
   });

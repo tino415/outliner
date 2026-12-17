@@ -125,3 +125,4 @@ file that says so.
 116. [An item is read aloud by the browser's voice, in English](0116-an-item-is-read-aloud-by-the-browsers-voice-in-english.md)
 117. [A mermaid code node draws its diagram](0117-a-mermaid-code-node-draws-its-diagram.md) (extends 5 and 114, supersedes part of 100)
 118. [Copy link and Share are separate actions](0118-copy-link-and-share-are-separate-actions.md)
+119. [Read aloud picks an English voice and falls back to the default one](0119-read-aloud-picks-an-english-voice-and-falls-back-to-the-default.md) (supersedes part of 116)

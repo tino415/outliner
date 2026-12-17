@@ -231,6 +231,7 @@ export function pauseReading(): void {
 export function resumeReading(): void {
   if (!playing || !playing.paused) return;
   playing.paused = false;
+  if (playing.failure) playing.defaultVoice = false;
   playing.failure = null;
   keepScreenOn();
   changed();
@@ -285,7 +286,8 @@ function speakChunk(myTurn: number): void {
     return void startPart();
   }
   const utterance = new SpeechSynthesisUtterance(text);
-  if (!now.defaultVoice) inEnglish(utterance);
+  if (now.defaultVoice) inDefaultVoice(utterance);
+  else inEnglish(utterance);
   const next = () => {
     if (myTurn !== turn) return;
     now.chunk += 1;
@@ -297,7 +299,7 @@ function speakChunk(myTurn: number): void {
     if (myTurn !== turn) return;
     if (NO_SUCH_VOICE.has(event.error) && !now.defaultVoice) {
       now.defaultVoice = true;
-      return speakChunk(myTurn);
+      return speakChunk(++turn);
     }
     now.failure = event.error;
     pauseReading();
@@ -305,23 +307,30 @@ function speakChunk(myTurn: number): void {
   speechSynthesis.speak(utterance);
 }
 
-/** Errors of an utterance cut short, after which the next one can still be spoken. */
 const CUT_SHORT = new Set<SpeechSynthesisErrorCode>(["interrupted", "canceled"]);
-/** Errors of a device without the English voice, after which the reading goes on in its default voice; any other, such as `not-allowed`, pauses until Resume. */
 const NO_SUCH_VOICE = new Set<SpeechSynthesisErrorCode>(["language-unavailable", "voice-unavailable", "synthesis-failed"]);
 
 function inEnglish(utterance: SpeechSynthesisUtterance): void {
   const voice = englishVoice(speechSynthesis.getVoices());
-  utterance.lang = voice ? languageOf(voice) : "en-US";
-  if (voice) utterance.voice = voice;
+  utterance.lang = voice ? languageOf(voice) : US_ENGLISH;
+  if (voice && voice.lang !== US_ENGLISH) utterance.voice = voice;
 }
 
-/** US English first, then any English voice; Android names a language `en_US` where other browsers say `en-US`. */
+function inDefaultVoice(utterance: SpeechSynthesisUtterance): void {
+  const voice = speechSynthesis.getVoices().find((each) => each.default);
+  if (!voice) return;
+  utterance.voice = voice;
+  utterance.lang = languageOf(voice);
+}
+
+const US_ENGLISH = "en-US";
+
 export function englishVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const english = voices.filter((voice) => /^en(-|$)/i.test(languageOf(voice)));
-  return english.find((voice) => languageOf(voice).toLowerCase() === "en-us") ?? english[0];
+  return english.find((voice) => voice.default) ?? english.find((voice) => languageOf(voice).toLowerCase() === "en-us") ?? english[0];
 }
 
+/** Android names a language `en_US`. */
 function languageOf(voice: SpeechSynthesisVoice): string {
   return voice.lang.replace("_", "-");
 }
