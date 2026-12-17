@@ -209,11 +209,6 @@ function runPrefixedKeys(event: KeyboardEvent): void {
   runSequence(keys, event.target);
 }
 
-function runInViewer(keys: string): void {
-  const forViewer = bindingForKeys(keys, "global");
-  if (forViewer && reaches(forViewer.reach, "viewer")) forViewer.run();
-}
-
 function waitAfterKeys(keys: string): void {
   waitingInSequence = true;
   keysSoFar = keys;
@@ -229,7 +224,6 @@ function stopWaitingInSequence(): void {
 }
 
 function runSequence(keys: string, target: EventTarget | null): void {
-  if (focusTarget(target) === "viewer") return runInViewer(keys);
   const editor = editorOf(document.activeElement);
   const forItem = bindingForKeys(keys, "editor");
   if (forItem && editor) {

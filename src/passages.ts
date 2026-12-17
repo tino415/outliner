@@ -11,7 +11,7 @@ export interface TextRange {
   end: number;
 }
 
-/** The words selected from `start` to `end`, widened until they occur once; null when nothing but space is selected or more than LONGEST_PASSAGE characters are. */
+/** The words selected from `start` to `end`, widened until they occur once or would pass LONGEST_PASSAGE characters; null when nothing but space is selected or more than LONGEST_PASSAGE characters are. */
 export function passageAt(text: string, start: number, end: number): string | null {
   const spaced = collapsedSpaces(text);
   let from = firstAtOrAfter(spaced.origins, start);
@@ -21,8 +21,10 @@ export function passageAt(text: string, start: number, end: number): string | nu
   if (from === to || to - from > LONGEST_PASSAGE) return null;
   let wordAfterNext = true;
   while (occursMoreThanOnce(spaced.text, spaced.text.slice(from, to)) && (from > 0 || to < spaced.text.length)) {
-    if ((wordAfterNext && to < spaced.text.length) || from === 0) to = endOfWordAfter(spaced.text, to);
-    else from = startOfWordBefore(spaced.text, from);
+    const takesWordAfter = (wordAfterNext && to < spaced.text.length) || from === 0;
+    const widened = takesWordAfter ? { from, to: endOfWordAfter(spaced.text, to) } : { from: startOfWordBefore(spaced.text, from), to };
+    if (widened.to - widened.from > LONGEST_PASSAGE) break;
+    ({ from, to } = widened);
     wordAfterNext = !wordAfterNext;
   }
   return spaced.text.slice(from, to);
@@ -31,7 +33,7 @@ export function passageAt(text: string, start: number, end: number): string | nu
 /** Where in `text` the words of `passage` stand, when they stand there exactly once. */
 export function rangeOfPassage(text: string, passage: string): TextRange | null {
   const spaced = collapsedSpaces(text);
-  const words = collapsedSpaces(passage).text.trim();
+  const words = passage.replace(/\s+/g, " ").trim();
   const at = words ? spaced.text.indexOf(words) : -1;
   if (at === -1 || occursMoreThanOnce(spaced.text, words)) return null;
   return { start: spaced.origins[at], end: spaced.origins[at + words.length - 1] + 1 };

@@ -91,6 +91,7 @@ const annotation: NodeType = {
   rowClass: "annotation",
   bulletHtml: `<svg class="annotation-mark" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v9h-7l-3.5 3v-3h-2.5z"/></svg>`,
   ownKeys: ["on"],
+  fieldsAsWritten: true,
 };
 
 export const NODE_TYPES: readonly NodeType[] = [quote, query, code, annotation];

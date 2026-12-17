@@ -40,6 +40,14 @@ describe("the words a comment is about", () => {
     expect(passageAt(`${"a".repeat(500)} b`, 0, 500)).toBe("a".repeat(500));
   });
 
+  it("stop widening before they pass 500 characters, even when they still occur more than once", () => {
+    const section = `${"word ".repeat(150)}end.`;
+    const text = `${section} ${section}`;
+    const widened = passageAt(text, text.lastIndexOf("word"), text.lastIndexOf("word") + 4);
+    expect(widened!.length).toBeLessThanOrEqual(500);
+    expect(widened!.length).toBeGreaterThan(490);
+  });
+
   it("are none when only space is selected", () => {
     expect(selecting("one   two", "   ")).toBeNull();
   });

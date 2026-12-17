@@ -23,25 +23,26 @@ older build shows the comment as a plain row with two chips.
 A comment stores its words, never a position. A run of whitespace is kept
 as one space and matched the same way. Words that occur more than once in
 the text shown are widened by whole neighbouring words, the word after
-first and then the word before in turns, until they occur once. A
-selection over 500 characters is refused.
+first and then the word before in turns, until they occur once or would
+pass 500 characters. A selection over 500 characters is refused.
 
 While words are selected, a strip at the bottom of the viewer offers
 Annotate, also on Ctrl or Cmd J then E. It turns into a field under the
 words; Enter or Save keeps the comment, Esc, Back or Cancel drops it and
 leaves the file open. The words of every open comment are marked whenever
-the file opens, in the rendered view and the source alike; a tap on one
-shows its comment with Resolve, which completes it, and Zoom in, which
-closes the file and opens the comment as the page. A completed comment is
-not marked.
+the file opens, where they are found in the view shown, rendered or
+source; a tap on one shows its comment with Resolve, which completes it,
+and Zoom in, which closes the file and opens the comment as the page. A
+completed comment is not marked.
 
 ## Consequences
 
-A comment whose words are no longer in the file, or are found more than
-once, shows no mark; it stays in the outline, where it is edited and
-reopened like any item. An HTML attachment and the item's own text take no
-comments: the first opens in a sandboxed frame, the second has its own
-editor.
+A comment shows no mark where its words are not found once in the view
+shown: words chosen in the source across markdown markers are not in the
+rendered view, and words widened up to the limit may still occur twice.
+The comment stays in the outline, where it is edited and reopened like any
+item. An HTML attachment and the item's own text take no comments: the
+first opens in a sandboxed frame, the second has its own editor.
 
 Rejected: a store beside the outline, which needs its own model, sync and
 server change; a number for the occurrence, which an agent cannot read and

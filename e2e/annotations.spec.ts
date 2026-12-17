@@ -156,6 +156,30 @@ test.describe("a comment on an attached file", { tag: "@phone" }, () => {
     await expect(page.locator(".viewer")).toHaveCount(0);
   });
 
+  test("the close button while writing closes the file and leaves no step of it in Back", async ({ page, isMobile }) => {
+    await openFile(page, "plan.md", PLAN, isMobile);
+    await select(page, "retried three times");
+    await choose(strip(page).getByRole("button", { name: /Annotate/ }), isMobile);
+    await closeViewer(page, isMobile);
+
+    await expect.poll(() => page.evaluate(() => history.state?.viewer ?? null)).toBeNull();
+    await reopen(page, "plan.md", isMobile);
+    await page.goBack();
+    await expect(page.locator(".viewer")).toHaveCount(0);
+  });
+
+  test("a tap on a highlight while writing keeps the comment being written", async ({ page, isMobile }) => {
+    await openFile(page, "plan.md", PLAN, isMobile);
+    await comment(page, "newest edit", "Whose clock?", isMobile);
+    await select(page, "retried three times");
+    await choose(strip(page).getByRole("button", { name: /Annotate/ }), isMobile);
+    await page.locator(".annotation-input").fill("half written");
+    await choose(page.locator(".viewer-markdown mark", { hasText: "newest edit" }), isMobile);
+
+    await expect(page.locator(".annotation-input")).toHaveValue("half written");
+    await expect(strip(page).locator(".annotation-passage")).toHaveText("“retried three times”");
+  });
+
   test("a selection over 500 characters is refused with a toast", async ({ page, isMobile }) => {
     await openFile(page, "plan.md", PLAN, isMobile);
     await select(page, "lorem ipsum", 501);
@@ -196,5 +220,17 @@ test("Ctrl or Cmd J then E starts a comment on the selected words, and Enter kee
 
   await expect.poll(() => storedComments(page)).toMatchObject([{ text: "Why three?", properties: { type: "annotation", on: "retried three times" } }]);
   await expect(page.locator(".viewer-markdown mark")).toHaveText("retried three times");
+  await expect(page.locator(".viewer")).toHaveCount(1);
+});
+
+test("Ctrl or Cmd J then E in a file that takes no comments says where it works", async ({ page }) => {
+  const picture = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+  await openWithFiles(page, `report\n  ![dot.png](att:${hashOf(picture)})`, [picture]);
+  await page.locator(".item.attachment .att-image").dispatchEvent("click");
+  await expect(page.locator(".viewer img")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+j");
+  await page.keyboard.press("e");
+
+  await expect(page.locator("#toast")).toHaveText("Annotate works in an open markdown or text file");
   await expect(page.locator(".viewer")).toHaveCount(1);
 });

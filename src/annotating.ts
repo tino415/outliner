@@ -47,7 +47,9 @@ let annotateInOpenViewer: (() => boolean) | null = null;
 
 /** The Annotate command: starts a comment on the words selected in the open file. */
 export function annotateSelection(): boolean {
-  return annotateInOpenViewer?.() ?? false;
+  if (annotateInOpenViewer) return annotateInOpenViewer();
+  toast(`${ANNOTATE} works in an open markdown or text file`);
+  return true;
 }
 
 /** Lets the open viewer take comments on the file of `itemId`; returns what undoes it when the viewer closes. */
@@ -94,6 +96,10 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
     if (shown.kind !== "field") return;
     const text = strip.querySelector<HTMLInputElement>(".annotation-input")!.value.trim();
     if (!text) return;
+    if (!doc().items[itemId]) {
+      toast("This file is no longer in the outline");
+      return closeField();
+    }
     const created = insertChild(doc(), itemId, newChildIndex(doc(), itemId), text);
     if (created.id !== itemId) commitAndRender(setFlags(created.doc, created.id, { properties: { type: "annotation", on: shown.passage } }), null);
     closeField();
@@ -131,7 +137,7 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
   };
 
   const onTap = (event: MouseEvent) => {
-    if (getSelection()?.isCollapsed === false) return;
+    if (shown.kind === "field" || getSelection()?.isCollapsed === false) return;
     const ids = annotationsAt(event.target);
     if (ids.length > 0) {
       shown = { kind: "comments", ids };

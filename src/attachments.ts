@@ -458,12 +458,10 @@ function dataUrlOf(blob: Blob): Promise<string> {
   });
 }
 
-let viewersOpened = 0;
-
 /** Back closes the viewer, unless it only leaves a step the viewer pushed on top of its own, such as a comment being written. */
 function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => {}): () => void {
   document.body.append(viewer);
-  const opened = ++viewersOpened;
+  const opened = `${Date.now()}-${Math.random()}`;
   history.pushState({ viewer: opened }, "");
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -482,8 +480,9 @@ function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => 
     if (history.state?.viewer !== opened) remove();
   };
   const closeAndGoBack = () => {
+    const stepsOnTop = history.state?.viewer === opened && history.state.annotating ? 1 : 0;
     remove();
-    history.back();
+    history.go(-1 - stepsOnTop);
   };
   document.addEventListener("keydown", closeOnEscape, true);
   window.addEventListener("popstate", removeUnlessStillOpened);
