@@ -62,7 +62,7 @@ function fillDiagram(drawable: HTMLElement): void {
   if (shownKeys.get(drawable) === key) return;
   shownKeys.set(drawable, key);
   if (code.trim() === "") return show(drawable, null);
-  const cached = drawings.get(key);
+  const cached = keptDrawing(key);
   if (cached) return show(drawable, cached);
   void drawDiagram(code, theme).then((drawing) => {
     if (shownKeys.get(drawable) !== key) return;
@@ -77,12 +77,15 @@ function show(drawable: HTMLElement, drawing: Drawing | null): void {
   if (drawing === null) return box.replaceChildren();
   if ("svg" in drawing) showAtNaturalWidth(box, drawing.svg);
   else if ("error" in drawing) box.innerHTML = `<div class="diagram-error">${escape(drawing.error)}</div>`;
-  else box.innerHTML = `<div class="diagram-offline">The diagram draws once the app is online</div>`;
+  else box.innerHTML = `<div class="diagram-offline">Offline: the diagram draws next time the app opens online</div>`;
 }
 
-/** Mermaid sizes a drawing to the width of its box; at its own width a wide one scrolls as wide code does. */
+/**
+ * Mermaid sizes a drawing to the width of its box; at its own width a wide one scrolls as wide code does.
+ * Each box gets ids of its own, since an arrowhead's url(#id) finds the first copy, which may be hidden.
+ */
 function showAtNaturalWidth(box: HTMLElement, svg: string): void {
-  box.innerHTML = svg;
+  box.innerHTML = svg.replace(DRAWING_ID, nextDrawingId());
   const drawing = box.querySelector("svg");
   const width = drawing?.viewBox.baseVal?.width;
   if (drawing && width) drawing.style.width = `${width}px`;
@@ -102,25 +105,56 @@ const drawings = new Map<string, Drawing>();
 
 export async function drawDiagram(code: string, theme: DiagramTheme): Promise<Drawing> {
   const key = drawingKey(code, theme);
-  const kept = drawings.get(key);
+  const kept = keptDrawing(key);
   if (kept) return kept;
   const mermaid = await loadMermaid();
   if (!mermaid) return { offline: true };
-  const drawing = await drawWith(mermaid, code, theme);
-  keep(key, drawing);
+  const drawing = await oneAtATime(() => drawWith(mermaid, code, theme));
+  if (!("offline" in drawing)) keep(key, drawing);
   return drawing;
 }
 
-async function drawWith(mermaid: Mermaid, code: string, theme: DiagramTheme): Promise<Drawing> {
+/** The id Mermaid writes on a drawing and as the prefix of every id inside it, replaced by one of the box's own when shown. */
+const DRAWN_AS = "outliner-diagram-0";
+const DRAWING_ID = new RegExp(`\\b${DRAWN_AS}(?!\\d)`, "g");
+
+let drawingIds = 0;
+
+function nextDrawingId(): string {
+  drawingIds += 1;
+  return `outliner-diagram-${drawingIds}`;
+}
+
+/** Every drawing is made with the same id, so Mermaid draws one at a time. */
+function oneAtATime(draw: () => Promise<Drawing>): Promise<Drawing> {
+  const drawing = drawingsBefore.then(draw);
+  drawingsBefore = drawing;
+  return drawing;
+}
+
+let drawingsBefore: Promise<unknown> = Promise.resolve();
+
+/** Only Mermaid's verdict on the code is kept; a part of Mermaid that could not be fetched is tried again. */
+async function drawWith(mermaid: MermaidModule, code: string, theme: DiagramTheme): Promise<Drawing> {
   try {
-    const { svg } = await mermaid.render(`diagram-${++drawingsMade}`, code, { config: { theme: theme === "dark" ? "dark" : "default", securityLevel: "strict" } });
+    const { svg } = await mermaid.default.render(DRAWN_AS, code, { config: { theme: theme === "dark" ? "dark" : "default", securityLevel: "strict" } });
     return { svg };
   } catch (error) {
+    if (isFailedFetch(error) || (error instanceof mermaid.MermaidError && (error.code === "NOT_LOADED" || isFailedFetch(error.cause)))) return { offline: true };
     return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 
-let drawingsMade = 0;
+/** Every engine fails a module it cannot fetch with a TypeError naming a module. */
+function isFailedFetch(error: unknown): boolean {
+  return error instanceof TypeError && /module/i.test(error.message);
+}
+
+function keptDrawing(key: string): Drawing | undefined {
+  const drawing = drawings.get(key);
+  if (drawing) keep(key, drawing);
+  return drawing;
+}
 
 function keep(key: string, drawing: Drawing): void {
   drawings.delete(key);
@@ -128,14 +162,14 @@ function keep(key: string, drawing: Drawing): void {
   if (drawings.size > KEPT_DRAWINGS) drawings.delete(drawings.keys().next().value!);
 }
 
-type Mermaid = typeof import("mermaid").default;
+type MermaidModule = typeof import("mermaid");
 
-let loading: Promise<Mermaid | null> | null = null;
+let loading: Promise<MermaidModule | null> | null = null;
 
 /** Mermaid, or null while it cannot be fetched; a failed fetch is tried again on the next drawing. */
-function loadMermaid(): Promise<Mermaid | null> {
+function loadMermaid(): Promise<MermaidModule | null> {
   loading ??= import("mermaid").then(
-    (module) => module.default,
+    (module) => module,
     () => {
       loading = null;
       return null;

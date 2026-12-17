@@ -18,13 +18,15 @@ function serviceWorker(): Plugin {
       const hash = createHash("sha256");
       for (const file of files) hash.update(file).update(readFileSync(join(dir, file)));
       const template = readFileSync("src/sw.template.js", "utf8");
-      const precache = [".", ...files.filter((file) => file !== "index.html" && !file.startsWith(MERMAID_DIR))];
+      const mermaid = files.filter((file) => file.startsWith(MERMAID_DIR));
+      const precache = [".", ...files.filter((file) => file !== "index.html" && !mermaid.includes(file))];
       writeFileSync(
         join(dir, "sw.js"),
         template
           .replace("__VERSION__", hash.digest("hex").slice(0, 12))
           .replace("__PRECACHE__", JSON.stringify(precache))
           .replace("__MERMAID_DIR__", MERMAID_DIR)
+          .replace("__MERMAID_FILES__", JSON.stringify(mermaid))
           .replace("__MERMAID_VERSION__", mermaidVersion()),
       );
     },

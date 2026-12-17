@@ -85,7 +85,7 @@ test("a diagram drawn once draws again when the app restarts offline", async ({ 
   await expect(page.locator(".drawable .diagram svg")).toBeVisible();
 });
 
-test("offline before any diagram was drawn, the code shows with a line saying it draws once online", async ({ page, context }) => {
+test("offline before any diagram was drawn, the code shows with a line saying it draws when the app opens online", async ({ page, context }) => {
   await freshOutline(page, "First");
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await context.setOffline(true);
@@ -96,7 +96,7 @@ test("offline before any diagram was drawn, the code shows with a line saying it
   await page.keyboard.type("graph TD");
   await page.keyboard.press("Enter");
   await page.keyboard.type("A --> B");
-  await expect(page.locator(".drawable .diagram-offline")).toHaveText("The diagram draws once the app is online");
+  await expect(page.locator(".drawable .diagram-offline")).toHaveText("Offline: the diagram draws next time the app opens online");
   await expect(page.locator(".drawable .note.code")).toHaveText("graph TD\nA --> B");
 });
 

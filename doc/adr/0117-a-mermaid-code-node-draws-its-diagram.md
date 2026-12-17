@@ -35,9 +35,13 @@ typing. Leaving the editor shows the drawing alone. The code stays in the
 row while the drawing shows, clipped to one pixel, so the arrow keys still
 reach it.
 
-**A mistake leaves the code shown, with Mermaid's message under it.** With
-no Mermaid on the device and no network, the code shows with a muted line
-saying the diagram draws once the app is online.
+**A mistake leaves the code shown, with Mermaid's message under it.** Only
+Mermaid's verdict on the code is kept. When a part of Mermaid cannot be
+fetched, Mermaid itself or the part for one diagram type, the code shows
+with a muted line saying the diagram draws next time the app opens online,
+and nothing is kept. Chrome and Safari keep a failed module fetch for the
+life of the page, so only a reopened app draws it there; Firefox fetches
+again, and the app tries again when the device comes online.
 
 **A markdown attachment draws its mermaid blocks the same way**, with the
 same loader and the same error look; a block whose drawing fails keeps its
@@ -48,7 +52,8 @@ fetched the first time a device draws a diagram.** Its chunks are built
 under `assets/mermaid/` and left out of the precache. The service worker
 caches a file there on its first fetch, in a cache named by Mermaid's
 version that activation keeps, so a release that does not change Mermaid
-does not fetch it again. A device that never shows a diagram never
+does not fetch it again. Activation drops the files of that cache that the
+new build does not list. A device that never shows a diagram never
 downloads it. The first drawing made on the very first visit, before the
 service worker controls the page, is not cached; the next one is.
 
@@ -56,8 +61,10 @@ service worker controls the page, is not cached; the next one is.
 diagram runs no script and its click handlers are off. It follows the light
 or dark theme and is redrawn when the theme changes. A drawing is kept by
 its code and theme, so a rebuilt row fills from memory without running
-Mermaid. Drawings fill their boxes without a history commit. A wide drawing
-keeps its own width and scrolls sideways inside its box, as wide code does.
+Mermaid; each box gets ids of its own, since a second copy of a drawing
+would take its arrowheads from the first. Drawings fill their boxes without
+a history commit. A wide drawing keeps its own width and scrolls sideways
+inside its box, as wide code does.
 
 ## Consequences
 

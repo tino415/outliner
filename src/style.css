@@ -2039,9 +2039,10 @@ body:has(.page.with-board) {
 }
 
 /* A drawn diagram hides its code until the code is focused, which leaves it focusable from the keyboard. */
-.drawable.drawn > .note.diagram-code:not(:focus) {
+.code-wrap.drawable.drawn > .note.code.diagram-code:not(:focus) {
   position: absolute;
   width: 1px;
+  min-width: 0;
   height: 1px;
   padding: 0;
   overflow: hidden;
@@ -2060,6 +2061,9 @@ body:has(.page.with-board) {
   border-radius: 8px;
   background: var(--code-bg);
   overflow-x: auto;
+}
+
+.code-wrap.drawable.drawn > .diagram {
   cursor: pointer;
 }
 

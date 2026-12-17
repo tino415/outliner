@@ -46,6 +46,7 @@ export function bindChrome(): void {
   window.addEventListener("hashchange", showZoomOfNewHash);
   window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppearance);
+  window.addEventListener("online", () => fillDiagrams(document.body));
 
   ui.addItem.addEventListener("click", () => {
     const created = insertShownChild(doc(), state.zoom, newChildIndex(doc(), state.zoom));

@@ -1,6 +1,7 @@
 const CACHE = "outliner-lab-__VERSION__";
 const PRECACHE = __PRECACHE__;
 const MERMAID_DIR = "__MERMAID_DIR__";
+const MERMAID_FILES = __MERMAID_FILES__;
 const MERMAID_CACHE = "outliner-mermaid-__MERMAID_VERSION__";
 
 self.addEventListener("install", (event) => {
@@ -17,6 +18,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== MERMAID_CACHE).map((key) => caches.delete(key))))
+      .then(dropMermaidFilesOfOtherBuilds)
       .then(() => self.clients.claim()),
   );
 });
@@ -34,6 +36,13 @@ self.addEventListener("fetch", (event) => {
 
 function isMermaid(request) {
   return new URL(request.url).pathname.startsWith(new URL(MERMAID_DIR, self.registration.scope).pathname);
+}
+
+async function dropMermaidFilesOfOtherBuilds() {
+  const cache = await caches.open(MERMAID_CACHE);
+  const current = new Set(MERMAID_FILES.map((file) => new URL(file, self.registration.scope).href));
+  const requests = await cache.keys();
+  await Promise.all(requests.filter((request) => !current.has(request.url)).map((request) => cache.delete(request)));
 }
 
 async function cachedOnFirstFetch(request) {

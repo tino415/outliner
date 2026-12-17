@@ -186,6 +186,7 @@ export function bindEditorEvents(): void {
 
   document.addEventListener("mousedown", (event) => {
     const target = event.target as HTMLElement;
+    if (pressesDrawingOfFocusedCode(target)) return event.preventDefault();
     const editor = editorOf(target);
     const clickedRow = editor && inSelectableRows(editor) && !isNoteEditor(editor) ? editor : null;
     if (event.shiftKey && clickedRow && shiftClickRow(clickedRow)) return event.preventDefault();
@@ -474,8 +475,15 @@ function drawableOf(editor: HTMLElement): HTMLElement | null {
   return editor.classList.contains("diagram-code") ? editor.parentElement : null;
 }
 
+/** A press on the drawing under open code would take the focus, hide the code and move the drawing under the pointer. */
+function pressesDrawingOfFocusedCode(target: HTMLElement): boolean {
+  const code = target.closest(".code-wrap.drawable > .diagram")?.parentElement?.querySelector(":scope > .diagram-code");
+  return Boolean(code) && code === document.activeElement;
+}
+
 /** A click on a drawing shows its code, with the caret at its end. */
 function openDrawnCode(editor: HTMLElement): void {
+  if (document.activeElement === editor) return;
   editor.focus({ preventScroll: true });
   select(editor, (editor.textContent ?? "").length);
 }
