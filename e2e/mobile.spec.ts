@@ -140,6 +140,7 @@ test("the item menu stays open after a real long press ends, and its actions lea
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(300);
   await expect(page.locator("#item-menu")).toBeVisible();
+  await page.getByRole("button", { name: "More actions" }).tap();
   await page.locator('[data-item-action="delete"]').tap();
   await expectOutline(page, "other");
   await expect(page.locator("#toolbar")).toBeHidden();
@@ -287,8 +288,8 @@ test.describe("menus on a short screen", { tag: "@touch" }, () => {
     await reachable(page, "#build-info");
   });
 
-  test("the item menu scrolls to its last action", async ({ page }) => {
-    await freshOutline(page, "a");
+  test("the item menu keeps Back visible while scrolling to Delete and resets on reopen", async ({ page }) => {
+    await freshOutline(page, "a\nb | a note");
     const bullet = row(page, "a").locator(".bullet");
     const box = (await bullet.boundingBox())!;
     const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, pointerType: "touch", pointerId: 7, isPrimary: true, button: 0 };
@@ -297,7 +298,27 @@ test.describe("menus on a short screen", { tag: "@touch" }, () => {
     await bullet.dispatchEvent("pointerup", at);
     await expect(page.locator("#item-menu")).toBeVisible();
     await reachable(page, "#item-menu-title");
+    const menu = page.locator("#item-menu");
+    const more = menu.getByRole("button", { name: "More actions" });
+    await expect(menu.locator('[data-item-action="delete"]')).toBeHidden();
+    await more.tap();
+    const back = menu.getByRole("button", { name: "Back" });
+    await expect(back).toBeFocused();
+    const boxAfter = (await menu.boundingBox())!;
+    expect(boxAfter.height).toBeLessThanOrEqual(336);
+    expect(boxAfter.x + boxAfter.width / 2).toBeCloseTo(206);
+    await expect(menu.locator('[data-item-action="delete"]')).not.toBeInViewport();
     await reachable(page, '[data-item-action="delete"]');
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await back.tap();
+    await expect(more).toBeFocused();
+    await more.tap();
+    await page.touchscreen.tap(3, 3);
+    await expect(menu).toBeHidden();
+    await row(page, "b").locator(".bullet").click({ button: "right" });
+    await expect(menu.getByRole("button", { name: "Zoom in" })).toBeFocused();
+    await expect(menu.getByRole("button", { name: "Edit note" })).toBeVisible();
+    await expect(back).toBeHidden();
   });
 });
 

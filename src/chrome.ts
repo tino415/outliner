@@ -8,7 +8,7 @@ import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canTakeType, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
 import { clearSelection, copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, keepingTheMark, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount, selectionActions } from "./selection";
-import { copyLink, copyLinkToPage } from "./links";
+import { canShare, copyLink, copyLinkToPage, shareLink } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
 import { bindColumnCells, toggleColumnView } from "./columns";
@@ -503,7 +503,8 @@ function openItemMenuOnTheMark(button: HTMLElement): void {
     if (!state.selection && focusLeftWith(menu) && doc().items[id]) markItem(id, { scroll: false });
   };
   menu.addEventListener("toggle", markAgain);
-  openItemMenu(id, button, true);
+  const bullet = textEditorFor(id)?.closest(".row")?.querySelector<HTMLElement>(".bullet");
+  openItemMenu(id, bullet ?? button, true);
 }
 
 /** Nothing took the focus while the menu was open: it is on the page, or still on the closing menu. */
@@ -613,6 +614,7 @@ function keepToolbarAboveKeyboard(): void {
 
 let menuItem: ItemId | null = null;
 let menuOpenedByTouch = false;
+let menuAnchor: DOMRect;
 
 export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean): void {
   menuItem = id;
@@ -636,18 +638,34 @@ export function openItemMenu(id: ItemId, anchor: HTMLElement, byTouch: boolean):
   for (const entry of menu.querySelectorAll<HTMLElement>('[data-item-action^="column-"]')) entry.hidden = !isCard(id);
   menu.querySelector<HTMLElement>('[data-item-action="insert"]')!.hidden = !canInsertFromList(id);
   menu.querySelector<HTMLElement>('[data-item-action="read-aloud"]')!.hidden = !canReadAloud();
+  menu.querySelector<HTMLElement>('[data-item-action="share"]')!.hidden = !canShare();
   fillSendToColumns(menu, id);
+  menu.dataset.level = "main";
+  menuAnchor = anchor.getBoundingClientRect();
   menu.showPopover();
-  const rect = anchor.getBoundingClientRect();
+  menu.querySelector<HTMLElement>(".item-menu-list")!.scrollTop = 0;
+  positionItemMenu(menu);
+  menu.querySelector<HTMLElement>("[data-item-action]")!.focus();
+}
+
+function positionItemMenu(menu: HTMLElement): void {
+  const rect = menuAnchor;
   const height = menu.offsetHeight;
+  if (matchMedia("(pointer: coarse)").matches) {
+    const width = menu.offsetWidth;
+    const left = rect.left > window.innerWidth - rect.right ? rect.left - width - 8 : rect.right + 8;
+    menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - height - 8))}px`;
+    return;
+  }
   const fitsBelow = rect.bottom + 4 + height < window.innerHeight;
   menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${fitsBelow ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
-  menu.querySelector<HTMLElement>("[data-item-action]")!.focus();
 }
 
 function fillSendToColumns(menu: HTMLElement, card: ItemId): void {
   const columns = isCard(card) ? otherColumns(card) : [];
+  menu.querySelector<HTMLElement>('[data-open-group="columns"]')!.hidden = !columns.length;
   menu.querySelector<HTMLElement>("[data-send-to-columns]")!.innerHTML = columns
     .map((column) => {
       const name = itemLabel(doc().items[column].text, 40) || "Untitled";
@@ -674,6 +692,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
   property: (c) => actions.setProperty(c),
   private: (c) => actions.makePrivate(c),
   "copy-link": (c) => copyLink(c.id),
+  share: (c) => void shareLink(c.id),
   copy: (c) => {
     copyItems([c.id]);
     toast("Copied as text");
@@ -685,10 +704,31 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
 const itemActionsThatType = new Set(["note", "move", "property", "insert"]);
 
 function bindItemMenu(): void {
-  $("item-menu").addEventListener("click", (event) => {
+  const menu = $("item-menu");
+  const back = menu.querySelector<HTMLElement>("[data-menu-back]")!;
+  const list = menu.querySelector<HTMLElement>(".item-menu-list")!;
+  const showLevel = (level: string, focus: HTMLElement) => {
+    menu.dataset.level = level;
+    list.scrollTop = 0;
+    positionItemMenu(menu);
+    focus.focus();
+  };
+  const goBack = () => showLevel("main", menu.querySelector<HTMLElement>(`[data-open-group="${menu.dataset.level}"]`)!);
+  back.addEventListener("click", goBack);
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || menu.dataset.level === "main") return;
+    event.preventDefault();
+    goBack();
+  });
+  window.addEventListener("resize", () => {
+    if (menu.matches(":popover-open")) positionItemMenu(menu);
+  });
+  menu.addEventListener("click", (event) => {
+    const group = (event.target as Element).closest<HTMLElement>("[data-open-group]");
+    if (group) return showLevel(group.dataset.openGroup!, back);
     const column = (event.target as Element).closest<HTMLElement>("[data-send-to]")?.dataset.sendTo;
     if (column && menuItem && doc().items[menuItem]) {
-      $("item-menu").hidePopover();
+      menu.hidePopover();
       sendToColumn(menuItem, column);
       if (menuOpenedByTouch) editorOf(document.activeElement)?.blur();
       return;
@@ -696,7 +736,7 @@ function bindItemMenu(): void {
     const action = (event.target as Element).closest<HTMLElement>("[data-item-action]")?.dataset.itemAction;
     const editor = menuItem && doc().items[menuItem] ? textEditorFor(menuItem) : null;
     if (!action || !editor) return;
-    $("item-menu").hidePopover();
+    menu.hidePopover();
     itemActions[action](editorContext(editor));
     if (menuOpenedByTouch && !itemActionsThatType.has(action)) editorOf(document.activeElement)?.blur();
   });

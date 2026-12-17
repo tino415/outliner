@@ -42,6 +42,7 @@ test.describe("reading an item aloud", { tag: "@phone" }, () => {
     await fakeVoice(page);
     await freshOutline(page, "Trip\n  Book the train\n  Pack\nHome");
     await openItemMenu(page, "Trip", isMobile);
+    if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
     await choose(page.locator("#item-menu").getByRole("button", { name: "Read aloud" }), isMobile);
   });
 

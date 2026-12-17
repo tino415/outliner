@@ -123,31 +123,41 @@
     </div>
 
     <div class="menu item-menu" id="item-menu" popover>
-      <div class="item-menu-title" id="item-menu-title"></div>
-      <div class="menu-section">
-        <button type="button" class="menu-item" data-item-action="zoom"><span>Zoom in</span></button>
-        <button type="button" class="menu-item" data-item-action="fold"><span>Collapse</span></button>
-        <button type="button" class="menu-item" data-item-action="collapse-inside"><span>Collapse everything inside</span></button>
-        <button type="button" class="menu-item" data-item-action="expand-inside"><span>Expand everything inside</span></button>
-        <button type="button" class="menu-item" data-item-action="note"><span>Add a note</span></button>
-        <button type="button" class="menu-item" data-item-action="complete"><span>Complete</span></button>
-        <button type="button" class="menu-item" data-item-action="quote"><span>Quote</span></button>
-        <button type="button" class="menu-item" data-item-action="query"><span>Query</span></button>
-        <button type="button" class="menu-item" data-item-action="insert"><span>Insert from a list…</span></button>
-        <button type="button" class="menu-item" data-item-action="duplicate"><span>Duplicate</span></button>
-        <button type="button" class="menu-item" data-item-action="column-right"><span>To the column on the right</span></button>
-        <button type="button" class="menu-item" data-item-action="column-left"><span>To the column on the left</span></button>
-        <div data-send-to-columns></div>
-        <button type="button" class="menu-item" data-item-action="move"><span>Move to…</span></button>
-        <button type="button" class="menu-item" data-item-action="property"><span>Set a property…</span></button>
-        <button type="button" class="menu-item" data-item-action="attach"><span>Attach a file…</span></button>
-        <button type="button" class="menu-item" data-item-action="private"><span>Encrypt…</span></button>
-        <button type="button" class="menu-item" data-item-action="copy-link"><span>Copy link</span></button>
-        <button type="button" class="menu-item" data-item-action="copy"><span>Copy as text</span></button>
-        <button type="button" class="menu-item" data-item-action="read-aloud"><span>Read aloud</span></button>
+      <div class="item-menu-heading">
+        <button type="button" class="menu-item" data-menu-back>Back</button>
+        <div class="item-menu-title" id="item-menu-title"></div>
       </div>
-      <div class="menu-section">
-        <button type="button" class="menu-item danger" data-item-action="delete"><span>Delete</span></button>
+      <div class="item-menu-list">
+        <div class="menu-section">
+          <button type="button" class="menu-item" data-item-action="zoom" data-level="main"><span>Zoom in</span></button>
+          <button type="button" class="menu-item" data-item-action="fold" data-level="main"><span>Collapse</span></button>
+          <button type="button" class="menu-item" data-item-action="collapse-inside" data-level="more"><span>Collapse everything inside</span></button>
+          <button type="button" class="menu-item" data-item-action="expand-inside" data-level="more"><span>Expand everything inside</span></button>
+          <button type="button" class="menu-item" data-item-action="note" data-level="main"><span>Add a note</span></button>
+          <button type="button" class="menu-item" data-item-action="complete" data-level="main"><span>Complete</span></button>
+          <button type="button" class="menu-item" data-open-group="columns" data-level="main">Send to column</button>
+          <button type="button" class="menu-item" data-item-action="quote" data-level="more"><span>Quote</span></button>
+          <button type="button" class="menu-item" data-item-action="query" data-level="more"><span>Query</span></button>
+          <button type="button" class="menu-item" data-item-action="insert" data-level="more"><span>Insert from a list…</span></button>
+          <button type="button" class="menu-item" data-item-action="duplicate" data-level="more"><span>Duplicate</span></button>
+          <button type="button" class="menu-item" data-item-action="column-right" data-level="columns"><span>To the column on the right</span></button>
+          <button type="button" class="menu-item" data-item-action="column-left" data-level="columns"><span>To the column on the left</span></button>
+          <div data-send-to-columns data-level="columns"></div>
+          <button type="button" class="menu-item" data-item-action="move" data-level="more"><span>Move to…</span></button>
+          <button type="button" class="menu-item" data-item-action="property" data-level="more"><span>Set a property…</span></button>
+          <button type="button" class="menu-item" data-item-action="attach" data-level="more"><span>Attach a file…</span></button>
+          <button type="button" class="menu-item" data-item-action="private" data-level="more"><span>Encrypt…</span></button>
+          <div class="item-links" data-level="main">
+            <button type="button" class="menu-item" data-item-action="copy-link"><span>Copy link</span></button>
+            <button type="button" class="menu-item" data-item-action="share" hidden>Share</button>
+          </div>
+          <button type="button" class="menu-item" data-open-group="more" data-level="main">More actions</button>
+          <button type="button" class="menu-item" data-item-action="copy" data-level="more"><span>Copy as text</span></button>
+          <button type="button" class="menu-item" data-item-action="read-aloud" data-level="more"><span>Read aloud</span></button>
+        </div>
+        <div class="menu-section" data-level="more">
+          <button type="button" class="menu-item danger" data-item-action="delete"><span>Delete</span></button>
+        </div>
       </div>
     </div>
 

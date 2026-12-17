@@ -83,7 +83,7 @@ test("Ctrl-Shift-. collapses everything inside the item, and expands it all once
   expect((await caret(page)).text).toBe("parent");
 });
 
-test("the palette and the item menu collapse and expand everything inside, where there is more than one level", { tag: "@phone" }, async ({ page }) => {
+test("the palette and the item menu collapse and expand everything inside, where there is more than one level", { tag: "@phone" }, async ({ page, isMobile }) => {
   await freshOutline(page, "parent\n  child\n    grandchild\nother\n  only child");
   await clickEnd(page, "parent");
   await page.keyboard.press("ControlOrMeta+k");
@@ -93,11 +93,13 @@ test("the palette and the item menu collapse and expand everything inside, where
   await expectOutline(page, "parent\nother\n  only child");
 
   await row(page, "parent").locator(".bullet").click({ button: "right" });
+  if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
   await page.locator("#item-menu").getByRole("button", { name: "Expand everything inside" }).click();
   await expectOutline(page, "parent\n  child\n    grandchild\nother\n  only child");
 
   await row(page, "other").locator(".bullet").click({ button: "right" });
   await expect(page.locator("#item-menu").getByRole("button", { name: "Collapse", exact: true })).toBeVisible();
+  if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
   await expect(page.locator("#item-menu").getByRole("button", { name: "Collapse everything inside" })).toBeHidden();
   await expect(page.locator("#item-menu").getByRole("button", { name: "Expand everything inside" })).toBeHidden();
 });
