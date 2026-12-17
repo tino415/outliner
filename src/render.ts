@@ -12,6 +12,7 @@ import { escape, itemLabel, renderCode, renderInline, renderItemText, renderNote
 import { NODE_TYPES, NodeType, typeOf } from "./nodeTypes";
 import { CodeNode, lineCountLabel, shownLanguage } from "./codeNodes";
 import { codeShownFor, noteEditorHtml, shownNote } from "./noteEditor";
+import { fillDiagrams, forgetDiagram, isDiagram } from "./diagrams";
 import { isSealed } from "./notes";
 import { countLabel } from "./counts";
 import { pluginsMayHaveChanged } from "./pluginHost";
@@ -79,6 +80,7 @@ export function render(request: FocusRequest): void {
   highlightMatches();
   paintSelection();
   paintReading();
+  fillDiagrams(ui.page);
   placeMap(map);
   placeSidewaysPage(sideways);
   shareColumnsHeadHeight();
@@ -113,6 +115,11 @@ function renderTitleNoteAs(code: CodeNode | null): void {
   ui.titleLanguage.hidden = code === null;
   ui.titleLanguage.textContent = code ? shownLanguage(code) : "";
   if (wasCode !== (code !== null)) ui.titleNote.innerHTML = "";
+  const diagram = code !== null && isDiagram(code);
+  ui.titleNote.classList.toggle("diagram-code", diagram);
+  const wrap = ui.titleNote.parentElement!;
+  if (!diagram && wrap.classList.contains("drawable")) forgetDiagram(wrap);
+  wrap.classList.toggle("drawable", diagram);
 }
 
 function renderBacklinks(): void {

@@ -25,6 +25,7 @@ import { bindPlugins, openPlugins, pluginCommands, pluginTarget } from "./plugin
 import { typeOf } from "./nodeTypes";
 import { bindReadingBar, readItemAloud } from "./readingBar";
 import { canReadAloud } from "./readAloud";
+import { fillDiagrams } from "./diagrams";
 
 export function bindChrome(): void {
   bindSearchBox();
@@ -45,6 +46,7 @@ export function bindChrome(): void {
   window.addEventListener("hashchange", showZoomOfNewHash);
   window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyAppearance);
+  window.addEventListener("online", () => fillDiagrams(document.body));
 
   ui.addItem.addEventListener("click", () => {
     const created = insertShownChild(doc(), state.zoom, newChildIndex(doc(), state.zoom));
@@ -734,6 +736,7 @@ export function applyAppearance(): void {
   else root.dataset.size = textSize;
   const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.querySelector('meta[name="theme-color"]')!.setAttribute("content", dark ? "#17181c" : "#f7f5f0");
+  fillDiagrams(document.body);
   refitColumns();
 }
 

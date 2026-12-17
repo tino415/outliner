@@ -307,6 +307,17 @@ test.describe("an attached markdown file", { tag: "@keys" }, () => {
     expect(await shown(page).evaluate((pre) => pre.scrollTop)).toBe(120);
   });
 
+  test("a mermaid block draws its diagram, and a mistake keeps the code with Mermaid's message", async ({ page }) => {
+    const flows = ["# Flows", "", "```mermaid", "graph TD", "  A --> Charlie", "```", "", "```mermaid", "graph TD", "  A -->", "```"].join("\n");
+    await openWithFiles(page, `report\n  ${childOf("flows.md", flows)}`, [flows]);
+    await label(page, "flows.md").click();
+    const [drawn, mistaken] = [rendered(page).locator(".drawable").first(), rendered(page).locator(".drawable").last()];
+    await expect(drawn.locator(".diagram svg")).toContainText("Charlie");
+    await expect(drawn.locator("pre")).toBeHidden();
+    await expect(mistaken.locator(".diagram-error")).toBeVisible();
+    await expect(mistaken.locator("pre")).toHaveText("graph TD\n  A -->\n");
+  });
+
   test("a name ending in .MARKDOWN opens rendered too", async ({ page }) => {
     await openMarkdown(page, "NOTES.MARKDOWN");
     await expect(rendered(page).locator("h1")).toHaveText("Release notes");

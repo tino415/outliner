@@ -33,8 +33,10 @@ describe("renderMarkdown blocks", () => {
     );
   });
 
-  it("shows a mermaid block as code", () => {
-    expect(md("```mermaid", "graph TD; A-->B", "```")).toBe(`<pre><code>graph TD; A--&#62;B\n</code></pre>`);
+  it("shows a mermaid block as its code beside an empty diagram box the viewer fills", () => {
+    expect(md("```Mermaid title", "graph TD; A-->B", "```")).toBe(
+      `<div class="drawable"><pre class="diagram-code"><code>graph TD; A--&#62;B\n</code></pre><div class="diagram" contenteditable="false"></div></div>`,
+    );
   });
 
   it("runs an unclosed fence to the end", () => {
