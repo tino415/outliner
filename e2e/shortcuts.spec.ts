@@ -42,6 +42,18 @@ test("g added under Ctrl with a command runs it, and the help lists it as Ctrl G
   await expect(helpRow(page, /^Duplicate item/).locator("+ .help-keys")).toHaveText("Ctrl⇧DorCtrlGorCtrlJ D");
 });
 
+test("Ctrl-N marks the next item with a PC row under Ctrl → n", async ({ page }) => {
+  await freshOutline(page, "Bread\nCoffee");
+  await addKeyRow(page, "key.Ctrl.n", "key.Ctrl.n.Mac", "PC", "Next item");
+  await page.goto("./#/");
+  await clickEnd(page, "Bread");
+  await page.keyboard.press("Escape");
+  const marked = page.locator(".item.marked > .row > .body > .text");
+  await expect(marked).toHaveText("Bread");
+  await page.keyboard.press("Control+n");
+  await expect(marked).toHaveText("Coffee");
+});
+
 test("the help says where keys are set", async ({ page }) => {
   await freshOutline(page, "task");
   await page.keyboard.press("?");

@@ -61,6 +61,33 @@ describe("the keys the app comes with", () => {
 });
 
 describe("a row set by hand", () => {
+  it("runs Next item on Ctrl-n with a PC row", () => {
+    const { doc, id } = withRow(settings(), shortcutRowId(["Ctrl", "n"]), "PC", "Next item");
+    expect(refusalOfShortcutRow(doc, id)).toBe("");
+    expect(keys(doc, "PC").get("Ctrl+n")).toBe("Next item");
+  });
+
+  it("warns about window and tab keys and accepts commands on them", () => {
+    for (const [modifier, machine] of [["Ctrl", "PC"], ["Cmd", "Mac"]] as const) {
+      for (const key of ["n", "t", "w", "N", "T", "W"]) {
+        const id = shortcutRowId([modifier, key]);
+        const doc = setItemProperty(settings(), id, "command", "Bold");
+        expect(doc.items[id].note).toBe("a browser tab may take it for windows and tabs; the installed app gets it");
+        expect(refusalOfShortcutRow(doc, id)).toBe("");
+        expect(keys(doc, machine).get(`${modifier}+${key}`)).toBe("Bold");
+      }
+    }
+  });
+
+  it("updates the warning on a saved key without losing its PC row", () => {
+    const id = shortcutRowId(["Ctrl", "n"]);
+    const { doc } = withRow(settings(), id, "PC", "Next item");
+    const saved = { ...doc, items: { ...doc.items, [id]: { ...doc.items[id], note: "the browser keeps it for windows and tabs" } } };
+    const restored = withKeptParts(saved);
+    expect(restored.items[id].note).toBe("a browser tab may take it for windows and tabs; the installed app gets it");
+    expect(keys(restored, "PC").get("Ctrl+n")).toBe("Next item");
+  });
+
   it("puts a key under a key after it, and Alt under Ctrl with it", () => {
     const after = withRow(settings(), CTRL_J, "q", "Show the path");
     const alt = withRow(after.doc, CTRL, "Alt");
@@ -111,10 +138,8 @@ describe("a row that cannot be used", () => {
     expect(keys(withRow(withRow(alt.doc, alt.id, "Ctrl").doc, alt.id, "k", "Bold").doc, "PC").has("Alt+Ctrl+k")).toBe(false);
   });
 
-  it("gives Ctrl → t the note the browser keeps it for windows and tabs, and refuses a command on it", () => {
-    const ctrlT = shortcutRowId(["Ctrl", "t"]);
-    expect(settings().items[ctrlT].note).toBe("the browser keeps it for windows and tabs");
-    expect(refusal({ doc: setItemProperty(settings(), ctrlT, "command", "Bold"), id: ctrlT })).toBe("the browser keeps it for windows and tabs");
+  it("still reserves Ctrl-c for the clipboard on a PC row", () => {
+    expect(refusal(withRow(settings(), CTRL_C, "PC", "Next item"))).toBe("copy, cut and paste use it");
   });
 
   it("refuses a character under Alt, as AltGr types it", () => {

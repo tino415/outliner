@@ -48,7 +48,7 @@ describe("Ctrl on Linux and Windows", () => {
     expect(bindingFor(ctrl("f"), "global", "other")?.label).toBe("Search");
   });
 
-  it("keeps Ctrl-N for the browser, as it opens a window there", () => {
+  it("leaves Ctrl-N unbound on a PC by default", () => {
     expect(bindingFor(ctrl("n"), "editor", "other")).toBeNull();
     expect(bindingFor(ctrl("n"), "editor", "mac")?.label).toBe("Next item");
   });
