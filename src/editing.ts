@@ -65,6 +65,7 @@ import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf 
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
 import { isCaretOnFirstLine, isCaretOnLastLine, caretRect, offsetAtPoint, select, selectionIn } from "./caret";
+import { redrawAfterPause, redrawNow } from "./diagrams";
 import { graft, noteListsToChildren, parseIndentedText } from "./transfer";
 import { MAX_TITLE_LENGTH, TITLE_COUNTER_FROM } from "./writingRules";
 import { bindingFor, bindingForKeys } from "./keys";
@@ -122,6 +123,8 @@ export function bindEditorEvents(): void {
     if (isReadOnlyEditor(editor)) return void putBackReadOnly(editor, caretBeforeInput);
     if (isCodeEditor(editor)) {
       commitShownEdit(setNote(doc(), id, value), id, caretBeforeInput, `${id}:note`);
+      const drawable = drawableOf(editor);
+      if (drawable) redrawAfterPause(drawable);
     } else if (isNoteEditor(editor)) {
       notesEdited.add(id);
       commitShownEdit(setNote(doc(), id, value), id, caretBeforeInput, `${id}:note`);
@@ -198,6 +201,8 @@ export function bindEditorEvents(): void {
     if (state.selection) return;
     const codeWithLanguage = target.closest(".code-language")?.parentElement?.querySelector<HTMLElement>(".note[data-id]");
     if (codeWithLanguage) return pickCodeLanguage(codeWithLanguage.dataset.id!);
+    const drawnCode = target.closest(".drawable > .diagram")?.parentElement?.querySelector<HTMLElement>(":scope > .note[data-id]");
+    if (drawnCode) return openDrawnCode(drawnCode);
     if (editor && isMirrorText(editor)) return openMirrored(editor.dataset.id!);
     if (!editor || document.activeElement === editor) return;
     const link = target.closest<HTMLAnchorElement>("a.link");
@@ -461,6 +466,18 @@ function leaveCodeEditor(editor: HTMLElement): void {
   const code = item && codeNodeOf(item);
   if (!code) return renderAfterThisEvent();
   if (editor.textContent !== shownNote(item)) editor.innerHTML = renderCode(code.code);
+  const drawable = drawableOf(editor);
+  if (drawable) redrawNow(drawable);
+}
+
+function drawableOf(editor: HTMLElement): HTMLElement | null {
+  return editor.classList.contains("diagram-code") ? editor.parentElement : null;
+}
+
+/** A click on a drawing shows its code, with the caret at its end. */
+function openDrawnCode(editor: HTMLElement): void {
+  editor.focus({ preventScroll: true });
+  select(editor, (editor.textContent ?? "").length);
 }
 
 function renderAfterThisEvent(): void {

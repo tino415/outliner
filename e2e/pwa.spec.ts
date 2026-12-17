@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 import { expect, test } from "@playwright/test";
-import { expectOutline, freshOutline } from "./helpers";
+import { clickEnd, expectOutline, freshOutline } from "./helpers";
 
 test("the app starts offline once the service worker has installed", async ({ page, context }) => {
   await freshOutline(page, "works offline");
@@ -70,4 +70,39 @@ test("the manifest describes an installable app", async ({ request }) => {
   expect(sizes).toContain("192x192");
   expect(sizes).toContain("512x512");
   for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+});
+
+const FLOW = "flow | ```mermaid; graph TD; A --> B; ```";
+
+test("a diagram drawn once draws again when the app restarts offline", async ({ page, context }) => {
+  await freshOutline(page, FLOW);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.reload();
+  await expect(page.locator(".drawable .diagram svg")).toBeVisible();
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".drawable .diagram svg")).toBeVisible();
+});
+
+test("offline before any diagram was drawn, the code shows with a line saying it draws once online", async ({ page, context }) => {
+  await freshOutline(page, "First");
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await clickEnd(page, "First");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("```mermaid");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("graph TD");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("A --> B");
+  await expect(page.locator(".drawable .diagram-offline")).toHaveText("The diagram draws once the app is online");
+  await expect(page.locator(".drawable .note.code")).toHaveText("graph TD\nA --> B");
+});
+
+test("the service worker precaches none of Mermaid's files", async () => {
+  const worker = await readFile("dist/sw.js", "utf8");
+  const precache: string[] = JSON.parse(/const PRECACHE = (.*);/.exec(worker)![1]);
+  expect(precache.filter((file) => file.startsWith("assets/mermaid/"))).toEqual([]);
+  expect((await readdir("dist/assets/mermaid")).length).toBeGreaterThan(0);
 });

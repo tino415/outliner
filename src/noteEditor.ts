@@ -2,6 +2,7 @@ import { Item, ItemId } from "./model";
 import { CodeNode, codeNodeOf, shownLanguage } from "./codeNodes";
 import { escape, renderCode, renderNote } from "./inline";
 import { isSealed } from "./notes";
+import { EMPTY_DIAGRAM_BOX, isDiagram } from "./diagrams";
 
 /** The note of a row: the code for a code node (doc/adr/0114), else the note with its markers. */
 export function noteEditorHtml(item: Item, open: boolean): string {
@@ -11,9 +12,12 @@ export function noteEditorHtml(item: Item, open: boolean): string {
 }
 
 function codeEditorHtml(item: Item, code: CodeNode): string {
+  const diagram = isDiagram(code);
   return (
-    `<div class="code-wrap">${codeLanguageButton(code)}` +
-    `<div class="note code" contenteditable="plaintext-only" ${CODE_EDITOR_ATTRIBUTES} data-id="${escape(item.id)}">${renderCode(code.code)}</div></div>`
+    `<div class="code-wrap${diagram ? " drawable" : ""}">${codeLanguageButton(code)}` +
+    `<div class="note code${diagram ? " diagram-code" : ""}" contenteditable="plaintext-only" ${CODE_EDITOR_ATTRIBUTES} data-id="${escape(item.id)}">${renderCode(code.code)}</div>` +
+    (diagram ? EMPTY_DIAGRAM_BOX : "") +
+    `</div>`
   );
 }
 

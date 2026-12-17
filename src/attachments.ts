@@ -5,6 +5,7 @@ import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
 import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdown, speechOfText, stopReading } from "./readAloud";
+import { fillDiagrams } from "./diagrams";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -295,6 +296,7 @@ function showMarkdown(text: string, fileUrl: string, name: string): void {
   bindTextViewer(viewer, text, fileUrl, name, () => speechOfMarkdown(text));
   bindSourceSwitch(viewer, rendered, source);
   scrollToHeadingsOnAnchorLinks(rendered);
+  fillDiagrams(rendered);
   rendered.focus();
 }
 

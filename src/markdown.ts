@@ -1,4 +1,5 @@
 import { escape } from "./inline";
+import { diagramBlockHtml, isDiagram } from "./diagrams";
 
 /*
  * Markdown as agents write it, rendered for the attachment viewer (doc/adr/0100).
@@ -71,11 +72,13 @@ function commentAt(lines: string[], at: number): Block | null {
 function fenceAt(lines: string[], at: number): Block | null {
   const closing = closingFenceFor(lines[at]);
   if (!closing) return null;
-  const indent = FENCE.exec(lines[at])![1].length;
+  const [, indentation, , info] = FENCE.exec(lines[at])!;
+  const indent = indentation.length;
   let end = at + 1;
   while (end < lines.length && !closing.test(lines[end])) end += 1;
   const body = lines.slice(at + 1, end).map((line) => withoutIndent(line, indent) + "\n").join("");
-  return { start: at, next: end + 1, render: () => `<pre><code>${escape(body)}</code></pre>` };
+  const language = info.trim().split(/\s/)[0];
+  return { start: at, next: end + 1, render: () => (isDiagram({ language, code: body }) ? diagramBlockHtml(body) : `<pre><code>${escape(body)}</code></pre>`) };
 }
 
 function closingFenceFor(line: string): RegExp | null {

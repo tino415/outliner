@@ -2038,6 +2038,53 @@ body:has(.page.with-board) {
   box-shadow: inset 0 0 0 1.5px var(--accent-soft);
 }
 
+/* A drawn diagram hides its code until the code is focused, which leaves it focusable from the keyboard. */
+.drawable.drawn > .note.diagram-code:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.drawable.drawn > pre.diagram-code,
+.code-wrap:not(.drawable) > .diagram,
+.diagram:empty {
+  display: none;
+}
+
+.drawable.drawn > .diagram {
+  margin: 3px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  overflow-x: auto;
+  cursor: pointer;
+}
+
+.drawable.drawn > .diagram > svg {
+  display: block;
+  max-width: none !important;
+  margin: 0 auto;
+}
+
+.diagram-error,
+.diagram-offline {
+  padding: 0 4px 4px;
+  font: 0.86em / 1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diagram-error {
+  color: var(--overdue);
+}
+
+.diagram-offline {
+  color: var(--muted);
+}
+
 .code-language {
   position: absolute;
   top: 5px;
@@ -3622,6 +3669,12 @@ body.reading-aloud .toast {
 
 .tree.sideways .code-wrap > .note.code {
   overflow: visible;
+}
+
+.tree.sideways .drawable.drawn > .diagram {
+  overflow: visible;
+  width: max-content;
+  min-width: 100%;
 }
 
 .tree.sideways .code-wrap > .note.code:not(:focus) {
