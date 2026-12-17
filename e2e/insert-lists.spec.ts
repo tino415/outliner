@@ -17,7 +17,7 @@ const food = [
   "Garden",
 ].join("\n");
 
-async function longPress(page: Page, text: string) {
+async function openMoreActions(page: Page, text: string, isMobile: boolean) {
   const bullet = row(page, text).locator(".bullet");
   const box = (await bullet.boundingBox())!;
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, pointerType: "touch", pointerId: 7, isPrimary: true, button: 0 };
@@ -25,10 +25,11 @@ async function longPress(page: Page, text: string) {
   await page.waitForTimeout(600);
   await bullet.dispatchEvent("pointerup", at);
   await expect(page.locator("#item-menu")).toBeVisible();
+  if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
 }
 
 async function openInsertOnBreakfast(page: Page, isMobile: boolean) {
-  await longPress(page, "Breakfast");
+  await openMoreActions(page, "Breakfast", isMobile);
   const entry = page.locator("#item-menu").getByRole("button", { name: "Insert from a list…" });
   await expect(entry).toBeVisible();
   await choose(entry, isMobile);
@@ -67,7 +68,7 @@ test.describe("Insert from a list", { tag: "@phone" }, () => {
 
   test("the second tab copies what is in an earlier meal", async ({ page, isMobile }) => {
     await freshOutline(page, food.replace("      Breakfast", "      Breakfast\n        Porridge | :grams: 250\n    Tuesday\n      Lunch"));
-    await longPress(page, "Lunch");
+    await openMoreActions(page, "Lunch", isMobile);
     await choose(page.locator("#item-menu").getByRole("button", { name: "Insert from a list…" }), isMobile);
     await choose(page.locator("#palette .palette-modes button", { hasText: "Earlier days" }), isMobile);
     await expect(page.locator("#palette .palette-hint")).toHaveText("Adds copies of what is in it under “Lunch”");

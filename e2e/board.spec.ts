@@ -327,15 +327,17 @@ function centre(box: { x: number; y: number; width: number; height: number }) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-test("a right click on a card's bullet opens the item menu, which moves the card to the next column", { tag: "@phone" }, async ({ page }) => {
+test("a right click on a card's bullet opens the item menu, which moves the card to the next column", { tag: "@phone" }, async ({ page, isMobile }) => {
   await openBoard(page, twoColumns);
   await bulletOf(card(page, "test")).click({ button: "right" });
   const menu = page.locator("#item-menu");
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("button", { name: "Collapse" })).toBeHidden();
+  if (isMobile) await menu.getByRole("button", { name: "Send to column" }).tap();
   await menu.getByRole("button", { name: "To the column on the right" }).click();
   await expectBoard(page, "To do: write\nDoing: draft, test, review\nDone: ");
   await bulletOf(card(page, "test")).click({ button: "right" });
+  if (isMobile) await menu.getByRole("button", { name: "Send to column" }).tap();
   await menu.getByRole("button", { name: "To the column on the left" }).click();
   await expectBoard(page, "To do: write, test\nDoing: draft, review\nDone: ");
 
@@ -354,6 +356,7 @@ test("a long press on a card's bullet opens the item menu and does not open the 
   await bullet.dispatchEvent("pointerup", at);
   await expect(page.locator("#item-menu")).toBeVisible();
   await expect(page.locator("#title")).toHaveText("Project");
+  await page.getByRole("button", { name: "Send to column" }).tap();
   await page.getByRole("button", { name: "To the column on the right" }).tap();
   await expectBoard(page, "To do: write, test\nDoing: review\nDone: draft");
 });
@@ -497,7 +500,7 @@ test("the item menu and ⋯ → Collapse all fold cards on a board, and a column
   await expect(childRows(card(page, "write"))).toHaveText(["outline"]);
 });
 
-test("Ctrl-Shift-. on a column folds and unfolds all its cards, and on a card everything inside it", { tag: ["@phone", "@keys"] }, async ({ page }) => {
+test("Ctrl-Shift-. on a column folds and unfolds all its cards, and on a card everything inside it", { tag: ["@phone", "@keys"] }, async ({ page, isMobile }) => {
   await openBoard(page, "Project\n  To do\n    write\n      outline\n        headings\n      draft\n    test\n      unit\n  Done");
   await columnTitle(page, "To do").click();
   await page.keyboard.press("Control+Shift+Period");
@@ -513,6 +516,7 @@ test("Ctrl-Shift-. on a column folds and unfolds all its cards, and on a card ev
   await expect(childRows(card(page, "test"))).toHaveText(["unit"]);
 
   await card(page, "write").locator(":scope > .row > .bullet").click({ button: "right" });
+  if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
   await page.locator("#item-menu").getByRole("button", { name: "Expand everything inside" }).click();
   await expect(childRows(card(page, "write"))).toHaveText(["outline", "draft"]);
   await reloadOnceItemStored(page, "outline", (item) => !item.collapsed);
@@ -569,7 +573,7 @@ test("Send to column is not offered in the outline or from the title", { tag: "@
   await expect(page.locator("#palette")).not.toContainText("Send to column");
 });
 
-test("the item menu lists the other columns as Send to entries, one tap sends the card", { tag: "@phone" }, async ({ page }) => {
+test("the desktop item menu lists the other columns as Send to entries, one click sends the card", async ({ page }) => {
   await openBoard(page, twoColumns);
   await bulletOf(card(page, "test")).click({ button: "right" });
   const menu = page.locator("#item-menu");
@@ -583,7 +587,31 @@ test("the item menu lists the other columns as Send to entries, one tap sends th
   await expect(menu.getByRole("button", { name: /^Send to / })).toHaveCount(0);
 });
 
-test("a long press on a card opens a menu whose Send to entry is one tap", { tag: "@touch" }, async ({ page }) => {
+test("a tablet groups six destinations beside the last card and returns focus on Escape", { tag: "@touch" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: async () => {} }));
+  await openBoard(page, "Project\n  Ideas\n  Next\n  Doing\n  Waiting\n  Review\n  Done\n  Later\n    Sketch");
+  const bullet = bulletOf(card(page, "Sketch"));
+  await bullet.click({ button: "right" });
+  const menu = page.locator("#item-menu");
+  const send = menu.getByRole("button", { name: "Send to column" });
+  await expect(menu.getByRole("button", { name: /^Send to / })).toHaveText(["Send to column"]);
+  expect(await send.evaluate((button) => button.offsetHeight)).toBeGreaterThanOrEqual(44);
+  await expect(menu).toHaveCSS("width", "340px");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const bounds = (await menu.boundingBox())!;
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual((await bullet.boundingBox())!.x);
+  await send.tap();
+  await expect(menu.getByRole("button", { name: /^Send to / })).toHaveCount(6);
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(send).toBeFocused();
+  await send.tap();
+  await menu.getByRole("button", { name: "Send to Done" }).tap();
+  await expectBoard(page, "Ideas: \nNext: \nDoing: \nWaiting: \nReview: \nDone: Sketch\nLater: ");
+});
+
+test("a long press on a card offers named destinations under Send to column", { tag: "@touch" }, async ({ page }) => {
   await openBoard(page, twoColumns);
   const bullet = bulletOf(card(page, "draft"));
   const box = (await bullet.boundingBox())!;
@@ -591,6 +619,7 @@ test("a long press on a card opens a menu whose Send to entry is one tap", { tag
   await bullet.dispatchEvent("pointerdown", at);
   await page.waitForTimeout(600);
   await bullet.dispatchEvent("pointerup", at);
+  await page.getByRole("button", { name: "Send to column" }).tap();
   await page.getByRole("button", { name: "Send to Done" }).tap();
   await expectBoard(page, "To do: write, test\nDoing: review\nDone: draft");
 });

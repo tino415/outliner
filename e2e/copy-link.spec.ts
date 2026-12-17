@@ -123,31 +123,65 @@ test.describe("share on a phone", { tag: "@touch" }, () => {
 
   const shares = (page: Page) => page.evaluate(() => (window as unknown as { shares: unknown[] }).shares);
 
-  test("the item menu opens the share sheet with the link and the item's text", async ({ page }) => {
+  test("the page shortcut copies the zoomed page even with native sharing", async ({ page }) => {
+    await recordClipboard(page);
+    await recordShares(page);
+    await freshOutline(page, "a\nb\n  b1");
+    await row(page, "b").locator(".bullet").tap();
+    await expect(page.locator("#title")).toHaveText("b");
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("y");
+    await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test("Copy link and Share use the same address and only Share opens the sheet", async ({ page }) => {
+    await recordClipboard(page);
     await recordShares(page);
     await freshOutline(page, "a\n**Buy** milk");
     await openItemMenu(page, "**Buy** milk");
-    await page.locator('[data-item-action="copy-link"]').tap();
+    const menu = page.locator("#item-menu");
+    const copy = menu.getByRole("button", { name: "Copy link" });
+    const share = menu.getByRole("button", { name: "Share" });
+    await expect(share).toBeVisible();
+    expect(await copy.evaluate((button) => button.offsetTop)).toBe(await share.evaluate((button) => button.offsetTop));
+    await copy.tap();
+    await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
+    await expect(page.locator("#toast")).toHaveText("Link copied");
+    expect(await shares(page)).toEqual([]);
+    await openItemMenu(page, "**Buy** milk");
+    await share.tap();
     await expect.poll(() => shares(page)).toEqual([{ url: `${addressWithout(page)}#/i1`, title: "Buy milk" }]);
-    await expect(page.locator("#toast")).toBeHidden();
+  });
+
+  test("without native sharing the menu still copies links", async ({ page }) => {
+    await recordClipboard(page);
+    await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
+    await freshOutline(page, "a\nb");
+    await openItemMenu(page, "b");
+    await expect(page.getByRole("button", { name: "Share" })).toHaveCount(0);
+    await page.locator('[data-item-action="copy-link"]').tap();
+    await expect.poll(() => copied(page)).toBe(`${addressWithout(page)}#/i1`);
   });
 
   test("a private item shares the link only", async ({ page }) => {
     await recordShares(page);
     await freshOutline(page, "a\nsecret plans | :private: mine");
     await openItemMenu(page, "secret plans");
-    await page.locator('[data-item-action="copy-link"]').tap();
+    await page.getByRole("button", { name: "Share" }).tap();
     await expect.poll(() => shares(page)).toEqual([{ url: `${addressWithout(page)}#/i1` }]);
   });
 
   test("cancelling the share sheet does nothing", async ({ page }) => {
+    await recordClipboard(page);
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "share", { value: async () => Promise.reject(new DOMException("cancelled", "AbortError")), configurable: true });
     });
     await freshOutline(page, "a\nb");
     await openItemMenu(page, "b");
-    await page.locator('[data-item-action="copy-link"]').tap();
-    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "Share" }).tap();
+    await expect(page.locator("#item-menu")).toBeHidden();
+    expect(await copied(page)).toBeUndefined();
     await expect(page.locator("#toast")).toBeHidden();
   });
 });

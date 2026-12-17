@@ -217,7 +217,9 @@ its title (doc/adr/0053). Cards and column titles have the outline's
 bullet (doc/adr/0052): click it to open the item, drag it (mouse or
 finger) to move a card between cards or a column between columns, and
 right-click or long-press it for the item menu, which can also send a card
-to the next column. Tab / Shift-Tab (or Alt-Shift-→ / ←, or the toolbar's
+to another column. On touch screens, Send to column lists the destinations
+and both sideways moves. More actions holds the less frequent commands,
+including Delete. Tab / Shift-Tab (or Alt-Shift-→ / ←, or the toolbar's
 indent buttons) move a card to the next or previous column at the same
 height; on a column title they move the column. Enter on a card makes a
 card and in a card's children a child, Backspace and Delete join cards of
@@ -379,10 +381,10 @@ CLI see an ordinary item with a `mirror: <id>` property.
 
 Ctrl-J Y, "Copy link" in an item's menu and "Copy link to this page" in the ⋯
 menu copy a web address that opens the item zoomed in (doc/adr/0050), to
-paste into chat, a pull request or notes. A card is an item: on a phone open
-it, then ⋯ → Copy link to this page. On a phone the system share sheet opens
-instead, with the item's text as its title (nothing but the address for a
-private item).
+paste into chat, a pull request or notes. On phones and tablets that support
+sharing, Share beside Copy link in the item menu opens the system share
+sheet with the same address (doc/adr/0118). It includes the item's text as
+the title unless the item is private.
 
 The address starts from the first `link-base` property in the outline, such as
 `link-base: https://dev.example.test/`, else from where the app was opened. A
