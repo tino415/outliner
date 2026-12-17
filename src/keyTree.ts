@@ -74,10 +74,11 @@ interface DefaultKey {
   path: string[];
   on?: Machine;
   runs?: CommandName;
+  warning?: string;
   kept?: { reason: string; on: Machine[] };
 }
 
-const BROWSER = "the browser keeps it for windows and tabs";
+const BROWSER = "a browser tab may take it for windows and tabs; the installed app gets it";
 const CLIPBOARD = "copy, cut and paste use it";
 const CARET = "typing or moving the caret uses it";
 
@@ -146,8 +147,7 @@ const DEFAULT_KEYS: DefaultKey[] = [
   withCtrlOnMac("b", "Back a character"),
   withCtrlOnMac("a", "Start of the item"),
   withCtrlOnMac("e", "End of the item"),
-  ...keptWith("Ctrl", ["n", "t", "w", "N", "T", "W"], BROWSER, ["PC"]),
-  ...keptWith("Cmd", ["n", "t", "w", "N", "T", "W"], BROWSER, ["Mac"]),
+  ...["Ctrl", "Cmd"].flatMap((modifier) => ["n", "t", "w", "N", "T", "W"].map((key) => ({ path: [modifier, key], warning: BROWSER }))),
   ...keptWith("Ctrl", ["c", "x", "v"], CLIPBOARD, ["PC"]),
   ...keptWith("Cmd", ["c", "x", "v"], CLIPBOARD, ["Mac"]),
   ...(["Ctrl", "Cmd"] as const).flatMap((modifier) => keptWith(modifier, ["ArrowLeft", "ArrowRight", "Backspace", "Delete"], CARET, ["Mac", "PC"])),
@@ -183,7 +183,7 @@ function rowsOf(defaults: DefaultKey[]): Map<ItemId, Item> {
   for (const each of defaults) {
     const row = rowAt(each.on ? [...each.path, each.on] : each.path);
     if (each.runs) row.properties = { [COMMAND_KEY]: each.runs };
-    if (each.kept) row.note = each.kept.reason;
+    row.note = each.kept?.reason ?? each.warning ?? row.note;
   }
   return rows;
 }
@@ -201,8 +201,12 @@ export function isDefaultShortcutRow(id: ItemId): boolean {
   return defaultShortcutRows().has(id);
 }
 
-export function isKeptKeyRow(id: ItemId): boolean {
+export function hasDefaultShortcutNote(id: ItemId): boolean {
   return (defaultShortcutRows().get(id)?.note ?? "") !== "";
+}
+
+export function shortcutNote(row: Item, saved: string): string {
+  return row.note === BROWSER && saved === "the browser keeps it for windows and tabs" ? BROWSER : saved;
 }
 
 // ---- reading the rows -----------------------------------------------------------------------
@@ -334,7 +338,7 @@ export function keysOn(tree: KeyTree, machine: Machine): Map<Keys, CommandName> 
   return runs;
 }
 
-/** A path a command can be set on among the default rows: no piece out of place, no key the app keeps, and no default row above it with a command or under it. */
+/** Migration 3 excludes both browser keys and keys the app keeps. */
 export function pathTakesACommand(path: readonly string[]): boolean {
   let place: Place = { chords: [], held: [], under: null };
   for (const piece of path) {

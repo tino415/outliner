@@ -4,7 +4,7 @@ import { attachmentTitle } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
 import { isCodeNode } from "./nodeTypes";
 import { HELP_SECTIONS, Line as HelpLine, PLACE_NAMES, SETTING_KEYS, SETTING_ROWS, rowLines } from "./settingsHelp";
-import { compareShortcutRows, defaultShortcutRows, isDefaultShortcutRow, isKeptKeyRow, isUnderShortcuts, topDefaultRows } from "./keyTree";
+import { compareShortcutRows, defaultShortcutRows, hasDefaultShortcutNote, isDefaultShortcutRow, isUnderShortcuts, shortcutNote, topDefaultRows } from "./keyTree";
 
 export type ItemId = string;
 
@@ -218,7 +218,7 @@ function isFixedInPlace(id: ItemId): boolean {
 
 export function isReadOnly(id: ItemId, part: Part): boolean {
   if (id === HELP || isAboutItem(id)) return true;
-  if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && isKeptKeyRow(id));
+  if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && hasDefaultShortcutNote(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
 
@@ -429,7 +429,11 @@ function withDefaultShortcutRows(items: Record<ItemId, Item>, put: (item: Item) 
   for (const [id, row] of defaultShortcutRows()) {
     const present = items[id];
     if (!present) put({ ...row, children: [...row.children] });
-    else if (row.children.some((child) => !present.children.includes(child))) put({ ...present, children: [...present.children, ...row.children.filter((child) => !present.children.includes(child))] });
+    else {
+      const missing = row.children.filter((child) => !present.children.includes(child));
+      const note = shortcutNote(row, present.note);
+      if (missing.length || note !== present.note) put({ ...present, note, children: [...present.children, ...missing] });
+    }
   }
 }
 

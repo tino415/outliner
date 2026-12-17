@@ -121,3 +121,4 @@ file that says so.
 112. [The bottom bar names its icons](0112-the-bottom-bar-names-its-icons.md) (extends 98 and 110, supersedes part of 110)
 113. [On a phone a column row is one line, and a grip splits titles from numbers](0113-on-a-phone-a-column-row-is-one-line-and-a-grip-splits-titles-from-numbers.md) (amends 80)
 114. [A code node is a node type holding its code raw](0114-a-code-node-is-a-node-type-holding-its-code-raw.md) (extends 101, supersedes part of 93)
+115. [Window and tab shortcuts accept commands](0115-window-and-tab-shortcuts-accept-commands.md) (supersedes part of 106)
