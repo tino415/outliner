@@ -11,6 +11,7 @@ vi.mock("../src/mapView", () => ({ toggleMap: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
 vi.mock("../src/bookmarking", () => ({ openBookmark: () => {}, openBookmarkList: () => {}, bookmarkThisPage: () => {} }));
 vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
+vi.mock("../src/annotating", () => ({ annotateSelection: () => {} }));
 vi.mock("../src/render", () => ({ treeWithColumnsShown: () => view.withColumns }));
 vi.mock("../src/columns", () => ({ walkFromText: () => {}, walkBackFromText: () => {} }));
 

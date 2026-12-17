@@ -80,6 +80,14 @@ describe("outline CLI", () => {
     expect(await outline(`show ${id}`)).toBe("- Open bugs\n  :type: query\n  :query: is:open");
   });
 
+  it("prints a comment on a file as its title with :type: annotation and :on: under it, and finds it by is:annotation", async () => {
+    const id = await outline('add "Why three? The phone is offline for hours"');
+    await outline(`set ${id} type annotation`);
+    await outline(`set ${id} on "retried three times"`);
+    expect(await outline(`show ${id}`)).toBe("- Why three? The phone is offline for hours\n  :type: annotation\n  :on: retried three times");
+    expect(await outline("find --query is:annotation")).toBe(`${id}  Why three? The phone is offline for hours`);
+  });
+
   it("adds items, nests them by path and shows the outline", async () => {
     await outline('add "Projects"');
     await outline('add "Garden" --under Projects');

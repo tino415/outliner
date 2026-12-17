@@ -9,6 +9,7 @@ import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
+import { annotateSelection } from "./annotating";
 import { canReadAloud, stopReading } from "./readAloud";
 import { Doc, ItemId } from "./model";
 import { treeWithColumnsShown } from "./render";
@@ -287,6 +288,7 @@ const BINDINGS: Binding[] = [
   global("Show the path", [], "anywhere", () => globalActions.showPath()),
   global("Stop reading", [], "anywhere", () => stopReading(), !canReadAloud()),
   global("Select all items", [], "inViewer", () => selectShownText(), true),
+  global("Annotate", [], "inViewer", () => annotateSelection(), true),
 ];
 
 // ---- the keys set under Settings / Shortcuts --------------------------------------------
@@ -322,8 +324,14 @@ function keysOf(binding: Binding, on: Platform = platform): string[] {
   return [...binding.keys, ...set];
 }
 
+/** An open file takes only the keys that work in it. */
+function isViewerOpen(): boolean {
+  return typeof document !== "undefined" && document.querySelector(".viewer") !== null;
+}
+
 /** The bindings that mean something in the view shown: the outline's structure keys are not offered on a board, nor the board's in the outline. */
 function bindingsHere(): Binding[] {
+  if (isViewerOpen()) return BINDINGS.filter((binding) => binding.context === "global" && binding.reach === "inViewer");
   const place = placeShown();
   return BINDINGS.filter((binding) => binding.where === "any" || binding.where.includes(place));
 }

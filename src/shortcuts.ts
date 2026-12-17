@@ -45,6 +45,7 @@ export const COMMAND_NAMES = [
   "Copy link",
   "Read aloud",
   "Stop reading",
+  "Annotate",
   "Undo",
   "Redo",
   "Select all items",

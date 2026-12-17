@@ -27,6 +27,9 @@
   --code-bg: light-dark(#ebe8e0, #2a2b31);
   --quote: light-dark(#c9b78f, #7d6f52);
   --quote-bg: light-dark(#f3efe4, #22211d);
+  --annotation: light-dark(#fdf1c4, #43370f);
+  --annotation-bar: light-dark(#e9c84a, #a8872a);
+  --annotation-bg: light-dark(#fbf6e2, #25221a);
   --shadow: 0 12px 32px light-dark(rgb(40 32 16 / 0.13), rgb(0 0 0 / 0.45)),
     0 2px 6px light-dark(rgb(40 32 16 / 0.06), rgb(0 0 0 / 0.3));
 
@@ -1096,6 +1099,149 @@ code {
   border-top: 1px solid var(--border);
 }
 
+/* ---- comments on a file (doc/adr/0120) ---- */
+
+.viewer mark {
+  border-radius: 2px;
+  background: var(--annotation);
+  color: inherit;
+  cursor: pointer;
+}
+
+.viewer mark.current {
+  background: var(--mark);
+}
+
+.annotation-strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--keyboard);
+  padding: 8px max(12px, (100% - 72ch) / 2) calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font: calc(16px * var(--text-scale)) / 1.55 var(--font);
+  color: var(--fg);
+}
+
+.annotation-strip[hidden] {
+  display: none;
+}
+
+.annotation-offer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--annotation);
+  color: var(--fg);
+  font-weight: 600;
+  text-align: left;
+}
+
+.annotation-bubble,
+.annotation-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--annotation-bar);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.annotation-bubble {
+  width: 21px;
+  height: 21px;
+}
+
+.annotation-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-keys {
+  flex: none;
+  font-weight: 400;
+}
+
+@media not (any-pointer: fine) {
+  .annotation-keys {
+    display: none;
+  }
+}
+
+.annotation-passage {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-left: 9px;
+  border-left: 3px solid var(--annotation-bar);
+  color: var(--muted);
+  font-size: 0.82em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.annotation-field {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.annotation-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.annotation-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.75em;
+}
+
+.annotation-save {
+  font-weight: 600;
+}
+
+.annotation-shown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.annotation-shown + .annotation-shown {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.annotation-comment {
+  overflow-wrap: anywhere;
+}
+
+.annotation-actions {
+  display: flex;
+  gap: 18px;
+}
+
+.annotation-close {
+  margin-left: auto;
+}
+
 .completion {
   position: absolute;
   z-index: 30;
@@ -2014,6 +2160,52 @@ body:has(.page.with-board) {
   .item.quote > .row .body {
     padding: 2px 8px 3px 10px;
   }
+}
+
+/* ---- a comment on a file (doc/adr/0120) ---- */
+
+.annotation-mark {
+  width: 15px;
+  height: 15px;
+}
+
+.item.annotation > .row .body {
+  margin: 3px 0;
+  padding: 3px 10px 4px 12px;
+  border-left: 3px solid var(--annotation-bar);
+  border-radius: 0 6px 6px 0;
+  background: var(--annotation-bg);
+}
+
+.item.annotation > .row:has(> .body) > .bullet {
+  margin-top: 3px;
+}
+
+.board-card.annotation {
+  border-left: 3px solid var(--annotation-bar);
+  border-radius: 0 8px 8px 0;
+  background: var(--annotation-bg);
+}
+
+.board-child.annotation > .row {
+  border-left: 3px solid var(--annotation-bar);
+  border-radius: 0 6px 6px 0;
+  background: var(--annotation-bg);
+}
+
+.type-field.annotation {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.type-field.annotation::before {
+  content: "on “";
+}
+
+.type-field.annotation::after {
+  content: "”";
 }
 
 .code-wrap {

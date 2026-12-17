@@ -141,6 +141,7 @@ const DEFAULT_KEYS: DefaultKey[] = [
   ...DIGITS.flatMap((digit) => withCtrlOrCmd(`j ${digit}`, `Open bookmark ${digit}` as CommandName)),
   ...withCtrlOrCmd("j 0", "Open Bookmarks"),
   ...withCtrlOrCmd("j u", "Show the path"),
+  ...withCtrlOrCmd("j e", "Annotate"),
   withCtrlOnMac("n", "Next item"),
   withCtrl("p", "Previous item"),
   withCtrlOnMac("f", "Forward a character"),
