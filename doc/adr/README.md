@@ -127,3 +127,4 @@ file that says so.
 118. [Copy link and Share are separate actions](0118-copy-link-and-share-are-separate-actions.md)
 119. [Read aloud picks an English voice and falls back to the default one](0119-read-aloud-picks-an-english-voice-and-falls-back-to-the-default.md) (supersedes part of 116)
 120. [A comment on a file is a child holding its words](0120-a-comment-on-a-file-is-a-child-holding-its-words.md) (extends 86, 100 and 101)
+121. [On a touch tablet the main menu and the path are cards](0121-on-a-touch-tablet-the-main-menu-and-the-path-are-cards.md) (supersedes part of 83)

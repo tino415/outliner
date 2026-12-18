@@ -3370,6 +3370,10 @@ body.reading-aloud .toast {
     inset: auto max(10px, env(safe-area-inset-right)) calc(var(--bottom-bar-height, 0px) + 8px) auto;
     width: 340px;
   }
+
+  #path-menu {
+    max-height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top) - var(--bottom-bar-height, 0px) - 8px);
+  }
 }
 
 @media (pointer: coarse) and (max-height: 500px) {
