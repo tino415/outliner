@@ -6,6 +6,8 @@ import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
 import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdown, speechOfText, stopReading } from "./readAloud";
 import { fillDiagrams } from "./diagrams";
+import { bindAnnotating } from "./annotating";
+import { ItemId } from "./model";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -116,7 +118,8 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
   if (isCancelled()) return;
-  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name) : showText(text, url, name);
+  const itemId = attachment.closest<HTMLElement>(".item")?.dataset.id ?? null;
+  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, itemId) : showText(text, url, name, itemId);
   download(url, name || "file");
 }
 
@@ -275,25 +278,25 @@ const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy<
 
 const COPIED_SHOWS_FOR_MS = 2000;
 
-function showText(text: string, fileUrl: string, name: string): void {
+function showText(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
   if (closeViewer) return;
   const viewer = viewerWithBar(name, READ_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const source = sourceViewOf(text);
   viewer.append(source);
-  bindTextViewer(viewer, text, fileUrl, name, () => speechOfText(text));
+  bindTextViewer(viewer, text, fileUrl, name, () => speechOfText(text), { itemId, views: [source] });
   source.focus();
 }
 
-function showMarkdown(text: string, fileUrl: string, name: string): void {
+function showMarkdown(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
   if (closeViewer) return;
   const html = renderedOrNull(text);
-  if (html === null) return showText(text, fileUrl, name);
+  if (html === null) return showText(text, fileUrl, name, itemId);
   const viewer = viewerWithBar(name, READ_BUTTON + SOURCE_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const rendered = Object.assign(document.createElement("article"), { className: "viewer-markdown", tabIndex: 0, innerHTML: html });
   const source = Object.assign(sourceViewOf(text), { hidden: true });
   viewer.querySelector<HTMLElement>(".viewer-wrap")!.hidden = true;
   viewer.append(rendered, source);
-  bindTextViewer(viewer, text, fileUrl, name, () => speechOfMarkdown(text));
+  bindTextViewer(viewer, text, fileUrl, name, () => speechOfMarkdown(text), { itemId, views: [rendered, source] });
   bindSourceSwitch(viewer, rendered, source);
   scrollToHeadingsOnAnchorLinks(rendered);
   fillDiagrams(rendered);
@@ -313,14 +316,22 @@ function sourceViewOf(text: string): HTMLElement {
   return Object.assign(document.createElement("pre"), { className: "viewer-text", tabIndex: 0, textContent: text });
 }
 
-function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name: string, speech: () => string[]): void {
+interface Annotated {
+  itemId: ItemId | null;
+  views: HTMLElement[];
+}
+
+function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name: string, speech: () => string[], annotated: Annotated): void {
   const focusedBefore = document.activeElement as HTMLElement | null;
   let reading: number | null = null;
+  let stopAnnotating = () => {};
   const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
     if (reading !== null) stopReading(reading);
+    stopAnnotating();
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
+  if (annotated.itemId) stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotated.views, closeAndGoBack);
 
   const read = viewer.querySelector<HTMLElement>(".viewer-read")!;
   read.hidden = !canReadAloud();
@@ -388,6 +399,7 @@ function decodedFragment(fragment: string): string {
 }
 
 export function selectShownText(): boolean {
+  if (document.activeElement instanceof HTMLInputElement) return false;
   const shown = document.querySelector(".viewer-text:not([hidden]), .viewer-markdown:not([hidden])");
   if (!shown) return false;
   getSelection()?.selectAllChildren(shown);
@@ -446,9 +458,11 @@ function dataUrlOf(blob: Blob): Promise<string> {
   });
 }
 
+/** Back closes the viewer, unless it only leaves a step the viewer pushed on top of its own, such as a comment being written. */
 function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => {}): () => void {
   document.body.append(viewer);
-  history.pushState({ viewer: true }, "");
+  const opened = `${Date.now()}-${Math.random()}`;
+  history.pushState({ viewer: opened }, "");
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
@@ -458,16 +472,20 @@ function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => 
   const remove = () => {
     viewer.remove();
     document.removeEventListener("keydown", closeOnEscape, true);
-    window.removeEventListener("popstate", remove);
+    window.removeEventListener("popstate", removeUnlessStillOpened);
     onClose();
     closeViewer = null;
   };
+  const removeUnlessStillOpened = () => {
+    if (history.state?.viewer !== opened) remove();
+  };
   const closeAndGoBack = () => {
+    const stepsOnTop = history.state?.viewer === opened && history.state.annotating ? 1 : 0;
     remove();
-    history.back();
+    history.go(-1 - stepsOnTop);
   };
   document.addEventListener("keydown", closeOnEscape, true);
-  window.addEventListener("popstate", remove);
+  window.addEventListener("popstate", removeUnlessStillOpened);
   closeViewer = remove;
   return closeAndGoBack;
 }

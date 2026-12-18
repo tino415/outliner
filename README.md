@@ -37,7 +37,7 @@ Ctrl-K (⌘K on a Mac) searches items and commands at once, each command
 with its keys; Tab narrows it to Items or Commands, and Ctrl-Shift-K opens
 it on Commands. Ctrl-J (⌘J) is a prefix, as C-x in Emacs: then T tag,
 P property, K kind, L link, R mirror, ; date, A attach, X private, M move to,
-D duplicate, B board, C columns, N capture, W go to a capture target, Y copy a link, U the path of the page,
+D duplicate, B board, C columns, N capture, W go to a capture target, Y copy a link, U the path of the page, E annotate the words selected in an open file,
 and J again to jump to an item. Pausing after it shows what can follow; ? lists every shortcut.
 Item pickers (jump, Move to, Mirror, Link to) match paths written with
 slashes, as `ID/IEx` for `PayoutID > IEx` (doc/adr/0064).
@@ -411,6 +411,14 @@ outline detach "Outliner/TODO/Some bug" <sha256>   # remove the child, then dele
 outline lift-attachments   # once: move links still in notes into children
 ```
 
+Select words in an open markdown or text attachment and press the Annotate
+strip at the bottom of the viewer, or Ctrl-J E, to write a comment on them
+(doc/adr/0120). The comment becomes a child of the attachment, of type
+`annotation`, with the words in its `on` property; `outline show` prints both
+and `outline find --query is:annotation` lists every comment. The words stay
+marked whenever the file opens; a tap on them shows the comment, with Resolve
+to complete it and Zoom in to open it as the page.
+
 ## Reading aloud
 
 Read aloud in the item menu, or the Read aloud command on the marked item or
@@ -421,7 +429,7 @@ text attachment has Read aloud in the viewer's bar. Neither command has a
 default key; set one under Settings / Shortcuts. Reading stops when the phone
 locks. A device without an English voice reads in its default voice, and a
 voice that refuses a sentence pauses the reading with the browser's reason
-(doc/adr/0119).
+(doc/adr/0120).
 
 ## Private items
 

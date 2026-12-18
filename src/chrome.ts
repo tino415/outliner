@@ -157,10 +157,6 @@ function reaches(reach: Reach, target: FocusTarget): boolean {
   return true;
 }
 
-function isOutsideOverlays(target: FocusTarget): boolean {
-  return target !== "overlay" && target !== "viewer";
-}
-
 function bindGlobalKeys(): void {
   window.addEventListener("keydown", (event) => runPrefixedKeys(event), true);
   window.addEventListener("keyup", () => (heldAfterSequence = null), true);
@@ -199,7 +195,7 @@ function runPrefixedKeys(event: KeyboardEvent): void {
   if (event.isComposing || (waitingInSequence && isModifierAlone(event))) return;
   const chord = keyString(event);
   const repeatOfHeld = event.repeat && (event.code === heldAfterSequence || (waitingInSequence && keysSoFar.split(" ").at(-1) === chord));
-  const startsSequence = !waitingInSequence && sequenceContinues(chord) && isOutsideOverlays(focusTarget(event.target));
+  const startsSequence = !waitingInSequence && sequenceContinues(chord) && focusTarget(event.target) !== "overlay";
   if (!repeatOfHeld && !waitingInSequence && !startsSequence) return;
   event.preventDefault();
   event.stopPropagation();
