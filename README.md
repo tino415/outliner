@@ -419,7 +419,9 @@ browser's English voice (doc/adr/0116). A reading bar shows what is read, with
 Pause, Skip and Stop; the row being read is highlighted. An open markdown or
 text attachment has Read aloud in the viewer's bar. Neither command has a
 default key; set one under Settings / Shortcuts. Reading stops when the phone
-locks.
+locks. A device without an English voice reads in its default voice, and a
+voice that refuses a sentence pauses the reading with the browser's reason
+(doc/adr/0119).
 
 ## Private items
 

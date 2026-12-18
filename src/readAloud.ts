@@ -164,6 +164,8 @@ export interface Reading {
   paused: boolean;
   /** The file being read in the viewer, or null for items. */
   source: string | null;
+  /** Why the voice stopped, as the browser named it, until Resume or Skip. */
+  failure: SpeechSynthesisErrorCode | null;
 }
 
 type Loader = (file: FileToRead) => Promise<Spoken[]>;
@@ -176,6 +178,8 @@ interface Playing {
   chunk: number;
   paused: boolean;
   source: string | null;
+  failure: SpeechSynthesisErrorCode | null;
+  defaultVoice: boolean;
   load: Loader;
 }
 
@@ -197,7 +201,7 @@ export function readingNow(): Reading | null {
   const part = playing?.parts[playing.index];
   if (!playing || !part) return null;
   const spoken = "text" in part ? part : { item: part.item, text: part.file.name };
-  return { part: spoken, index: playing.index, total: playing.parts.length, paused: playing.paused, source: playing.source };
+  return { part: spoken, index: playing.index, total: playing.parts.length, paused: playing.paused, source: playing.source, failure: playing.failure };
 }
 
 /** Starts reading, in place of any reading before; returns the reading's id. */
@@ -205,7 +209,7 @@ export function readAloud(parts: Part[], { source = null, load = notLoaded }: { 
   stopReading();
   const id = ++readings;
   if (parts.length === 0) return id;
-  playing = { id, parts: [...parts], index: 0, chunks: [], chunk: 0, paused: false, source, load };
+  playing = { id, parts: [...parts], index: 0, chunks: [], chunk: 0, paused: false, source, failure: null, defaultVoice: false, load };
   keepScreenOn();
   void startPart();
   return id;
@@ -227,6 +231,8 @@ export function pauseReading(): void {
 export function resumeReading(): void {
   if (!playing || !playing.paused) return;
   playing.paused = false;
+  if (playing.failure) playing.defaultVoice = false;
+  playing.failure = null;
   keepScreenOn();
   changed();
   if (playing.chunks.length === 0) void startPart();
@@ -239,6 +245,7 @@ export function skipReading(): void {
   playing.index += 1;
   if (playing.paused) keepScreenOn();
   playing.paused = false;
+  playing.failure = null;
   void startPart();
 }
 
@@ -279,7 +286,8 @@ function speakChunk(myTurn: number): void {
     return void startPart();
   }
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-US";
+  if (now.defaultVoice) inDefaultVoice(utterance);
+  else inEnglish(utterance);
   const next = () => {
     if (myTurn !== turn) return;
     now.chunk += 1;
@@ -287,14 +295,45 @@ function speakChunk(myTurn: number): void {
   };
   utterance.onend = next;
   utterance.onerror = (event) => {
-    if (CUT_SHORT.has(event.error)) next();
-    else if (myTurn === turn) pauseReading();
+    if (CUT_SHORT.has(event.error)) return next();
+    if (myTurn !== turn) return;
+    if (NO_SUCH_VOICE.has(event.error) && !now.defaultVoice) {
+      now.defaultVoice = true;
+      return speakChunk(++turn);
+    }
+    now.failure = event.error;
+    pauseReading();
   };
   speechSynthesis.speak(utterance);
 }
 
-/** Errors of an utterance cut short, after which the next one can still be spoken; any other, such as `not-allowed`, pauses until Resume. */
 const CUT_SHORT = new Set<SpeechSynthesisErrorCode>(["interrupted", "canceled"]);
+const NO_SUCH_VOICE = new Set<SpeechSynthesisErrorCode>(["language-unavailable", "voice-unavailable", "synthesis-failed"]);
+
+function inEnglish(utterance: SpeechSynthesisUtterance): void {
+  const voice = englishVoice(speechSynthesis.getVoices());
+  utterance.lang = voice ? languageOf(voice) : US_ENGLISH;
+  if (voice && voice.lang !== US_ENGLISH) utterance.voice = voice;
+}
+
+function inDefaultVoice(utterance: SpeechSynthesisUtterance): void {
+  const voice = speechSynthesis.getVoices().find((each) => each.default);
+  if (!voice) return;
+  utterance.voice = voice;
+  utterance.lang = languageOf(voice);
+}
+
+const US_ENGLISH = "en-US";
+
+export function englishVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const english = voices.filter((voice) => /^en(-|$)/i.test(languageOf(voice)));
+  return english.find((voice) => voice.default) ?? english.find((voice) => languageOf(voice).toLowerCase() === "en-us") ?? english[0];
+}
+
+/** Android names a language `en_US`. */
+function languageOf(voice: SpeechSynthesisVoice): string {
+  return voice.lang.replace("_", "-");
+}
 
 function cutSpeech(): void {
   turn += 1;

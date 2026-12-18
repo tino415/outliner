@@ -1,7 +1,7 @@
 import { $, doc, state, ui } from "./app";
 import { ItemId, ancestors } from "./model";
 import { spokenFile } from "./attachments";
-import { canReadAloud, onReadingChange, pauseReading, readAloud, readingNow, resumeReading, scriptOf, skipReading, stopReading } from "./readAloud";
+import { Reading, canReadAloud, onReadingChange, pauseReading, readAloud, readingNow, resumeReading, scriptOf, skipReading, stopReading } from "./readAloud";
 
 /*
  * The reading bar: what is being read, Pause, Skip and Stop. On a touch
@@ -46,11 +46,16 @@ function renderReadingBar(): void {
   document.body.classList.toggle("reading-aloud", reading !== null);
   if (!reading) return;
   bar().querySelector(".reading-label")!.textContent = reading.part.text.split("\n")[0];
-  bar().querySelector(".reading-where")!.textContent = `${reading.paused ? "Paused" : "Reading"} · ${reading.source ?? `${reading.index + 1} of ${reading.total}`}`;
+  bar().querySelector(".reading-where")!.textContent = `${reading.paused ? "Paused" : "Reading"} · ${whereReading(reading)}`;
   const pause = bar().querySelector<HTMLElement>('[data-reading-action="pause"]')!;
   pause.setAttribute("aria-label", reading.paused ? "Resume" : "Pause");
   pause.querySelector(".bar-label")!.textContent = reading.paused ? "Resume" : "Pause";
   pause.querySelector("path")!.setAttribute("d", reading.paused ? RESUME_PATH : PAUSE_PATH);
+}
+
+function whereReading(reading: Reading): string {
+  if (reading.failure) return `Voice failed: ${reading.failure}`;
+  return reading.source ?? `${reading.index + 1} of ${reading.total}`;
 }
 
 /** The row of the item being read, or of its nearest shown ancestor when it is folded away. */

@@ -2,23 +2,29 @@ import { Page, expect } from "@playwright/test";
 import { choose, freshOutline, row } from "./helpers";
 import { hashOf, openWithFiles, test } from "./attached-files";
 
-/** A voice that records what it is asked to say and never finishes on its own. */
-async function fakeVoice(page: Page) {
-  await page.addInitScript(() => {
+interface Failure {
+  error: string;
+  on: "first" | "every";
+}
+
+/** A voice that records what it is asked to say and never finishes on its own, or fails with the given error. */
+async function fakeVoice(page: Page, failure: Failure | null = null) {
+  await page.addInitScript((failure) => {
     const spoken: string[] = [];
     class FakeUtterance {
       lang = "";
       onend: (() => void) | null = null;
-      onerror: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
       constructor(readonly text: string) {}
     }
+    const speak = (utterance: FakeUtterance) => {
+      spoken.push(`${utterance.lang} ${utterance.text}`);
+      if (failure && (failure.on === "every" || spoken.length === 1)) setTimeout(() => utterance.onerror?.({ error: failure.error }));
+    };
     Object.defineProperty(window, "spoken", { value: spoken });
     Object.defineProperty(window, "SpeechSynthesisUtterance", { value: FakeUtterance, configurable: true });
-    Object.defineProperty(window, "speechSynthesis", {
-      value: { speak: (utterance: FakeUtterance) => spoken.push(`${utterance.lang} ${utterance.text}`), cancel: () => {} },
-      configurable: true,
-    });
-  });
+    Object.defineProperty(window, "speechSynthesis", { value: { speak, cancel: () => {}, getVoices: () => [] }, configurable: true });
+  }, failure);
 }
 
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
@@ -37,13 +43,17 @@ async function openItemMenu(page: Page, text: string, isMobile: boolean) {
   await expect(page.locator("#item-menu")).toBeVisible();
 }
 
+async function readTripAloud(page: Page, isMobile: boolean) {
+  await freshOutline(page, "Trip\n  Book the train\n  Pack\nHome");
+  await openItemMenu(page, "Trip", isMobile);
+  if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
+  await choose(page.locator("#item-menu").getByRole("button", { name: "Read aloud" }), isMobile);
+}
+
 test.describe("reading an item aloud", { tag: "@phone" }, () => {
   test.beforeEach(async ({ page, isMobile }) => {
     await fakeVoice(page);
-    await freshOutline(page, "Trip\n  Book the train\n  Pack\nHome");
-    await openItemMenu(page, "Trip", isMobile);
-    if (isMobile) await page.getByRole("button", { name: "More actions" }).tap();
-    await choose(page.locator("#item-menu").getByRole("button", { name: "Read aloud" }), isMobile);
+    await readTripAloud(page, isMobile);
   });
 
   test("the item menu's Read aloud shows the reading bar and highlights the first item", async ({ page }) => {
@@ -65,6 +75,32 @@ test.describe("reading an item aloud", { tag: "@phone" }, () => {
     await expect(readingBar(page)).toBeHidden();
     await expect(page.locator(".item.reading")).toHaveCount(0);
     if (isMobile) await expect(page.locator("#page-bar, #toolbar").filter({ visible: true })).toHaveCount(1);
+  });
+});
+
+test.describe("a voice that fails", { tag: "@phone" }, () => {
+  test("a refused sentence pauses with the browser's reason, and Resume tries it again", async ({ page, isMobile }) => {
+    await fakeVoice(page, { error: "not-allowed", on: "first" });
+    await readTripAloud(page, isMobile);
+    await expect(readingBar(page).locator(".reading-where")).toHaveText("Paused · Voice failed: not-allowed");
+
+    await choose(readingBar(page).getByRole("button", { name: "Resume" }), isMobile);
+    await expect(readingBar(page).locator(".reading-where")).toHaveText("Reading · 1 of 3");
+    expect(await spoken(page)).toEqual(["en-US Trip", "en-US Trip"]);
+  });
+
+  test("a missing language speaks the sentence again in the device's default voice", async ({ page, isMobile }) => {
+    await fakeVoice(page, { error: "language-unavailable", on: "first" });
+    await readTripAloud(page, isMobile);
+    await expect.poll(() => spoken(page)).toEqual(["en-US Trip", " Trip"]);
+    await expect(readingBar(page).locator(".reading-where")).toHaveText("Reading · 1 of 3");
+  });
+
+  test("the default voice is tried once; when it fails too the reading pauses", async ({ page, isMobile }) => {
+    await fakeVoice(page, { error: "language-unavailable", on: "every" });
+    await readTripAloud(page, isMobile);
+    await expect(readingBar(page).locator(".reading-where")).toHaveText("Paused · Voice failed: language-unavailable");
+    expect(await spoken(page)).toEqual(["en-US Trip", " Trip"]);
   });
 });
 
