@@ -35,6 +35,20 @@ test("on a touch tablet the path is a card under its button, on a phone a sheet 
   expect(phoneHeight - (phoneMenu.y + phoneMenu.height)).toBeLessThanOrEqual(30);
 });
 
+test("on a touch tablet the path card stays clear of the right safe area", { tag: "@touch" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "safe-area insets are set through the Chromium DevTools protocol");
+  const rightInset = 620;
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { right: rightInset } });
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await freshOutline(page, LONG_PATH);
+  await page.evaluate(() => (location.hash = "#/i3"));
+  await page.locator("#crumbs").getByRole("button", { name: "Whole path" }).tap();
+  const card = await boxAfterAnimations(page.locator("#path-menu"));
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  expect(card.x + card.width).toBeLessThanOrEqual(viewportWidth - rightInset);
+});
+
 test.describe("Show the path", { tag: "@keys" }, () => {
   test.beforeEach(async ({ page }) => zoomIntoClothes(page));
 
