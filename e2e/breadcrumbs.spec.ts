@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { editor, shownCrumbs, zoomIntoClothes } from "./helpers";
+import { boxAfterAnimations, editor, freshOutline, shownCrumbs, zoomIntoClothes } from "./helpers";
+
+const LONG_PATH = "Projects that are planned for the coming year\n  Travel to the cities of central Europe\n    Packing list for a long weekend away\n      Clothes for a rainy weekend";
 
 test("a wide window shows the whole path, a narrow one puts the levels that do not fit behind a button", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
@@ -8,6 +10,43 @@ test("a wide window shows the whole path, a narrow one puts the levels that do n
 
   await page.setViewportSize({ width: 420, height: 800 });
   await expect(page.locator("#crumbs").getByRole("button", { name: "Whole path" })).toBeVisible();
+});
+
+test("on a touch tablet the path is a card under its button, on a phone a sheet at the bottom", { tag: "@touch" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await freshOutline(page, LONG_PATH);
+  await page.evaluate(() => (location.hash = "#/i3"));
+  await expect(page.locator("#title")).toHaveText("Clothes for a rainy weekend");
+  const pathButton = page.locator("#crumbs").getByRole("button", { name: "Whole path" });
+  const pathMenu = page.locator("#path-menu");
+  await pathButton.tap();
+  await expect(pathMenu).toHaveCSS("width", "340px");
+  const button = (await pathButton.boundingBox())!;
+  const tabletMenu = await boxAfterAnimations(pathMenu);
+  expect(tabletMenu.y - (button.y + button.height)).toBeGreaterThanOrEqual(0);
+  expect(tabletMenu.y - (button.y + button.height)).toBeLessThanOrEqual(8);
+
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 412, height: 915 });
+  await pathButton.tap();
+  await expect(pathMenu).toBeVisible();
+  const phoneMenu = await boxAfterAnimations(pathMenu);
+  const phoneHeight = await page.evaluate(() => window.innerHeight);
+  expect(phoneHeight - (phoneMenu.y + phoneMenu.height)).toBeLessThanOrEqual(30);
+});
+
+test("on a touch tablet the path card stays clear of the right safe area", { tag: "@touch" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "safe-area insets are set through the Chromium DevTools protocol");
+  const rightInset = 620;
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { right: rightInset } });
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await freshOutline(page, LONG_PATH);
+  await page.evaluate(() => (location.hash = "#/i3"));
+  await page.locator("#crumbs").getByRole("button", { name: "Whole path" }).tap();
+  const card = await boxAfterAnimations(page.locator("#path-menu"));
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  expect(card.x + card.width).toBeLessThanOrEqual(viewportWidth - rightInset);
 });
 
 test.describe("Show the path", { tag: "@keys" }, () => {

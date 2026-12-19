@@ -115,7 +115,7 @@ function placePathMenu(): void {
   const pathButton = ui.crumbs.querySelector<HTMLElement>(".path-step:not([hidden]) .path-button");
   const anchor = (pathButton ?? ui.crumbs.querySelector<HTMLElement>(".crumb.home") ?? ui.crumbs).getBoundingClientRect();
   const width = parseFloat(getComputedStyle(pathMenu()).width);
-  pathMenu().style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))}px`;
+  pathMenu().style.left = `max(8px, min(${anchor.left}px, 100vw - ${width}px - 8px - env(safe-area-inset-right)))`;
   pathMenu().style.top = `${anchor.bottom + 4}px`;
 }
 

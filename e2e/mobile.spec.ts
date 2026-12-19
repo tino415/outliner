@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from "@playwright/test";
-import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, tapToEdit, zoomIntoClothes, menuButton } from "./helpers";
+import { caret, editor, expectOutline, freshOutline, row, shownCrumbs, tapToEdit, zoomIntoClothes, menuButton, boxAfterAnimations } from "./helpers";
 
 async function virtualKey(page: import("@playwright/test").Page, inputType: string) {
   await page.evaluate((type) => {
@@ -415,6 +415,18 @@ test.describe("the bottom bar while nothing is edited", { tag: "@touch" }, () =>
     await expect(page.locator("#menu")).toBeVisible();
     const menu = (await page.locator("#menu").boundingBox())!;
     expect(page.viewportSize()!.height - (menu.y + menu.height)).toBeLessThanOrEqual(30);
+  });
+
+  test("on a tablet the ⋯ menu is a card at the right edge above the page bar", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await freshOutline(page, "a");
+    await page.locator("#page-bar-menu").tap();
+    await expect(page.locator("#menu")).toHaveCSS("width", "340px");
+    const menu = await boxAfterAnimations(page.locator("#menu"));
+    const bar = (await pageBar(page).boundingBox())!;
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    expect(viewportWidth - (menu.x + menu.width)).toBeLessThanOrEqual(10);
+    expect(menu.y + menu.height).toBeLessThan(bar.y);
   });
 
   test("Collapse all folds every item with children and becomes Expand all", async ({ page }) => {

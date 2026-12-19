@@ -197,6 +197,11 @@ export async function shownCrumbs(page: Page): Promise<string[]> {
     .evaluate((crumbs) => [...crumbs.querySelectorAll("a, button")].filter((crumb) => crumb.checkVisibility()).map((crumb) => crumb.getAttribute("aria-label") ?? crumb.textContent!));
 }
 
+export async function boxAfterAnimations(locator: Locator) {
+  await locator.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  return (await locator.boundingBox())!;
+}
+
 /** A tap on a touch device, a click elsewhere. */
 export async function choose(option: Locator, isMobile: boolean) {
   if (isMobile) await option.tap();
