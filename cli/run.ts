@@ -49,6 +49,7 @@ import { noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { watch } from "./watch";
+import { Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
 import { isLogbookItem, withMovesLogged } from "../src/logbook";
 
 export const USAGE = `outline: read and change the synced outline
@@ -61,10 +62,12 @@ commands:
   find QUERY               items whose text contains every word of QUERY
                            (--query: QUERY in the language of query views, as
                            #tag is:open under:"A/B" has:KEY -word OR due:<+7d)
-  add TEXT                 a new item; TEXT "-" alone reads a subtree of
-                           indented "- " lines from stdin and prints each new
-                           item with its id (--json: the tree); the parent
-                           goes in --under, never before the text or "-"
+  add TEXT                 a new item; TEXT "-" alone reads a subtree from
+                           stdin, as indented "- " lines or, when it starts
+                           with { or [, as the JSON show --json prints, and
+                           prints each new item with its id (--json: the
+                           tree); the parent goes in --under, never before
+                           the text or "-"
                            Writing rules: a title is one line of at most 200
                            characters, best under 80; one idea per item. A
                            list is children, never lines in a note: write a
@@ -225,9 +228,10 @@ async function perform(command: string, args: string[], options: Options, outlin
       const { parent, at } = place(doc, options);
       const text = args.join(" ");
       if (text === "-") {
-        const incoming = parseIndentedText(requireStdin(stdin, ""));
+        const incoming = readSubtree(requireStdin(stdin, ""));
         requireWellFormed(incoming);
         const result = graft(doc, incoming, parent, at);
+        requireChecksPassed(result.doc, result.ids);
         await outline.save(result.doc);
         return options.json ? json(result.ids.map((id) => tree(result.doc, id, new Map()))) : createdLines(result.doc, result.ids);
       }
@@ -521,6 +525,11 @@ function textFrom(argument: string, stdin: string, whenEmpty: string): string {
   return argument === "-" ? requireStdin(stdin, whenEmpty).replace(/[\r\n]+$/, "") : argument;
 }
 
+function readSubtree(stdin: string): Doc {
+  const text = stdin.replace(/^\uFEFF/, "");
+  return /^\s*[{[]/.test(text) ? treesFromJson(text) : parseIndentedText(text);
+}
+
 function requireStdin(stdin: string, whenEmpty: string): string {
   if (!stdin.trim()) throw new Error(`read nothing from stdin${whenEmpty ? `; ${whenEmpty}` : ""}`);
   return stdin;
@@ -529,6 +538,12 @@ function requireStdin(stdin: string, whenEmpty: string): string {
 function requireChecked(doc: Doc, id: ItemId, key: string, value: string): void {
   const problem = problemWith(doc, id, key, value);
   if (problem) throw new Error(problem);
+}
+
+function requireChecksPassed(doc: Doc, tops: ItemId[]): void {
+  for (const id of tops.flatMap((top) => subtreeIds(doc, top))) {
+    for (const [key, value] of Object.entries(doc.items[id].properties)) requireChecked(doc, id, key, value);
+  }
 }
 
 /** A title written in a type's line form sets the type and its fields; a field the line leaves out is removed. */
@@ -635,8 +650,6 @@ function describe(doc: Doc, id: ItemId): string {
 
 // ---- output -----------------------------------------------------------------------------
 
-type Sizes = Map<string, number>;
-
 async function sizesOfAttachments(outline: Outline, shown: ItemId[]): Promise<Sizes> {
   const showsAttachment = shown.some((id) => attachmentTitle(outline.doc.items[id].text) !== null);
   return showsAttachment ? fileSizes(outline.endpoint).catch(() => new Map()) : new Map();
@@ -654,48 +667,9 @@ function subtreeIds(doc: Doc, top: ItemId, depth = Infinity): ItemId[] {
   return [top, ...below];
 }
 
-function sizeOf(doc: Doc, id: ItemId, sizes: Sizes): number | undefined {
-  const attachment = attachmentTitle(doc.items[id].text);
-  return attachment ? sizes.get(attachment.hash) : undefined;
-}
-
-function sizeField(doc: Doc, id: ItemId, sizes: Sizes): { size?: number } {
-  const size = sizeOf(doc, id, sizes);
-  return size === undefined ? {} : { size };
-}
-
 function sizeAfterTitle(doc: Doc, id: ItemId, sizes: Sizes): string {
   const size = sizeOf(doc, id, sizes);
   return size === undefined ? "" : `  ${sizeText(size)}`;
-}
-
-interface Tree {
-  id: ItemId;
-  text: string;
-  path: string[];
-  note?: string;
-  completed?: boolean;
-  properties?: Record<string, string>;
-  size?: number;
-  columns?: Record<string, string>;
-  children: Tree[];
-}
-
-function tree(doc: Doc, id: ItemId, sizes: Sizes, depth = Infinity, cells?: Map<ItemId, Map<string, Cell>>): Tree {
-  const item = doc.items[id];
-  const properties = Object.entries(item.properties);
-  const row = cells?.get(id);
-  return {
-    id,
-    text: item.text,
-    path: pathOf(doc, id),
-    ...(isSealed(item.note) ? { private: sealedKeyOf(item.note) } : item.note ? { note: item.note } : {}),
-    ...(item.completed ? { completed: true } : {}),
-    ...(properties.length > 0 ? { properties: Object.fromEntries(properties) } : {}),
-    ...sizeField(doc, id, sizes),
-    ...(row && row.size > 0 ? { columns: Object.fromEntries([...row].map(([key, cell]) => [key, cell.text])) } : {}),
-    children: depth > 0 ? childrenInOrder(doc, id).map((child) => tree(doc, child, sizes, depth - 1, cells)) : [],
-  };
 }
 
 function columnsOf(doc: Doc, top: ItemId): { keys: string[]; cells: Map<ItemId, Map<string, Cell>> } {
