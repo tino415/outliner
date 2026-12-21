@@ -532,6 +532,112 @@ describe("outline CLI", () => {
     });
   });
 
+  describe("writing a subtree as JSON", () => {
+    it("adds an object with a child under --under and prints both with their ids", async () => {
+      const parent = await outline("add Plans");
+      const printed = await outline(`add - --under ${parent}`, JSON.stringify({ text: "Week", children: [{ text: "Monday" }] }));
+      expect(printed.split("\n").map((line) => line.replace(/  \[\w+\]$/, ""))).toEqual(["- Week", "  - Monday"]);
+      expect(await outlineWithoutBookmarks("show")).toBe("- Plans\n  - Week\n    - Monday");
+    });
+
+    it("adds an array of two objects as two siblings", async () => {
+      await outline("add -", JSON.stringify([{ text: "Week" }, { text: "Notes" }]));
+      expect(await outlineWithoutBookmarks("show")).toBe("- Week\n- Notes");
+    });
+
+    it("copies show --json output with text, note, completed and properties under new ids", async () => {
+      const source = await outline("add Recipe --note Simmer.");
+      const step = await outline(`add Chop --under ${source}`);
+      await outline(`done ${step}`);
+      await outline(`set ${step} minutes 5`);
+      const shown = await outline(`show ${source} --json`);
+      await outline("add Archive");
+      await outline("add - --under Archive", shown);
+      const [copy] = JSON.parse(await outline("show Archive --json")).children;
+      const original = JSON.parse(shown);
+      expect(copy).toMatchObject({ text: "Recipe", note: "Simmer.", children: [{ text: "Chop", completed: true, properties: { minutes: "5" } }] });
+      expect(copy.id).not.toBe(original.id);
+      expect(copy.children[0].id).not.toBe(original.children[0].id);
+    });
+
+    it("refuses a title field and names where it sits", async () => {
+      const given = [{ text: "Week", children: [{ text: "Monday" }, { title: "Tuesday" }] }];
+      await expect(outline("add -", JSON.stringify(given))).rejects.toThrow(
+        new Error('outline: "title" is not a field add can write (at [0].children[1]); it writes text, note, completed, properties and children'),
+      );
+      expect(await outlineWithoutBookmarks("show")).not.toContain("Week");
+    });
+
+    it("refuses completed written as a string", async () => {
+      await expect(outline("add -", JSON.stringify({ text: "Week", completed: "yes" }))).rejects.toThrow(
+        new Error('outline: "completed" must be true or false (at [0])'),
+      );
+    });
+
+    it("refuses a private item", async () => {
+      await expect(outline("add -", JSON.stringify({ text: "Diary", private: "personal", children: [] }))).rejects.toThrow(
+        new Error('outline: "Diary" is private: its sealed note cannot be copied (at [0])'),
+      );
+    });
+
+    it("refuses stdin that starts with [ but is not JSON", async () => {
+      const parseMessage = (() => {
+        try {
+          JSON.parse("[oops");
+          return "";
+        } catch (error) {
+          return (error as Error).message;
+        }
+      })();
+      await expect(outline("add -", "[oops")).rejects.toThrow(
+        new Error(`outline: stdin starts with { or [ but is not JSON: ${parseMessage}; a text subtree starts its lines with "- "`),
+      );
+    });
+
+    it("writes a tag in the text into the tags property", async () => {
+      await outline("add -", JSON.stringify({ text: "Buy milk #errand" }));
+      const item = JSON.parse(await outline("show --json")).children.find((child: { text: string }) => child.text === "Buy milk");
+      expect(item).toMatchObject({ text: "Buy milk", properties: { tags: "errand" } });
+    });
+
+    it("reads a code node back as show --json prints it", async () => {
+      const given = { text: "Sum", note: "const sum = 1 + 2;", properties: { type: "code", language: "ts" } };
+      await outline("add -", JSON.stringify(given));
+      const item = JSON.parse(await outline("show --json")).children.find((child: { text: string }) => child.text === given.text);
+      expect(item).toMatchObject(given);
+    });
+
+    it("writes property keys in lower case and refuses one that is not a key", async () => {
+      await outline("add -", JSON.stringify({ text: "Soup", properties: { Calories: "250" } }));
+      const item = JSON.parse(await outline("show --json")).children.find((child: { text: string }) => child.text === "Soup");
+      expect(item.properties).toEqual({ calories: "250" });
+      await expect(outline("add -", JSON.stringify({ text: "Salad", properties: { "bad key": "1" } }))).rejects.toThrow(
+        new Error('outline: property "bad key" is not a key: a key is up to 64 letters, digits, - or _ (at [0])'),
+      );
+    });
+
+    it("refuses a property value the checks of the parent's board refuse", async () => {
+      await outline("add -", "- TODO:\n  - Checks:\n    - estimate: integer");
+      await expect(outline("add - --under TODO:", JSON.stringify({ text: "Fix it", properties: { estimate: "3h" } }))).rejects.toThrow(
+        new Error('outline: estimate must be an integer (checked under "TODO:")'),
+      );
+      expect(await outlineWithoutBookmarks("show")).not.toContain("Fix it");
+    });
+
+    it("refuses an empty list", async () => {
+      await expect(outline("add -", "[]")).rejects.toThrow(new Error("outline: stdin holds an empty list; nothing to add"));
+    });
+
+    it("refuses a title over 200 characters with the title rule", async () => {
+      const title = "a".repeat(201);
+      await expect(outline("add -", JSON.stringify({ text: title }))).rejects.toThrow(
+        new Error(
+          "outline: a title is at most 200 characters, this one has 201: an item is a heading, so put the rest in children with add - --under ITEM, or in a short note",
+        ),
+      );
+    });
+  });
+
   describe("adding one item", () => {
     it("refuses an item's id as the first word and adds nothing", async () => {
       const id = await outline("add x");

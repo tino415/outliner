@@ -642,6 +642,7 @@ outline find "#ideas" --json
 outline find "#feature is:open under:Projects/Outliner" --query
 outline add "Buy seeds" --under Projects --note "before March"
 printf '%s\n' "- Week" "  - Monday" | outline add - --under Plans   # prints each new item with its id
+outline show <id> --json | outline add - --under Archive   # a copy, from the show --json shape
 outline note <id> - < note.txt        # a note or title from stdin; titles stay under 200 characters,
                                       # notes hold no list lines or headings (doc/adr/0058)
 outline set "Week 41/Monday/Lunch/Soup" calories 250 kcal
