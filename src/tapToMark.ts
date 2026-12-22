@@ -2,7 +2,7 @@ import { ItemId } from "./model";
 import { canMark, markItem, markedItem } from "./selection";
 
 const EDITABLE_PARTS = ".text[data-id], .note[data-id], .cell";
-const ACTS_AT_ONCE = "a.link, .tag, .kind, .ref, .date, .att, .att-image, .mirror-text";
+const ACTS_AT_ONCE = "a.link, .tag, .kind, .ref, .date, .att, .att-image, .att-video, .mirror-text";
 const TAKES_TYPING = "input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=reset], [type=file], [type=color]), textarea";
 const CLICK_WAIT_MS = 400;
 

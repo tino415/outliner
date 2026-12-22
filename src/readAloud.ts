@@ -1,5 +1,5 @@
 import { Doc, ItemId, titleWithTags } from "./model";
-import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
+import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
 import { typeOf } from "./nodeTypes";
 import { closingFenceOf, isSealed } from "./notes";
@@ -45,7 +45,7 @@ function scriptUnder(doc: Doc, id: ItemId, showCompleted: boolean, mirrored: Rea
   if (target) return mirrored.has(target) ? [] : scriptUnder(doc, target, showCompleted, new Set([...mirrored, target])).map((part) => ({ ...part, item: id }));
   const item = doc.items[id];
   const attachment = attachmentTitle(item.text);
-  const own: Part[] = attachment ? [attachment.image ? { item: id, text: attachment.name } : { item: id, file: attachment }] : spokenItem(doc, id);
+  const own: Part[] = attachment ? [showsInPlace(attachment) ? { item: id, text: attachment.name } : { item: id, file: attachment }] : spokenItem(doc, id);
   if (isSealed(item.note) || typeOf(item)?.name === "query") return own;
   const children = item.children.filter((child) => showCompleted || !doc.items[child].completed);
   return [...own, ...children.flatMap((child) => scriptUnder(doc, child, showCompleted, mirrored))];

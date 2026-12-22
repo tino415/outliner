@@ -1,6 +1,6 @@
 import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, splitPropertyLines } from "./notes";
 import { tagsWritten, takeTags } from "./inline";
-import { attachmentTitle } from "./attachmentTitle";
+import { attachmentTitle, showsInPlace } from "./attachmentTitle";
 import { codeNodeOf } from "./codeNodes";
 import { isCodeNode } from "./nodeTypes";
 import { HELP_SECTIONS, Line as HelpLine, PLACE_NAMES, SETTING_KEYS, SETTING_ROWS, rowLines } from "./settingsHelp";
@@ -927,9 +927,9 @@ export function setCollapsed(doc: Doc, id: ItemId, collapsed: boolean): Doc {
   });
 }
 
-/** Items that fold: those with children, a picture attached as a child, which folds to its file name (doc/adr/0072), and a code node (doc/adr/0093). */
+/** Items that fold: those with children, a picture or a video attached as a child, which folds to its file name (doc/adr/0072), and a code node (doc/adr/0093). */
 export function isFoldable(item: Item): boolean {
-  return item.children.length > 0 || attachmentTitle(item.text)?.image === true || codeNodeOf(item) !== null;
+  return item.children.length > 0 || showsInPlace(attachmentTitle(item.text)) || codeNodeOf(item) !== null;
 }
 
 export function setCollapsedEverywhere(doc: Doc, top: ItemId, collapsed: boolean): Doc {

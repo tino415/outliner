@@ -1,6 +1,5 @@
 import { Endpoint } from "./sync/client";
 import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
-import { attachmentLink } from "./attachmentLinks";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
@@ -8,6 +7,8 @@ import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdo
 import { fillDiagrams } from "./diagrams";
 import { bindAnnotating } from "./annotating";
 import { ItemId } from "./model";
+import { isVideoName } from "./attachmentTitle";
+import { attachmentLink, typeFromName } from "./attachmentLinks";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -89,6 +90,20 @@ async function blobFor(hash: string): Promise<Blob | null> {
   return fetched;
 }
 
+/** Safari plays a blob only when its type names a video, and the CLI stores videos as `application/octet-stream`. */
+const videoUrls = new Map<string, Promise<string | null>>();
+
+function videoUrlFor(hash: string, name: string): Promise<string | null> {
+  if (!videoUrls.has(hash)) {
+    const url = blobFor(hash).then((blob) => (blob ? URL.createObjectURL(new Blob([blob], { type: typeFromName(name) })) : null));
+    videoUrls.set(hash, url);
+    url.then((found) => found ?? videoUrls.delete(hash));
+  }
+  return videoUrls.get(hash)!;
+}
+
+const unplayable = new Set<string>();
+
 function showPreviewsIn(root: Element): void {
   for (const image of root.querySelectorAll<HTMLImageElement>("img.att-image:not([src])")) {
     void urlFor(image.dataset.att!).then((url) => {
@@ -96,6 +111,21 @@ function showPreviewsIn(root: Element): void {
       else image.classList.add("missing");
     });
   }
+  for (const video of root.querySelectorAll<HTMLVideoElement>("video.att-video:not([src])")) {
+    if (isAttachmentChild(video)) fillPlayer(video);
+  }
+}
+
+function fillPlayer(video: HTMLVideoElement): void {
+  const hash = video.dataset.att!;
+  if (unplayable.has(hash)) return video.classList.add("unplayable");
+  video.addEventListener("error", () => {
+    unplayable.add(hash);
+    video.classList.add("unplayable");
+  });
+  void videoUrlFor(hash, video.dataset.name ?? "").then((url) => {
+    if (url) video.src = url;
+  });
 }
 
 async function openAttachment(attachment: HTMLElement): Promise<void> {
@@ -113,6 +143,7 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   const url = await urlFor(hash);
   if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
+  if (isAttachmentChild(attachment) && isVideoName(name)) return unplayable.has(hash) ? download(url, name) : showVideoUnlessCancelled(hash, url, name, isCancelled);
   const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
   if (isCancelled()) return;
   if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
@@ -158,8 +189,8 @@ function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: ()
   };
 }
 
-function isAttachmentChild(attachment: HTMLElement): boolean {
-  return attachment.closest(".attachment > .row .text") !== null;
+function isAttachmentChild(element: Element): boolean {
+  return element.closest(".attachment > .row .text") !== null;
 }
 
 function isPageName(name: string): boolean {
@@ -271,7 +302,29 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
-const READ_BUTTON = `<button class="link-button viewer-read" type="button">Read aloud</button>`;
+async function showVideoUnlessCancelled(hash: string, fileUrl: string, name: string, isCancelled: () => boolean): Promise<void> {
+  const url = await videoUrlFor(hash, name);
+  if (!url || closeViewer || isCancelled()) return;
+  const viewer = viewerWithBar(name, "");
+  const video = Object.assign(document.createElement("video"), { className: "viewer-video", src: url, controls: true, playsInline: true });
+  video.setAttribute("aria-label", name);
+  viewer.append(video);
+  const focusedBefore = document.activeElement as HTMLElement | null;
+  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
+    video.pause();
+    focusedBefore?.focus();
+  });
+  bindBar(viewer, fileUrl, name, closeAndGoBack);
+  video.addEventListener("error", () => {
+    unplayable.add(hash);
+    closeAndGoBack();
+    download(fileUrl, name);
+  });
+  viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
+  video.play().catch(() => {});
+}
+
+const READ_BUTTON =`<button class="link-button viewer-read" type="button">Read aloud</button>`;
 const SOURCE_BUTTON = `<button class="link-button viewer-toggle viewer-source" type="button" aria-pressed="false">Source</button>`;
 const WRAP_BUTTON = `<button class="link-button viewer-toggle viewer-wrap" type="button" aria-pressed="true">Wrap</button>`;
 const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy</button>`;

@@ -129,3 +129,4 @@ file that says so.
 120. [A comment on a file is a child holding its words](0120-a-comment-on-a-file-is-a-child-holding-its-words.md) (extends 86, 100 and 101)
 121. [On a touch tablet the main menu and the path are cards](0121-on-a-touch-tablet-the-main-menu-and-the-path-are-cards.md) (supersedes part of 83)
 122. [`add` reads the tree `show --json` prints](0122-add-reads-the-tree-show-json-prints.md) (extends 14)
+123. [A video child plays on its row and opens full screen from its name](0123-a-video-child-plays-on-its-row.md) (amends 72, 73 and 86)

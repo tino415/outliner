@@ -28,6 +28,10 @@ export function typeFromName(name: string): string {
     pdf: "application/pdf",
     txt: "text/plain",
     md: "text/markdown",
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    webm: "video/webm",
+    mov: "video/quicktime",
   };
   return types[extension] ?? "application/octet-stream";
 }
