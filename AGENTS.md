@@ -96,6 +96,9 @@ is gitignored.
 - Running the suite rewrites `screenshots/`. Stage files by name after a suite
   run, never `git add -A`. Screenshots asked for on a PR go by `pr-images`;
   `screenshots/` changes only when an existing image's UI changed.
+- `npm run walk -- e2e/<spec> -g "<test title>" --project=<project>` records
+  that test as a video, slowed to 600 ms a step, in `test-results/walk/`. Pass
+  a project the test runs in; the next run of any config empties the folder.
 
 ## Conventions set so far
 
