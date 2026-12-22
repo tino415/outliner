@@ -1,4 +1,4 @@
-import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
+import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
 import { sizeText } from "./attachmentLinks";
 import { fileSizeOf } from "./fileSizes";
 import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
@@ -304,7 +304,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   const expanded = hasChildren && !cut && (state.results ? children.length > 0 : !item.collapsed);
   const inside = cut ? children.length : 0;
   const attachment = attachmentTitle(item.text);
-  const foldedPicture = attachment?.image === true && item.collapsed;
+  const foldedPicture = showsInPlace(attachment) && item.collapsed;
   const noteOpen = item.note !== "" || state.openNotes.has(id);
   const cells = cellsOf(id);
   const results = ownFormulaResults(id);
@@ -322,7 +322,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
     const li = rendered?.li ?? createItemElement(id);
     li.querySelector(":scope > .row")?.remove();
-    const foldsAlone = (attachment?.image || code !== null) && !hasChildren;
+    const foldsAlone = (showsInPlace(attachment) || code !== null) && !hasChildren;
     const toggleOpen = foldsAlone ? !item.collapsed : expanded;
     const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null, type) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
     if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
@@ -343,13 +343,14 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("cut", cut);
   li.classList.toggle("attachment", mirror === null && attachment !== null);
   li.classList.toggle("image-child", mirror === null && attachment?.image === true);
+  li.classList.toggle("video-child", mirror === null && attachment?.video === true);
   li.classList.toggle("picture-folded", mirror === null && foldedPicture);
   li.classList.toggle("code-node", code !== null);
   li.classList.toggle("code-folded", foldedCode);
   for (const each of NODE_TYPES) li.classList.toggle(each.rowClass, each === type);
   li.classList.toggle("match", Boolean(state.results?.matches.has(id)));
   if (hasChildren) li.setAttribute("aria-expanded", String(expanded));
-  else if (attachment?.image) li.setAttribute("aria-expanded", String(!foldedPicture));
+  else if (showsInPlace(attachment)) li.setAttribute("aria-expanded", String(!foldedPicture));
   else if (code) li.setAttribute("aria-expanded", String(!foldedCode));
   else li.removeAttribute("aria-expanded");
 

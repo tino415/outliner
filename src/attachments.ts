@@ -1,6 +1,5 @@
 import { Endpoint } from "./sync/client";
 import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
-import { attachmentLink } from "./attachmentLinks";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
@@ -8,6 +7,8 @@ import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdo
 import { fillDiagrams } from "./diagrams";
 import { bindAnnotating } from "./annotating";
 import { ItemId } from "./model";
+import { isVideoName } from "./attachmentTitle";
+import { attachmentLink, typeFromName } from "./attachmentLinks";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -38,6 +39,9 @@ export function bindAttachments(endpoint: () => Endpoint | null): void {
     const attachment = (event.target as Element).closest?.<HTMLElement>(".att");
     const clickedPreview = (event.target as Element).closest?.(".att-image, .att-is-file .att-label");
     if (attachment && clickedPreview) void openAttachment(attachment);
+  });
+  document.addEventListener("focusin", (event) => {
+    for (const video of (event.target as Element).querySelectorAll?.<HTMLVideoElement>(".att-video") ?? []) video.pause();
   });
 }
 
@@ -89,6 +93,20 @@ async function blobFor(hash: string): Promise<Blob | null> {
   return fetched;
 }
 
+/** Safari plays a blob only when its type names a video. */
+const videoUrls = new Map<string, Promise<string | null>>();
+
+function videoUrlFor(hash: string, name: string): Promise<string | null> {
+  if (!videoUrls.has(hash)) {
+    const url = blobFor(hash).then((blob) => (blob ? URL.createObjectURL(new Blob([blob], { type: typeFromName(name) })) : null));
+    videoUrls.set(hash, url);
+    url.then((found) => found ?? videoUrls.delete(hash));
+  }
+  return videoUrls.get(hash)!;
+}
+
+const unplayable = new Set<string>();
+
 function showPreviewsIn(root: Element): void {
   for (const image of root.querySelectorAll<HTMLImageElement>("img.att-image:not([src])")) {
     void urlFor(image.dataset.att!).then((url) => {
@@ -96,6 +114,21 @@ function showPreviewsIn(root: Element): void {
       else image.classList.add("missing");
     });
   }
+  for (const video of root.querySelectorAll<HTMLVideoElement>("video.att-video:not([src])")) {
+    if (isAttachmentChild(video) && !video.closest(".picture-folded")) fillPlayer(video);
+  }
+}
+
+function fillPlayer(video: HTMLVideoElement): void {
+  const hash = video.dataset.att!;
+  if (unplayable.has(hash)) return video.classList.add("unplayable");
+  video.addEventListener("error", () => {
+    unplayable.add(hash);
+    video.classList.add("unplayable");
+  });
+  void videoUrlFor(hash, video.dataset.name ?? "").then((url) => {
+    if (url) video.src = url;
+  });
 }
 
 async function openAttachment(attachment: HTMLElement): Promise<void> {
@@ -110,6 +143,7 @@ async function openAttachment(attachment: HTMLElement): Promise<void> {
 async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => boolean): Promise<void> {
   const hash = attachment.dataset.att!;
   const name = attachment.dataset.name ?? "";
+  if (isAttachmentChild(attachment) && isVideoName(name)) return openVideo(hash, name, isCancelled);
   const url = await urlFor(hash);
   if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
@@ -158,8 +192,8 @@ function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: ()
   };
 }
 
-function isAttachmentChild(attachment: HTMLElement): boolean {
-  return attachment.closest(".attachment > .row .text") !== null;
+function isAttachmentChild(element: Element): boolean {
+  return element.closest(".attachment > .row .text") !== null;
 }
 
 function isPageName(name: string): boolean {
@@ -269,6 +303,36 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
+}
+
+async function openVideo(hash: string, name: string, isCancelled: () => boolean): Promise<void> {
+  const url = await videoUrlFor(hash, name);
+  if (!url || isCancelled()) return;
+  if (unplayable.has(hash)) return download(url, name);
+  showVideo(hash, url, name);
+}
+
+function showVideo(hash: string, url: string, name: string): void {
+  if (closeViewer) return;
+  const viewer = viewerWithBar(name, "");
+  const video = Object.assign(document.createElement("video"), { className: "viewer-video", src: url, controls: true, playsInline: true });
+  video.setAttribute("aria-label", name);
+  viewer.append(video);
+  const focusedBefore = document.activeElement as HTMLElement | null;
+  const downloadUnplayable = () => {
+    unplayable.add(hash);
+    closeAndGoBack();
+    download(url, name);
+  };
+  const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
+    video.removeEventListener("error", downloadUnplayable);
+    video.pause();
+    focusedBefore?.focus();
+  });
+  bindBar(viewer, url, name, closeAndGoBack);
+  video.addEventListener("error", downloadUnplayable);
+  viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
+  video.play().catch(() => {});
 }
 
 const READ_BUTTON = `<button class="link-button viewer-read" type="button">Read aloud</button>`;

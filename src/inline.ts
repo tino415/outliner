@@ -6,7 +6,7 @@
  */
 
 import { kindOf } from "./kinds";
-import { ATTACHMENT } from "./attachmentTitle";
+import { ATTACHMENT, isVideoName } from "./attachmentTitle";
 import { SEALED_NOTE, closingFenceOf } from "./notes";
 import { DATE_WRITTEN, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
 
@@ -90,9 +90,14 @@ function renderToken(groups: Record<string, string | undefined>, raw: string): s
   }
   if (groups.att) {
     const [, bang, label, hash] = ATTACHMENT.exec(raw)!;
-    const preview = bang ? `<img class="att-image" data-att="${hash}" alt="${escape(label)}" contenteditable="false">` : "";
+    const video = !bang && isVideoName(label);
+    const preview = bang
+      ? `<img class="att-image" data-att="${hash}" alt="${escape(label)}" contenteditable="false">`
+      : video
+        ? `<video class="att-video" data-att="${hash}" data-name="${escape(label)}" aria-label="${escape(label)}" controls playsinline preload="metadata" contenteditable="false"></video>`
+        : "";
     return (
-      `<span class="att ${bang ? "att-is-image" : "att-is-file"}" data-att="${hash}" data-name="${escape(label)}">` +
+      `<span class="att ${bang ? "att-is-image" : video ? "att-is-file att-is-video" : "att-is-file"}" data-att="${hash}" data-name="${escape(label)}">` +
       `${marker(`${bang}[`)}<span class="att-label">${escape(label)}</span>${marker(`](att:${hash})`)}${preview}</span>`
     );
   }

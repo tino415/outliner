@@ -17,7 +17,7 @@ import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
 import { mapShown } from "./mapView";
-import { AttachmentTitle, attachmentTitle } from "./attachmentTitle";
+import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
 
 /*
  * The board view (doc/adr/0031): an item with `:view: board` shows its
@@ -65,7 +65,7 @@ export function foldsInsideShow(id: ItemId): boolean {
 
 function isPictureOnCard(id: ItemId): boolean {
   const parent = doc().items[id].parent;
-  return Boolean(parent) && isCard(parent!) && shownAttachment(id)?.image === true;
+  return Boolean(parent) && isCard(parent!) && showsInPlace(shownAttachment(id));
 }
 
 function isCodeNode(id: ItemId): boolean {
@@ -78,8 +78,8 @@ function shownAttachment(id: ItemId): AttachmentTitle | null {
 
 function attachmentClasses(id: ItemId): (string | false)[] {
   const attachment = shownAttachment(id);
-  const picture = attachment?.image === true;
-  return [attachment !== null && "attachment", picture && "image-child", picture && doc().items[id].collapsed && "picture-folded", isCodeNode(id) && "code-node"];
+  const folded = showsInPlace(attachment) && doc().items[id].collapsed;
+  return [attachment !== null && "attachment", attachment?.image === true && "image-child", attachment?.video === true && "video-child", folded && "picture-folded", isCodeNode(id) && "code-node"];
 }
 
 /** Joining two items on a board keeps to two cards of one column, so no card hides inside another column's title or card. */
@@ -140,7 +140,7 @@ function cardHtml(id: ItemId): string {
   const item = doc().items[id];
   const children = shownOnBoard(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
-  const pictureOnly = shownAttachment(id)?.image === true && children.length === 0;
+  const pictureOnly = showsInPlace(shownAttachment(id)) && children.length === 0;
   const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", children.length > 0 && "has-children", children.length > 0 && !expanded && "folded", ...attachmentClasses(id), cardType(id)?.rowClass];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +

@@ -84,7 +84,7 @@ describe("what an item reads aloud", () => {
     const { doc, idOf } = outline(`Trip\n  [plan.md](att:${hash})\n  ![map.png](att:${hash})`);
     expect(scriptOf(doc, idOf("Trip"), false)).toEqual([
       { item: idOf("Trip"), text: "Trip" },
-      { item: idOf(`[plan.md](att:${hash})`), file: { image: false, name: "plan.md", hash } },
+      { item: idOf(`[plan.md](att:${hash})`), file: { image: false, video: false, name: "plan.md", hash } },
       { item: idOf(`![map.png](att:${hash})`), text: "map.png" },
     ]);
   });
