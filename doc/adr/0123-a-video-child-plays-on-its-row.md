@@ -7,7 +7,7 @@
   [0086](0086-a-text-attachment-opens-in-the-viewer-as-plain-text.md)
 - **Applies to:** `src/attachmentTitle.ts`, `src/inline.ts`,
   `src/attachments.ts`, `src/attachmentLinks.ts`, `src/render.ts`,
-  `src/board.ts`, `src/model.ts`, `src/readAloud.ts`, `src/tapToMark.ts`,
+  `src/board.ts`, `src/model.ts`, `src/readAloud.ts`,
   `src/style.css`
 
 ## Context

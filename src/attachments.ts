@@ -40,6 +40,9 @@ export function bindAttachments(endpoint: () => Endpoint | null): void {
     const clickedPreview = (event.target as Element).closest?.(".att-image, .att-is-file .att-label");
     if (attachment && clickedPreview) void openAttachment(attachment);
   });
+  document.addEventListener("focusin", (event) => {
+    for (const video of (event.target as Element).querySelectorAll?.<HTMLVideoElement>(".att-video") ?? []) video.pause();
+  });
 }
 
 /** Keeps the files and returns the note lines that link them. */
@@ -90,7 +93,7 @@ async function blobFor(hash: string): Promise<Blob | null> {
   return fetched;
 }
 
-/** Safari plays a blob only when its type names a video, and the CLI stores videos as `application/octet-stream`. */
+/** Safari plays a blob only when its type names a video. */
 const videoUrls = new Map<string, Promise<string | null>>();
 
 function videoUrlFor(hash: string, name: string): Promise<string | null> {
@@ -112,7 +115,7 @@ function showPreviewsIn(root: Element): void {
     });
   }
   for (const video of root.querySelectorAll<HTMLVideoElement>("video.att-video:not([src])")) {
-    if (isAttachmentChild(video)) fillPlayer(video);
+    if (isAttachmentChild(video) && !video.closest(".picture-folded")) fillPlayer(video);
   }
 }
 
@@ -140,10 +143,10 @@ async function openAttachment(attachment: HTMLElement): Promise<void> {
 async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => boolean): Promise<void> {
   const hash = attachment.dataset.att!;
   const name = attachment.dataset.name ?? "";
+  if (isAttachmentChild(attachment) && isVideoName(name)) return openVideo(hash, name, isCancelled);
   const url = await urlFor(hash);
   if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
-  if (isAttachmentChild(attachment) && isVideoName(name)) return unplayable.has(hash) ? download(url, name) : showVideoUnlessCancelled(hash, url, name, isCancelled);
   const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
   if (isCancelled()) return;
   if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
@@ -302,29 +305,37 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
-async function showVideoUnlessCancelled(hash: string, fileUrl: string, name: string, isCancelled: () => boolean): Promise<void> {
+async function openVideo(hash: string, name: string, isCancelled: () => boolean): Promise<void> {
   const url = await videoUrlFor(hash, name);
-  if (!url || closeViewer || isCancelled()) return;
+  if (!url || isCancelled()) return;
+  if (unplayable.has(hash)) return download(url, name);
+  showVideo(hash, url, name);
+}
+
+function showVideo(hash: string, url: string, name: string): void {
+  if (closeViewer) return;
   const viewer = viewerWithBar(name, "");
   const video = Object.assign(document.createElement("video"), { className: "viewer-video", src: url, controls: true, playsInline: true });
   video.setAttribute("aria-label", name);
   viewer.append(video);
   const focusedBefore = document.activeElement as HTMLElement | null;
+  const downloadUnplayable = () => {
+    unplayable.add(hash);
+    closeAndGoBack();
+    download(url, name);
+  };
   const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
+    video.removeEventListener("error", downloadUnplayable);
     video.pause();
     focusedBefore?.focus();
   });
-  bindBar(viewer, fileUrl, name, closeAndGoBack);
-  video.addEventListener("error", () => {
-    unplayable.add(hash);
-    closeAndGoBack();
-    download(fileUrl, name);
-  });
+  bindBar(viewer, url, name, closeAndGoBack);
+  video.addEventListener("error", downloadUnplayable);
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
   video.play().catch(() => {});
 }
 
-const READ_BUTTON =`<button class="link-button viewer-read" type="button">Read aloud</button>`;
+const READ_BUTTON = `<button class="link-button viewer-read" type="button">Read aloud</button>`;
 const SOURCE_BUTTON = `<button class="link-button viewer-toggle viewer-source" type="button" aria-pressed="false">Source</button>`;
 const WRAP_BUTTON = `<button class="link-button viewer-toggle viewer-wrap" type="button" aria-pressed="true">Wrap</button>`;
 const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy</button>`;

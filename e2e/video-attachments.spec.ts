@@ -20,7 +20,7 @@ async function openWithClip(page: Page): Promise<void> {
   await expect(player(page)).toBeVisible();
 }
 
-test.describe("an attached video", { tag: "@phone" }, () => {
+test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
   test("plays on its row: a paused player with controls, as wide as the row's text", async ({ page }) => {
     await openWithClip(page);
     await expect(player(page)).toHaveAttribute("controls", "");
@@ -37,6 +37,16 @@ test.describe("an attached video", { tag: "@phone" }, () => {
     await player(page).click();
     await expect(page.locator(".item.attachment > .row .text")).not.toBeFocused();
     await expect(player(page)).toBeVisible();
+  });
+
+  test("playing on its row, it pauses when its row is edited", async ({ page }) => {
+    await openWithClip(page);
+    await player(page).evaluate((video: HTMLVideoElement) => {
+      video.loop = true;
+      return video.play();
+    });
+    await page.locator(".item.attachment > .row .text").focus();
+    await expect.poll(() => player(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
   });
 
   test("folds to its name and unfolds to the player again", async ({ page }) => {
