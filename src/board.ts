@@ -115,9 +115,17 @@ export function renderBoard(): void {
     `<button type="button" class="board-checks" data-board-checks title="The checks that type the properties of this board">Checks</button>`;
 }
 
-/** A Checks: or a _settings child sets up what is under its parent, so it is neither a column nor a card. */
 function shownOnBoard(parent: ItemId): ItemId[] {
-  return inResults(shownChildren(doc(), parent, filter())).filter((id) => !isChecksItem(doc().items[id]) && !isSettingsItem(doc().items[id]));
+  return inResults(onBoardUnder(parent));
+}
+
+/** A Checks: or a _settings child sets up what is under its parent, so it is neither a column nor a card. */
+function onBoardUnder(parent: ItemId): ItemId[] {
+  return shownChildren(doc(), parent, filter()).filter((id) => !isChecksItem(doc().items[id]) && !isSettingsItem(doc().items[id]));
+}
+
+function countInside(id: ItemId): number {
+  return (doc().items[id].collapsed ? onBoardUnder(id) : shownOnBoard(id)).length;
 }
 
 function columnGapHtml(nextColumn: ItemId): string {
@@ -139,13 +147,14 @@ function columnHtml(id: ItemId): string {
 function cardHtml(id: ItemId): string {
   const item = doc().items[id];
   const children = shownOnBoard(id);
+  const inside = countInside(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
   const pictureOnly = showsInPlace(shownAttachment(id)) && children.length === 0;
-  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", children.length > 0 && "has-children", children.length > 0 && !expanded && "folded", ...attachmentClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...attachmentClasses(id), cardType(id)?.rowClass];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
     `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
-    (expanded ? "" : insideLink(id, children.length)) +
+    (expanded ? "" : insideLink(id, inside)) +
     `</div>` +
     (expanded ? `<ol class="board-children">${children.map(cardChildHtml).join("")}</ol>` : "") +
     `</li>`
@@ -159,7 +168,7 @@ function cardChildHtml(id: ItemId): string {
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
     `${toggle}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
-    insideLink(id, shownOnBoard(id).length) +
+    insideLink(id, countInside(id)) +
     `</div></li>`
   );
 }

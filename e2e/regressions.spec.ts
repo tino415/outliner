@@ -212,6 +212,15 @@ test("an item edited during a search stays in the results", async ({ page }) => 
   await expectOutline(page, "xyz\napple two\nnew");
 });
 
+test("searching the id of an item with children shows them under it", async ({ page }) => {
+  await freshOutline(page, "projects\n  garden\n    tomatoes\n    beans\n  kitchen\nother");
+  const id = await row(page, "garden").locator(".text").getAttribute("data-id");
+  await page.keyboard.press("/");
+  await page.keyboard.type(id!);
+  await expectOutline(page, "projects\n  garden\n    tomatoes\n    beans");
+  await expect(page.locator("#search-summary")).toContainText("1 match");
+});
+
 test("a block of roots from different parents does not move apart", async ({ page }) => {
   await freshOutline(page, "a\n  a1\n  a2\nb\nc");
   await clickEnd(page, "a2");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, setItemProperty, withSettingsItems } from "../src/model";
+import { Doc, ItemId, ROOT, setCollapsed, setItemProperty, withSettingsItems } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { search } from "../src/search";
 import { itemLink, itemNamedBy, linkBaseIn, mayShareTitle } from "../src/itemLink";
@@ -166,5 +166,22 @@ describe("searching for an id", () => {
 
   it("matches under a completed page, which only hides what is above it", () => {
     expect([...search(completed(page), child, leaf, open).matches]).toEqual([leaf]);
+  });
+
+  it("shows the children of an item found by its id", () => {
+    const result = search(doc, page, child, open);
+    expect([...result.matches]).toEqual([child]);
+    expect([...result.shown]).toEqual([child, leaf]);
+  });
+
+  it("opens a folded item found by its id and keeps the folds under it", () => {
+    const tree = parseIndentedText("page\n  found\n    folded\n      inside\n    unfolded\n      seen");
+    const [top, found, folded, unfolded, seen] = ["page", "found", "folded", "unfolded", "seen"].map((text) => idOf(tree, text));
+    const withFolds = setCollapsed(setCollapsed(tree, found, true), folded, true);
+    expect([...search(withFolds, top, found, open).shown]).toEqual([found, folded, unfolded, seen]);
+  });
+
+  it("hides a completed child of an item found by its id", () => {
+    expect([...search(completed(leaf), page, child, open).shown]).toEqual([child]);
   });
 });

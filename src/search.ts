@@ -1,4 +1,4 @@
-import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isHelpItem, isHelpLine, isSettingLine, isShown, titleWithTags } from "./model";
+import { Doc, Item, ItemId, ROOT, ViewFilter, ancestors, isHelpItem, isHelpLine, isSettingLine, isShown, shownChildren, titleWithTags } from "./model";
 import { dateFilter } from "./dates";
 import { itemNamedBy } from "./itemLink";
 
@@ -159,8 +159,12 @@ function searchForNamed(doc: Doc, top: ItemId, named: ItemId, filter: ViewFilter
   const belowTop = above.slice(above.indexOf(top) + 1);
   const onThisPage = above.includes(top) && [...belowTop, named].every((id) => isShown(doc, id, filter));
   if (!onThisPage) return { matches: new Set(), shown: new Set(), terms: [], elsewhere: named };
-  const shown = new Set([...belowTop, named]);
+  const shown = new Set([...belowTop, named, ...unfoldedBelow(doc, named, filter)]);
   return { matches: new Set([named]), shown, terms: [], elsewhere: null };
+}
+
+function unfoldedBelow(doc: Doc, id: ItemId, filter: ViewFilter): ItemId[] {
+  return shownChildren(doc, id, filter).flatMap((child) => [child, ...(doc.items[child].collapsed ? [] : unfoldedBelow(doc, child, filter))]);
 }
 
 const LISTS_SETTINGS = "is:setting";
