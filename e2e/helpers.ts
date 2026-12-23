@@ -198,8 +198,12 @@ export async function shownCrumbs(page: Page): Promise<string[]> {
 }
 
 export async function boxAfterAnimations(locator: Locator) {
-  await locator.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  await animationsEnded(locator);
   return (await locator.boundingBox())!;
+}
+
+export async function animationsEnded(locator: Locator) {
+  await locator.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
 }
 
 /** A tap on a touch device, a click elsewhere. */
