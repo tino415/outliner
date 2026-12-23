@@ -104,6 +104,35 @@ describe("the item a search names", () => {
     expect(itemNamedBy(doc, "  ")).toBeNull();
     expect(itemNamedBy(doc, "#/%E0%A4%A")).toBeNull();
   });
+
+  it("is none for an id after words that are no address, which searches as text", () => {
+    expect(itemNamedBy(doc, `c#/${deep}`)).toBeNull();
+    expect(itemNamedBy(doc, `example.test/#/${deep}`)).toBeNull();
+    expect(itemNamedBy(withSettingsItems(doc), "c#/bookmarks")).toBeNull();
+  });
+
+  it("is none for a bare query whose % escapes spell an id", () => {
+    const escaped = `%${deep.charCodeAt(0).toString(16)}${deep.slice(1)}`;
+    expect(itemNamedBy(doc, escaped)).toBeNull();
+  });
+
+  it("is the item whose bare id holds a % sign", () => {
+    const withPercent = { ...doc, items: { ...doc.items, "50%": { ...doc.items[deep], id: "50%" } } };
+    expect(itemNamedBy(withPercent, "50%")).toBe("50%");
+    expect(itemNamedBy(withPercent, "#/50%25")).toBe("50%");
+  });
+
+  it("is the item a link names, whatever the case of its scheme and with its id decoded", () => {
+    const withSpaced = { ...doc, items: { ...doc.items, "a b": { ...doc.items[deep], id: "a b" } } };
+    expect(itemNamedBy(doc, `HTTPS://example.test/app/#/${deep}`)).toBe(deep);
+    expect(itemNamedBy(withSpaced, "https://example.test/app/#/a%20b")).toBe("a b");
+  });
+
+  it("is the item a link from a link-base without a scheme names", () => {
+    const based = withBase(doc, "b", "outline.example.test/app/");
+    expect(itemNamedBy(based, itemLink(based, deep, "https://example.test/"))).toBe(deep);
+    expect(itemNamedBy(based, `other.example.test/#/${deep}`)).toBeNull();
+  });
 });
 
 describe("searching for an id", () => {
