@@ -122,6 +122,10 @@ export function searchTerms(query: string): string[] {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+export function namesThePage(doc: Doc, top: ItemId, query: string): boolean {
+  return itemNamedBy(doc, query) === top;
+}
+
 /**
  * Items under `top` whose text or note contains every term and that pass
  * every date word (`due:today`, `is:overdue`), plus their ancestors so each

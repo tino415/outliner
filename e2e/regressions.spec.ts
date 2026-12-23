@@ -221,6 +221,35 @@ test("searching the id of an item with children shows them under it", async ({ p
   await expect(page.locator("#search-summary")).toContainText("1 match");
 });
 
+test("searching the link of the open page shows the page whole and names it", async ({ page }) => {
+  await freshOutline(page, "projects\n  garden\n    tomatoes\n  kitchen\nother");
+  const id = await row(page, "projects").locator(".text").getAttribute("data-id");
+  await row(page, "projects").locator(".bullet").click();
+  await expect(page.locator("#title")).toHaveText("projects");
+  await page.keyboard.press("/");
+  await page.keyboard.type(`https://example.test/#/${id}`);
+  await expectOutline(page, "garden\n  tomatoes\nkitchen");
+  await expect(page.locator("#search-summary span")).toHaveText("This page: projects");
+  await expect(page.locator("#tree")).not.toHaveClass(/searching/);
+  await expect(page.locator("#add-item")).toBeVisible();
+  await page.locator("#search-summary [data-action='clear-search']").click();
+  await expect(page.locator("#search")).toHaveValue("");
+  await expect(page.locator("#search-summary")).toBeHidden();
+});
+
+test("renaming the open page while its id is searched renames it in the summary", async ({ page }) => {
+  await freshOutline(page, "projects\n  garden");
+  const id = await row(page, "projects").locator(".text").getAttribute("data-id");
+  await row(page, "projects").locator(".bullet").click();
+  await expect(page.locator("#title")).toHaveText("projects");
+  await page.locator("#search").fill(id!);
+  await expect(page.locator("#search-summary span")).toHaveText("This page: projects");
+  await page.locator("#title").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("2");
+  await expect(page.locator("#search-summary span")).toHaveText("This page: projects2");
+});
+
 const GARDEN_AND_ELSEWHERE = "projects\n  garden\n    tomatoes\nother\n  elsewhere";
 
 test("undo under a search for an id elsewhere shows no rows under Not on this page", async ({ page }) => {

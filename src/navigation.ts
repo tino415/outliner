@@ -1,5 +1,5 @@
 import { ItemId, ROOT, ancestors } from "./model";
-import { Candidate, SearchResult, findItems, isPathQuery, pathOf, search } from "./search";
+import { Candidate, SearchResult, findItems, isPathQuery, namesThePage, pathOf, search } from "./search";
 import { openPalette } from "./palette";
 import { itemNamedBy } from "./itemLink";
 import { plainText } from "./inline";
@@ -74,10 +74,12 @@ function changeQuery(query: string): void {
 
 /**
  * Search results, plus every item edited while this query is active, so that
- * an item does not vanish under the caret because it stopped matching.
+ * an item does not vanish under the caret because it stopped matching. None
+ * while the query names the page itself, and no edited item while it names one
+ * elsewhere.
  */
 export function searchResults(focus: Focus | null): SearchResult | null {
-  if (!state.query.trim()) return null;
+  if (!state.query.trim() || namesThePage(doc(), state.zoom, state.query)) return null;
   const results = search(doc(), state.zoom, state.query, filter());
   if (results.elsewhere) return results;
   if (focus && focus.id !== state.zoom) state.keptInResults.add(focus.id);

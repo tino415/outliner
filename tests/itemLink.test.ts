@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Doc, ItemId, ROOT, setCollapsed, setItemProperty, withSettingsItems } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
-import { search } from "../src/search";
+import { namesThePage, search } from "../src/search";
 import { itemLink, itemNamedBy, linkBaseIn, mayShareTitle } from "../src/itemLink";
 
 function idOf(doc: Doc, text: string): ItemId {
@@ -157,6 +157,14 @@ describe("searching for an id", () => {
 
   it("does not call the page itself elsewhere", () => {
     expect(search(doc, page, page, open).elsewhere).toBeNull();
+  });
+
+  it("says when a query is the id or the link of the page itself", () => {
+    expect(namesThePage(doc, page, page)).toBe(true);
+    expect(namesThePage(doc, page, `https://example.test/#/${page}`)).toBe(true);
+    expect(namesThePage(doc, page, child)).toBe(false);
+    expect(namesThePage(doc, page, "page")).toBe(false);
+    expect(namesThePage(doc, ROOT, "#/")).toBe(false);
   });
 
   it("names a completed item elsewhere while completed items are hidden", () => {

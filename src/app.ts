@@ -4,7 +4,7 @@ import { Doc, ItemId, ROOT, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, kee
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
 import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
-import { SearchResult } from "./search";
+import { SearchResult, namesThePage } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
 import { sidewaysDrops, sidewaysShown } from "./sideways";
@@ -202,8 +202,12 @@ function focusAfterRenaming(focus: FocusRequest, renamed: Map<ItemId, ItemId>): 
 export function commitShownEdit(next: Doc, id: ItemId, caretBefore: Caret | null, typingKey: string | null = null): void {
   const renamed = commit(next, typingKey, caretBefore);
   rowShowsTypedText(id);
-  if (renamed.size > 0 || isMirroredOnScreen(id)) render(caretNow());
+  if (renamed.size > 0 || isMirroredOnScreen(id) || editsTheNamedPage(id)) render(caretNow());
   if (state.query) state.keptInResults.add(id);
+}
+
+function editsTheNamedPage(id: ItemId): boolean {
+  return id === state.zoom && namesThePage(doc(), state.zoom, state.query);
 }
 
 function commit(next: Doc, typingKey: string | null = null, caretBefore = caretNow()): Map<ItemId, ItemId> {
