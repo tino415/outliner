@@ -120,6 +120,11 @@ describe("empty lines in a note", () => {
     expect(doc.items[doc.items[ROOT].children[0]].note).toBe("first\n\nsecond");
     expect(subtreesAsText(doc, doc.items[ROOT].children)).toBe(text);
   });
+  it("before the first line or after the last line of a note are not written, as a paste would drop them", () => {
+    const doc = parseIndentedText("- Plan");
+    doc.items[doc.items[ROOT].children[0]].note = "\nfirst\n\nsecond\n";
+    expect(subtreesAsText(doc, doc.items[ROOT].children)).toBe("- Plan\n  first\n\n  second");
+  });
   it("between two items, after a note and after an unclosed fence add nothing", () => {
     const doc = parseIndentedText("- a\n  note\n\n- b\n  ```\n  open\n\n- c");
     const [a, b] = doc.items[ROOT].children.map((id) => doc.items[id]);

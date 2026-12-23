@@ -67,7 +67,8 @@ export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, ite
     const title = typedTitle(titleWithTags(item), item);
     lines.push(`${pad}- ${item.completed ? `~~${title}~~` : title}`);
     const shown = fencedForm(item);
-    const noteLines = shown.note === "" ? [] : shown.note.split("\n");
+    const note = shown.note.replace(/^\n+|\n+$/g, "");
+    const noteLines = note === "" ? [] : note.split("\n");
     for (const noteLine of [...propertyLines(propertiesNotInLineForm({ ...item, properties: shown.properties })), ...noteLines]) lines.push(noteLine === "" ? "" : `${pad}  ${noteLine}`);
     for (const child of item.children) walk(child, depth + 1);
   };
