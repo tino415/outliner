@@ -87,11 +87,20 @@ export function problemsInChecks(doc: Doc, checksId: ItemId): Map<ItemId, string
 
 /** What is wrong with this row if it is a check, or a value listed under one; an empty string when nothing is. */
 export function problemInCheckRow(doc: Doc, id: ItemId): string {
-  const parent = doc.items[id].parent;
+  const checks = checksAbove(doc, id);
+  return checks ? (problemsInChecks(doc, checks).get(id) ?? "") : "";
+}
+
+export function isCheckRow(doc: Doc, id: ItemId): boolean {
+  return checksAbove(doc, id) !== null;
+}
+
+function checksAbove(doc: Doc, id: ItemId): ItemId | null {
+  const parent = doc.items[id]?.parent;
   const grandparent = parent ? doc.items[parent].parent : null;
-  if (parent && isChecksItem(doc.items[parent])) return problemsInChecks(doc, parent).get(id) ?? "";
-  if (grandparent && isChecksItem(doc.items[grandparent])) return problemsInChecks(doc, grandparent).get(id) ?? "";
-  return "";
+  if (parent && isChecksItem(doc.items[parent])) return parent;
+  if (grandparent && isChecksItem(doc.items[grandparent])) return grandparent;
+  return null;
 }
 
 const readings = new WeakMap<Doc, Map<ItemId, ReadChecks>>();

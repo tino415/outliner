@@ -78,6 +78,23 @@ test.describe("writing a check", () => {
     await expect(row(page, "Fix it").locator(".prop-chip.bad")).toHaveCount(0);
   });
 
+  test("a mistyped check says under its name what its tooltip says", async ({ page }) => {
+    await freshOutline(page, "TODO:\n  Checks:\n    estimat: integr\n  Fix it | :estimat: 3h");
+    await expect(row(page, "estimat: integr").locator(".text")).toHaveAttribute("title", /Unknown type/);
+    const reason = await row(page, "estimat: integr").locator(".text").getAttribute("title");
+    await expect(row(page, "estimat: integr").locator(".row-problem")).toHaveText(reason!);
+  });
+
+  test("a check put right by typing loses its reason once left", async ({ page }) => {
+    await freshOutline(page, "TODO:\n  Checks:\n    estimat: integr\n  Fix it | :estimat: 3h");
+    await clickEnd(page, "estimat: integr");
+    for (let i = 0; i < "integr".length; i++) await page.keyboard.press("Backspace");
+    await page.keyboard.type("integer");
+    await clickEnd(page, "Fix it");
+    await expect(row(page, "estimat: integer").locator(".row-problem")).toHaveCount(0);
+    await expect(row(page, "estimat: integer").locator("xpath=..")).not.toHaveClass(/check-bad/);
+  });
+
   test("the keys in use under the parent are offered before the colon", async ({ page }) => {
     await freshOutline(page, "TODO:\n  Checks:\n    e\n  Fix it | :effort: low");
     await clickEnd(page, "e");

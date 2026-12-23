@@ -90,11 +90,20 @@ test("opening a command cell lists the commands and none, and a pick writes its 
   await expect(commandCell(rowWithId(page, "key.Ctrl.b"))).toHaveText("Italic");
 });
 
-test("a row that cannot be used is marked, and says why when pointed at", async ({ page }) => {
+test("a row that cannot be used is marked, and says why under its name", { tag: "@phone" }, async ({ page }) => {
   await freshOutline(page, "task");
   await addKeyRow(page, "key.Ctrl", "key.Ctrl.i", "Hyper");
   await expect(row(page, "Hyper").locator("xpath=..")).toHaveClass(/check-bad/);
+  await expect(row(page, "Hyper").locator(".row-problem")).toHaveText("no key has this name");
+  await expect(row(page, "Hyper").locator(".row-problem")).toBeVisible();
   await expect(row(page, "Hyper").locator(".text")).toHaveAttribute("title", "no key has this name");
+});
+
+test("a row with no name given a command says the key has no name", async ({ page }) => {
+  await freshOutline(page, "task");
+  await addKeyRow(page, "key.Ctrl", "key.Ctrl.i", "", "Bold");
+  const unnamed = page.locator(".row").filter({ has: page.locator(":scope > .body > .text.empty") });
+  await expect(unnamed.locator(".row-problem")).toHaveText("the key has no name");
 });
 
 test("the palette offers Copy link, and the page's link beside it while an item is edited", async ({ page }) => {

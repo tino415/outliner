@@ -181,7 +181,7 @@ const KEPT_ITEMS: KeptItem[] = [
             { text: "The command column names what a key runs, as the palette shows it; none takes the key away" },
             { text: "Every key the app comes with is here; a row is saved in your outline once you change it" },
             { text: "A key the app keeps says why in its note" },
-            { text: "A row that cannot be used is marked red; point at it for the reason" },
+            { text: "A row that cannot be used is marked red, with the reason under its name" },
           ],
         },
       ],

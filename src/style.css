@@ -1705,8 +1705,16 @@ code {
 }
 
 .prop-chip.bad .prop-value,
-.check-bad > .row .text {
+.check-bad > .row .text,
+.row-problem {
   color: light-dark(#b3261e, #ff8a80);
+}
+
+.row-problem {
+  font-size: 0.875em;
+  line-height: 1.5;
+  padding: 1px 0 3px;
+  overflow-wrap: anywhere;
 }
 
 .item.checks > .row .text,
