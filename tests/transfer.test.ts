@@ -101,6 +101,32 @@ describe("round trips", () => {
   });
 });
 
+describe("empty lines in a note", () => {
+  const script = "- Page\n  - Script\n    ```py\n    if ready:\n\n        run()\n    ```";
+  it("inside code are read by a paste and written by a copy and by Markdown export", () => {
+    const doc = parseIndentedText(script);
+    const id = doc.items[doc.items[ROOT].children[0]].children[0];
+    expect(doc.items[id].note).toBe("if ready:\n\n    run()");
+    expect(subtreesAsText(doc, doc.items[ROOT].children)).toBe(script);
+    expect(exportMarkdown(doc, ROOT)).toBe(`${script}\n`);
+  });
+  it("padded with spaces, as the terminal view prints them, are read as empty", () => {
+    const doc = parseIndentedText("- Script\n  ```sh\n  set -e\n  \n  echo done\n  ```");
+    expect(doc.items[doc.items[ROOT].children[0]].note).toBe("set -e\n\necho done");
+  });
+  it("between two paragraphs survive a copy and a paste", () => {
+    const text = "- Plan\n  first\n\n  second";
+    const doc = parseIndentedText(text);
+    expect(doc.items[doc.items[ROOT].children[0]].note).toBe("first\n\nsecond");
+    expect(subtreesAsText(doc, doc.items[ROOT].children)).toBe(text);
+  });
+  it("between two items, after a note and after an unclosed fence add nothing", () => {
+    const doc = parseIndentedText("- a\n  note\n\n- b\n  ```\n  open\n\n- c");
+    const [a, b] = doc.items[ROOT].children.map((id) => doc.items[id]);
+    expect([a.note, b.note]).toEqual(["note", "```\nopen"]);
+  });
+});
+
 describe("graft", () => {
   it("copies items with fresh ids at the given position", () => {
     const target = parseIndentedText("first\nlast");
