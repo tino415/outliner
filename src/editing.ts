@@ -61,7 +61,7 @@ import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, mo
 import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
 import { isInCode, isSealed, sealedKeyOf } from "./notes";
-import { isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
+import { isCheckRow, isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
 import { isCaretOnFirstLine, isCaretOnLastLine, caretRect, offsetAtPoint, select, selectionIn } from "./caret";
@@ -158,7 +158,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedLists(editor.dataset.id!);
     if (editor) liftTypedTags(editor.dataset.id!);
     if (editor) liftTypedCode(editor.dataset.id!);
-    if (editor && isUnderShortcuts(doc(), editor.dataset.id!)) renderAfterThisEvent();
+    if (editor && (isUnderShortcuts(doc(), editor.dataset.id!) || isCheckRow(doc(), editor.dataset.id!))) renderAfterThisEvent();
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();

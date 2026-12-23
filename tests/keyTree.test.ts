@@ -165,6 +165,8 @@ describe("a row that cannot be used", () => {
 
   it("refuses a row with a command and no name", () => {
     expect(refusal(withRow(settings(), CTRL, "", "Bold"))).toBe("the key has no name");
+    const mac = withRow(settings(), CTRL_B, "PC", "Italic");
+    expect(refusal(withRow(mac.doc, mac.id, "", "Bold"))).toBe("the key has no name");
   });
 
   it("leaves a row with no name and no command, as one being written", () => {

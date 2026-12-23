@@ -1714,6 +1714,7 @@ code {
   font-size: 0.875em;
   line-height: 1.5;
   padding: 1px 0 3px;
+  overflow-wrap: anywhere;
 }
 
 .item.checks > .row .text,

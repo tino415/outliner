@@ -315,6 +315,7 @@ function readKeyRow(items: Doc["items"], row: Item, piece: string, place: Place,
 
 function readMachineRow(items: Doc["items"], row: Item, machine: Machine, under: { keys: Keys; startsSequence: boolean }, keys: Map<Keys, SetKey>, refused: Map<ItemId, string>): void {
   for (const below of shortcutRowsUnder(items, row.id)) refused.set(below.id, "Mac and PC rows hold no rows");
+  refuseUnnamedRowsWithACommand(items, row.id, refused);
   const kept = KEPT.get(under.keys);
   const value = settingOrRefusal(row, under.startsSequence, kept?.on.includes(machine) ? kept.reason : undefined);
   if (typeof value === "object" && value !== null) refused.set(row.id, value.refused);

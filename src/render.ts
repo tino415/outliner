@@ -401,9 +401,9 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(attachment, code, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderItemText(item.text)}</div>` +
-    (rowProblem === "" ? "" : `<div class="row-problem">${escape(rowProblem)}</div>`) +
     (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
+    problemLineHtml(item, rowProblem) +
     typeFieldsHtml(item, type) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
     propertyChipsHtml(doc(), item, keysShownAsColumns(), results, breaking) +
@@ -411,6 +411,11 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     `</div>` +
     cells;
   return row;
+}
+
+function problemLineHtml(item: Item, problem: string): string {
+  const saidInNote = problem === item.note.trim();
+  return problem === "" || saidInNote ? "" : `<div class="row-problem">${escape(problem)}</div>`;
 }
 
 export function bulletMark(attachment: boolean, code: boolean, type: NodeType | null = null): string {
