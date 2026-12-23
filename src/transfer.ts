@@ -67,7 +67,9 @@ export function subtreesAsText(doc: Doc, roots: ItemId[], written = (_: Doc, ite
     const title = typedTitle(titleWithTags(item), item);
     lines.push(`${pad}- ${item.completed ? `~~${title}~~` : title}`);
     const shown = fencedForm(item);
-    for (const noteLine of [...propertyLines(propertiesNotInLineForm({ ...item, properties: shown.properties })), ...shown.note.split("\n")].filter(Boolean)) lines.push(`${pad}  ${noteLine}`);
+    const note = shown.note.replace(/^\n+|\n+$/g, "");
+    const noteLines = note === "" ? [] : note.split("\n");
+    for (const noteLine of [...propertyLines(propertiesNotInLineForm({ ...item, properties: shown.properties })), ...noteLines]) lines.push(noteLine === "" ? "" : `${pad}  ${noteLine}`);
     for (const child of item.children) walk(child, depth + 1);
   };
   for (const root of roots) walk(root, 0);
@@ -117,18 +119,24 @@ const BULLET = /^([-*+]|\d+[.)])\s+/;
 export function parseIndentedText(text: string): Doc {
   const parsed = buildDoc((root, append) => {
     const stack: { indent: number; item: Item; bulleted: boolean }[] = [{ indent: -1, item: root, bulleted: false }];
+    let emptyLines = 0;
     for (const line of text.split(/\r?\n/)) {
-      if (!line.trim()) continue;
+      if (!line.trim()) {
+        emptyLines++;
+        continue;
+      }
+      const gap = "\n".repeat(emptyLines);
+      emptyLines = 0;
       const indent = line.length - line.trimStart().length;
       const bulleted = BULLET.test(line.trim());
       const last = stack[stack.length - 1];
       if (isInCode(last.item.note) && last.bulleted && indent > last.indent) {
         const inFence = /^\s*```/.test(line);
-        last.item.note += `\n${inFence ? line.trim() : line.slice(Math.min(indent, last.indent + 2))}`;
+        last.item.note += `${gap}\n${inFence ? line.trim() : line.slice(Math.min(indent, last.indent + 2))}`;
         continue;
       }
       if (!bulleted && last.bulleted && indent > last.indent) {
-        last.item.note = last.item.note ? `${last.item.note}\n${line.trim()}` : line.trim();
+        last.item.note = last.item.note ? `${last.item.note}${gap}\n${line.trim()}` : line.trim();
         continue;
       }
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
