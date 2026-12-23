@@ -440,6 +440,21 @@ function childRows(item: ReturnType<typeof card>) {
   return item.locator(".board-child > .row > .text");
 }
 
+test("a column searched by its id shows its folded cards folded, with what is inside them", async ({ page }) => {
+  await openBoard(page, "Project\n  To do\n    write\n      outline\n        headings\n      draft\n    test\n      unit\n  Done");
+  await card(page, "test").locator(":scope > .row > .text").click();
+  await page.keyboard.press("Control+.");
+  await expect(card(page, "test")).toHaveClass(/folded/);
+  await page.locator(".board-child .text", { hasText: "outline" }).click();
+  await page.keyboard.press("Control+.");
+  const id = await page.locator(".board-column-head .text", { hasText: "To do" }).getAttribute("data-id");
+  await page.locator("#search").fill(id!);
+  await expect(page.locator("#search-summary")).toContainText("1 match");
+  await expect(card(page, "test")).toHaveClass(/folded/);
+  await expect(card(page, "test").locator(":scope > .row > .board-inside")).toHaveText("1 inside");
+  await expect(card(page, "write").locator(".board-child").first().locator(".board-inside")).toHaveText("1 inside");
+});
+
 test("a card shows its children until it is folded, by the arrow, Ctrl-. or Mod-arrows, and stays folded on reload", { tag: ["@phone", "@keys"] }, async ({ page }) => {
   await openBoard(page, "Project\n  To do\n    write\n      outline\n        headings\n      draft\n    test\n  Done");
   const write = card(page, "write");

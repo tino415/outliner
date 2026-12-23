@@ -26,13 +26,26 @@ export function itemLink(doc: Doc, id: ItemId, openedAt: string): string {
   return base.replace(/#.*$/, "") + hash;
 }
 
+const LINK_TO_ITEM = /^(?:[a-z][a-z0-9+.-]*:\/\/\S*?)?#\//i;
+
 /** The item a typed or pasted id, or a link to an item, names; a part of an id names nothing. */
 export function itemNamedBy(doc: Doc, query: string): ItemId | null {
-  const written = query.trim().replace(/^\S*?#\//, "");
+  const written = query.trim();
+  const linked = idPartOfLink(doc, written);
+  const id = linked === null ? written : decoded(linked);
+  const isWordOfItsOwn = id === written && WORD_IDS.has(id);
+  return id !== null && id !== ROOT && !isWordOfItsOwn && Object.hasOwn(doc.items, id) ? id : null;
+}
+
+function idPartOfLink(doc: Doc, written: string): string | null {
+  if (LINK_TO_ITEM.test(written)) return written.replace(LINK_TO_ITEM, "");
+  const base = linkBaseIn(doc)?.replace(/#.*$/, "");
+  return base && written.startsWith(`${base}#/`) ? written.slice(`${base}#/`.length) : null;
+}
+
+function decoded(escaped: string): string | null {
   try {
-    const id = decodeURIComponent(written);
-    const isWordOfItsOwn = written === query.trim() && WORD_IDS.has(id);
-    return id !== ROOT && !isWordOfItsOwn && Object.hasOwn(doc.items, id) ? id : null;
+    return decodeURIComponent(escaped);
   } catch {
     return null;
   }

@@ -21,7 +21,7 @@ import { select } from "./caret";
 import { Focus, doc, filter, state, ui } from "./app";
 import { caretBecomesMark, markInsteadOfCaret, paintSelection } from "./selection";
 import { backlinks } from "./references";
-import { pathOf } from "./search";
+import { namesThePage, pathOf } from "./search";
 import { searchResults } from "./navigation";
 import { renderMenuState, renderPageBar } from "./chrome";
 import { today } from "./dates";
@@ -455,7 +455,15 @@ function placeChildren(parent: Element, nodes: Element[]): void {
 
 function renderSearchSummary(): void {
   const results = state.results;
-  ui.searchSummary.hidden = !results;
+  const pageNamed = namesThePage(doc(), state.zoom, state.query);
+  ui.searchSummary.hidden = !results && !pageNamed;
+  if (pageNamed) {
+    const title = doc().items[state.zoom].text || "Untitled";
+    ui.searchSummary.innerHTML =
+      `<span>This page: <strong>${escape(title)}</strong></span>` +
+      `<button type="button" class="link-button" data-action="clear-search">Clear</button>`;
+    return;
+  }
   if (!results) return;
   const count = results.matches.size;
   if (results.elsewhere) {

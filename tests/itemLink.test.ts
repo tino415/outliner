@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, setItemProperty, withSettingsItems } from "../src/model";
+import { Doc, ItemId, ROOT, setCollapsed, setItemProperty, withSettingsItems } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
-import { search } from "../src/search";
+import { namesThePage, search } from "../src/search";
 import { itemLink, itemNamedBy, linkBaseIn, mayShareTitle } from "../src/itemLink";
 
 function idOf(doc: Doc, text: string): ItemId {
@@ -104,6 +104,35 @@ describe("the item a search names", () => {
     expect(itemNamedBy(doc, "  ")).toBeNull();
     expect(itemNamedBy(doc, "#/%E0%A4%A")).toBeNull();
   });
+
+  it("is none for an id after words that are no address, which searches as text", () => {
+    expect(itemNamedBy(doc, `c#/${deep}`)).toBeNull();
+    expect(itemNamedBy(doc, `example.test/#/${deep}`)).toBeNull();
+    expect(itemNamedBy(withSettingsItems(doc), "c#/bookmarks")).toBeNull();
+  });
+
+  it("is none for a bare query whose % escapes spell an id", () => {
+    const escaped = `%${deep.charCodeAt(0).toString(16)}${deep.slice(1)}`;
+    expect(itemNamedBy(doc, escaped)).toBeNull();
+  });
+
+  it("is the item whose bare id holds a % sign", () => {
+    const withPercent = { ...doc, items: { ...doc.items, "50%": { ...doc.items[deep], id: "50%" } } };
+    expect(itemNamedBy(withPercent, "50%")).toBe("50%");
+    expect(itemNamedBy(withPercent, "#/50%25")).toBe("50%");
+  });
+
+  it("is the item a link names, whatever the case of its scheme and with its id decoded", () => {
+    const withSpaced = { ...doc, items: { ...doc.items, "a b": { ...doc.items[deep], id: "a b" } } };
+    expect(itemNamedBy(doc, `HTTPS://example.test/app/#/${deep}`)).toBe(deep);
+    expect(itemNamedBy(withSpaced, "https://example.test/app/#/a%20b")).toBe("a b");
+  });
+
+  it("is the item a link from a link-base without a scheme names", () => {
+    const based = withBase(doc, "b", "outline.example.test/app/");
+    expect(itemNamedBy(based, itemLink(based, deep, "https://example.test/"))).toBe(deep);
+    expect(itemNamedBy(based, `other.example.test/#/${deep}`)).toBeNull();
+  });
 });
 
 describe("searching for an id", () => {
@@ -130,6 +159,14 @@ describe("searching for an id", () => {
     expect(search(doc, page, page, open).elsewhere).toBeNull();
   });
 
+  it("says when a query is the id or the link of the page itself", () => {
+    expect(namesThePage(doc, page, page)).toBe(true);
+    expect(namesThePage(doc, page, `https://example.test/#/${page}`)).toBe(true);
+    expect(namesThePage(doc, page, child)).toBe(false);
+    expect(namesThePage(doc, page, "page")).toBe(false);
+    expect(namesThePage(doc, ROOT, "#/")).toBe(false);
+  });
+
   it("names a completed item elsewhere while completed items are hidden", () => {
     expect(search(completed(leaf), page, leaf, open).elsewhere).toBe(leaf);
     expect([...search(completed(leaf), page, leaf, { showCompleted: true }).matches]).toEqual([leaf]);
@@ -137,5 +174,22 @@ describe("searching for an id", () => {
 
   it("matches under a completed page, which only hides what is above it", () => {
     expect([...search(completed(page), child, leaf, open).matches]).toEqual([leaf]);
+  });
+
+  it("shows the children of an item found by its id", () => {
+    const result = search(doc, page, child, open);
+    expect([...result.matches]).toEqual([child]);
+    expect([...result.shown]).toEqual([child, leaf]);
+  });
+
+  it("opens a folded item found by its id and keeps the folds under it", () => {
+    const tree = parseIndentedText("page\n  found\n    folded\n      inside\n    unfolded\n      seen");
+    const [top, found, folded, unfolded, seen] = ["page", "found", "folded", "unfolded", "seen"].map((text) => idOf(tree, text));
+    const withFolds = setCollapsed(setCollapsed(tree, found, true), folded, true);
+    expect([...search(withFolds, top, found, open).shown]).toEqual([found, folded, unfolded, seen]);
+  });
+
+  it("hides a completed child of an item found by its id", () => {
+    expect([...search(completed(leaf), page, child, open).shown]).toEqual([child]);
   });
 });
