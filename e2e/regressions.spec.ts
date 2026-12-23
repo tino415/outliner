@@ -221,6 +221,36 @@ test("searching the id of an item with children shows them under it", async ({ p
   await expect(page.locator("#search-summary")).toContainText("1 match");
 });
 
+const GARDEN_AND_ELSEWHERE = "projects\n  garden\n    tomatoes\nother\n  elsewhere";
+
+test("undo under a search for an id elsewhere shows no rows under Not on this page", async ({ page }) => {
+  await freshOutline(page, GARDEN_AND_ELSEWHERE);
+  const id = await row(page, "elsewhere").locator(".text").getAttribute("data-id");
+  await row(page, "projects").locator(".bullet").click();
+  await expect(page.locator("#title")).toHaveText("projects");
+  await clickEnd(page, "tomatoes");
+  await page.keyboard.type("!");
+  await page.locator("#search").fill(id!);
+  await expect(page.locator("#search-summary")).toContainText("Not on this page: elsewhere");
+  await page.locator("#search").blur();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#search-summary")).toContainText("Not on this page: elsewhere");
+  expect(await outlineText(page)).toBe("");
+});
+
+test("completing the searched item with completed items hidden shows no rows under Not on this page", async ({ page }) => {
+  await freshOutline(page, GARDEN_AND_ELSEWHERE);
+  const id = await row(page, "tomatoes").locator(".text").getAttribute("data-id");
+  await clickEnd(page, "other");
+  await page.keyboard.press("ControlOrMeta+o");
+  await page.locator("#search").fill(id!);
+  await expect(page.locator("#search-summary")).toContainText("1 match");
+  await clickEnd(page, "tomatoes");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.locator("#search-summary")).toContainText("Not on this page: tomatoes");
+  expect(await outlineText(page)).toBe("");
+});
+
 test("a block of roots from different parents does not move apart", async ({ page }) => {
   await freshOutline(page, "a\n  a1\n  a2\nb\nc");
   await clickEnd(page, "a2");

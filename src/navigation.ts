@@ -78,8 +78,9 @@ function changeQuery(query: string): void {
  */
 export function searchResults(focus: Focus | null): SearchResult | null {
   if (!state.query.trim()) return null;
-  if (focus && focus.id !== state.zoom) state.keptInResults.add(focus.id);
   const results = search(doc(), state.zoom, state.query, filter());
+  if (results.elsewhere) return results;
+  if (focus && focus.id !== state.zoom) state.keptInResults.add(focus.id);
   for (const id of state.keptInResults) {
     if (!doc().items[id] || !isUnder(id, state.zoom)) continue;
     for (const shown of [id, ...ancestors(doc(), id)]) if (shown !== state.zoom && isUnder(shown, state.zoom)) results.shown.add(shown);
