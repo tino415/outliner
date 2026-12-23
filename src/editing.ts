@@ -74,7 +74,7 @@ import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { clearSelection, focusAfterRemoving, markItem, paintSelection, rowsAround, selectWholePage, startSelection } from "./selection";
 import { tagsIn } from "./completion";
 import { setQuery, zoomTo } from "./navigation";
-import { END, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
+import { END, drawTitle, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
 import { boardShown, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
@@ -162,7 +162,8 @@ export function bindEditorEvents(): void {
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
-    editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
+    if (editor === ui.title) drawTitle(item);
+    else editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
     if (isNoteEditor(editor)) refreshAfterNoteEdit();
     if (isNoteEditor(editor) && item.note === "") {
       state.openNotes.delete(item.id);
@@ -451,6 +452,7 @@ function inSelectableRows(element: HTMLElement): boolean {
 
 export function editorOf(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof HTMLElement)) return null;
+  if (target.closest(".att-video")) return null;
   return target.closest<HTMLElement>(".text[data-id], .note[data-id]");
 }
 

@@ -881,6 +881,11 @@ code {
   display: none;
 }
 
+.title.video-child:not(:focus) .att-video[src]:not(.unplayable) {
+  display: block;
+  margin: 8px 0 3px;
+}
+
 .code-folded > .row .code-wrap {
   display: none;
 }
