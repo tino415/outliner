@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
+import { animationsEnded, caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -1345,6 +1345,7 @@ test.describe("Tree code nodes", { tag: ["@keys", "@phone"] }, () => {
     await row(page, "Plan").locator(".bullet").click();
     const node = page.locator("#tree.sideways .code-node > .row");
     await expect(node.locator(".note")).toHaveText(lines.join("\n"));
+    await animationsEnded(page.locator("#tree"));
     return node;
   }
 
