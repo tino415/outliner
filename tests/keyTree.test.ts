@@ -162,6 +162,14 @@ describe("a row that cannot be used", () => {
     const mac = withRow(settings(), CTRL_B, "PC", "Italic");
     expect(refusal(withRow(mac.doc, mac.id, "x"))).toBe("Mac and PC rows hold no rows");
   });
+
+  it("refuses a row with a command and no name", () => {
+    expect(refusal(withRow(settings(), CTRL, "", "Bold"))).toBe("the key has no name");
+  });
+
+  it("leaves a row with no name and no command, as one being written", () => {
+    expect(refusal(withRow(settings(), CTRL, ""))).toBe("");
+  });
 });
 
 describe("the rows under Shortcuts", () => {

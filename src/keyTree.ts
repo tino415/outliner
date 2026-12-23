@@ -264,6 +264,7 @@ export function shortcutRowsUnder(items: Doc["items"], id: ItemId): Item[] {
 }
 
 function readRows(items: Doc["items"], parent: ItemId, place: Place, keys: Map<Keys, SetKey>, refused: Map<ItemId, string>): void {
+  refuseUnnamedRowsWithACommand(items, parent, refused);
   const seen = new Set<string>();
   for (const row of shortcutRowsUnder(items, parent)) {
     const piece = row.text.trim();
@@ -278,6 +279,12 @@ function readRows(items: Doc["items"], parent: ItemId, place: Place, keys: Map<K
       if (setting(row) !== undefined) refused.set(row.id, "a modifier runs nothing itself");
       readRows(items, row.id, { ...place, held: [...place.held, piece] }, keys, refused);
     } else readKeyRow(items, row, piece, place, keys, refused);
+  }
+}
+
+function refuseUnnamedRowsWithACommand(items: Doc["items"], parent: ItemId, refused: Map<ItemId, string>): void {
+  for (const row of items[parent].children.map((child) => items[child])) {
+    if (row && row.text.trim() === "" && setting(row) !== undefined) refused.set(row.id, "the key has no name");
   }
 }
 

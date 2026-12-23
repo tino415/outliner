@@ -71,7 +71,7 @@ Shift with a key that types nothing is one row, as `Shift+Tab`. A Mac or PC
 row under a key sets what it runs on that machine. Every key the app comes
 with is a row there, saved in the outline only once changed; the keys the
 browser, the clipboard or the caret keep say why in their note. A row that
-cannot be used shows red, with the reason when pointed at. From a shell:
+cannot be used shows red, with the reason under its name. From a shell:
 `outline set key.Ctrl.b command Italic`.
 
 ## Properties and columns
