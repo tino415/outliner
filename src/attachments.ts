@@ -115,7 +115,7 @@ function showPreviewsIn(root: Element): void {
     });
   }
   for (const video of root.querySelectorAll<HTMLVideoElement>("video.att-video:not([src])")) {
-    if (isAttachmentChild(video) && !video.closest(".picture-folded")) fillPlayer(video);
+    if (isVideoChild(video) && !video.closest(".picture-folded")) fillPlayer(video);
   }
 }
 
@@ -143,7 +143,7 @@ async function openAttachment(attachment: HTMLElement): Promise<void> {
 async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => boolean): Promise<void> {
   const hash = attachment.dataset.att!;
   const name = attachment.dataset.name ?? "";
-  if (isAttachmentChild(attachment) && isVideoName(name)) return openVideo(hash, name, isCancelled);
+  if (isVideoChild(attachment) && isVideoName(name)) return openVideo(hash, name, isCancelled);
   const url = await urlFor(hash);
   if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
@@ -194,6 +194,10 @@ function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: ()
 
 function isAttachmentChild(element: Element): boolean {
   return element.closest(".attachment > .row .text") !== null;
+}
+
+function isVideoChild(element: Element): boolean {
+  return element.closest(".video-child > .row .text, .title.video-child") !== null;
 }
 
 function isPageName(name: string): boolean {
@@ -314,6 +318,7 @@ async function openVideo(hash: string, name: string, isCancelled: () => boolean)
 
 function showVideo(hash: string, url: string, name: string): void {
   if (closeViewer) return;
+  for (const player of document.querySelectorAll<HTMLVideoElement>("video.att-video")) player.pause();
   const viewer = viewerWithBar(name, "");
   const video = Object.assign(document.createElement("video"), { className: "viewer-video", src: url, controls: true, playsInline: true });
   video.setAttribute("aria-label", name);

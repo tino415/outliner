@@ -1,4 +1,4 @@
-import { Page, expect } from "@playwright/test";
+import { Locator, Page, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { FileContent, hashOf, openWithFiles, test } from "./attached-files";
 import { row } from "./helpers";
@@ -107,4 +107,163 @@ test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
     expect((await download).suggestedFilename()).toBe("clip.webm");
     await expect(page.locator(".viewer")).toHaveCount(0);
   });
+
+  test("zoomed into, its page shows its name with a paused player as wide as the title under it", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await expect(titleName(page)).toHaveText("clip.webm");
+    await expect(titlePlayer(page)).toHaveAttribute("controls", "");
+    await expect.poll(() => titlePlayer(page).evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0);
+    expect(await titlePlayer(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+    const titleWidth = await title(page).evaluate((title) => title.clientWidth - parseFloat(getComputedStyle(title).paddingLeft) - parseFloat(getComputedStyle(title).paddingRight));
+    const video = await titlePlayer(page).boundingBox();
+    expect(Math.abs(video!.width - titleWidth)).toBeLessThan(2);
+  });
+
+  test("folded on its row, it still shows its player on its own page", async ({ page }) => {
+    await openWithClip(page);
+    await page.locator(".item.attachment > .row > .toggle").click();
+    await expect(player(page)).toBeHidden();
+    await zoomIntoClip(page);
+    await expect(titleName(page)).toHaveText("clip.webm");
+    await expect(titlePlayer(page)).toBeVisible();
+  });
+
+  test("zoomed into, a click on its name opens it full screen, playing, with no download", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    let downloaded = false;
+    page.on("download", () => (downloaded = true));
+    await titleName(page).click();
+    const viewer = page.locator(".viewer");
+    await expect(viewer.locator(".viewer-name")).toHaveText("clip.webm");
+    await expect.poll(() => viewer.locator("video.viewer-video").evaluate((video: HTMLVideoElement) => !video.paused && video.currentTime > 0)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    expect(downloaded).toBe(false);
+  });
+
+  test("zoomed into, a click on the player leaves the title out of editing and the player in place", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await titlePlayer(page).click();
+    await expect(title(page)).not.toBeFocused();
+    await expect(titlePlayer(page)).toBeVisible();
+  });
+
+  test("zoomed into, it keeps playing in the same player when a child is added under it", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await playInLoop(titlePlayer(page));
+    await titlePlayer(page).evaluate((video) => (video.dataset.kept = "yes"));
+    await titlePlayer(page).focus();
+    await page.locator("#add-item").click();
+    await page.keyboard.type("a note on the clip");
+    await expect(row(page, "a note on the clip")).toBeVisible();
+    await expect(titlePlayer(page)).toHaveAttribute("data-kept", "yes");
+    expect(await titlePlayer(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(false);
+  });
+
+  test("zoomed into, its full-screen viewer pauses the player under the name", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await playInLoop(titlePlayer(page));
+    await titleName(page).click();
+    await expect(page.locator(".viewer video.viewer-video")).toBeVisible();
+    await expect.poll(() => titlePlayer(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+  });
+
+  test("zoomed into and renamed in the title, it keeps playing when a child is added", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await title(page).focus();
+    await caretInName(title(page), "clip".length);
+    await page.keyboard.type("s");
+    await title(page).evaluate((title) => title.blur());
+    await expect(titleName(page)).toHaveText("clips.webm");
+    await playInLoop(titlePlayer(page));
+    await titlePlayer(page).evaluate((video) => (video.dataset.kept = "yes"));
+    await page.locator("#add-item").click();
+    await page.keyboard.type("a note on the clip");
+    await expect(row(page, "a note on the clip")).toBeVisible();
+    await expect(titlePlayer(page)).toHaveAttribute("data-kept", "yes");
+    expect(await titlePlayer(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(false);
+  });
+
+  test("zoomed into, words typed after its link in the title take the player away", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await title(page).focus();
+    await caretAtEnd(title(page));
+    await page.keyboard.type(" notes");
+    await title(page).evaluate((title) => title.blur());
+    await expect(titleName(page)).toHaveText("clip.webm");
+    await expect(title(page)).not.toHaveClass(/video-child/);
+    await expect(title(page).locator("video")).toBeHidden();
+  });
+
+  test("zoomed into, editing the title hides the player and pauses it", async ({ page }) => {
+    await openWithClip(page);
+    await zoomIntoClip(page);
+    await playInLoop(titlePlayer(page));
+    await title(page).focus();
+    await expect(title(page).locator("video.att-video")).toBeHidden();
+    await expect.poll(() => title(page).locator("video.att-video").evaluate((video: HTMLVideoElement) => video.paused)).toBe(true);
+  });
+
+  test("zoomed into, one the browser cannot play shows its name, and a click downloads it", async ({ page }) => {
+    await openWithVideos(page, `report\n  ${childOf("broken.webm", NOT_A_VIDEO)}`, [NOT_A_VIDEO]);
+    await zoomIntoClip(page);
+    await expect(titleName(page)).toHaveText("broken.webm");
+    await expect(title(page).locator("video.att-video")).toHaveClass(/unplayable/);
+    await expect(title(page).locator("video.att-video")).toBeHidden();
+    const download = page.waitForEvent("download");
+    await titleName(page).click();
+    expect((await download).suggestedFilename()).toBe("broken.webm");
+    await expect(page.locator(".viewer")).toHaveCount(0);
+  });
+
+  test("zoomed into an item whose title links it among other words, the page shows no player", async ({ page }) => {
+    await openWithVideos(page, `report\n  see ${childOf("clip.webm", CLIP)} here`, [CLIP]);
+    await zoomIntoClip(page);
+    await expect(titleName(page)).toHaveText("clip.webm");
+    await expect(title(page).locator("video")).toBeHidden();
+  });
 });
+
+const title = (page: Page) => page.locator("#title");
+const titleName = (page: Page) => title(page).locator(".att-label");
+const titlePlayer = (page: Page) => title(page).locator("video.att-video");
+
+async function zoomIntoClip(page: Page): Promise<void> {
+  await page.evaluate(() => (location.hash = "#/i1"));
+  await expect(title(page).locator(".att")).toBeAttached();
+}
+
+async function playInLoop(video: Locator): Promise<void> {
+  await expect(video).toBeVisible();
+  await video.evaluate((video: HTMLVideoElement) => {
+    video.loop = true;
+    video.muted = true;
+    return video.play();
+  });
+}
+
+async function caretAtEnd(editor: Locator): Promise<void> {
+  await editor.evaluate((editor) => {
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+}
+
+async function caretInName(editor: Locator, offset: number): Promise<void> {
+  await editor.locator(".att-label").evaluate((name, offset) => {
+    const range = document.createRange();
+    range.setStart(name.firstChild!, offset);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  }, offset);
+}

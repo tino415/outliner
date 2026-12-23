@@ -93,7 +93,7 @@ function renderHead(): void {
   const item = doc().items[state.zoom];
   ui.title.dataset.id = item.id;
   ui.titleNote.dataset.id = item.id;
-  if (document.activeElement !== ui.title || ui.title.textContent !== item.text) ui.title.innerHTML = renderItemText(item.text);
+  renderTitle(item);
   ui.title.classList.toggle("empty", item.text === "");
   ui.titleProps.dataset.id = item.id;
   ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(doc(), item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
@@ -105,6 +105,29 @@ function renderHead(): void {
   document.title = titleFor(item.id);
   renderBacklinks();
 }
+
+let titleHtml: string | null = null;
+
+function renderTitle(item: Item): void {
+  if (document.activeElement !== ui.title) {
+    if (renderItemText(item.text) !== titleHtml || ui.title.querySelector(UNLOADED_PREVIEW)) drawTitle(item);
+    return;
+  }
+  titleHtml = null;
+  markVideoTitle(item);
+  if (ui.title.textContent !== item.text) ui.title.innerHTML = renderItemText(item.text);
+}
+
+export function drawTitle(item: Item): void {
+  markVideoTitle(item);
+  ui.title.innerHTML = titleHtml = renderItemText(item.text);
+}
+
+function markVideoTitle(item: Item): void {
+  ui.title.classList.toggle("video-child", attachmentTitle(item.text)?.video === true);
+}
+
+const UNLOADED_PREVIEW = "img.att-image.missing, video.att-video:not([src]):not(.unplayable)";
 
 function renderTitleNoteAs(code: CodeNode | null): void {
   const wasCode = ui.titleNote.classList.contains("code");

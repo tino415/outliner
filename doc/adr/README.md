@@ -132,3 +132,4 @@ file that says so.
 123. [A video child plays on its row and opens full screen from its name](0123-a-video-child-plays-on-its-row.md) (amends 72, 73 and 86)
 124. [What a search for an id reads and shows](0124-what-a-search-for-an-id-reads-and-shows.md) (amends 65)
 125. [A row that cannot be used says why under its name](0125-a-row-that-cannot-be-used-says-why-under-its-name.md) (amends 71 and 106)
+126. [A zoomed video child shows its player under its name](0126-a-zoomed-video-child-shows-its-player-under-its-name.md) (amends 123)
