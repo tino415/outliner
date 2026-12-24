@@ -324,6 +324,11 @@ function keysOf(binding: Binding, on: Platform = platform): string[] {
   return [...binding.keys, ...set];
 }
 
+/** The keys the rows set for a command on this platform, each a sequence such as `Ctrl+j e`. */
+export function sequencesFor(name: CommandName, on: Platform = platform): Keys[] {
+  return keysOfCommands[on].get(name) ?? [];
+}
+
 /** An open file takes only the keys that work in it. */
 function isViewerOpen(): boolean {
   return typeof document !== "undefined" && document.querySelector(".viewer") !== null;

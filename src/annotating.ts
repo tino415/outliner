@@ -5,15 +5,16 @@ import { shortcutFor } from "./keys";
 import { ItemId, insertChild, newChildIndex, setFlags } from "./model";
 import { zoomTo } from "./navigation";
 import { isAnnotation } from "./nodeTypes";
-import { LONGEST_PASSAGE, TextRange, passageAt, rangeOfPassage } from "./passages";
+import { BLOCKS, LONGEST_PASSAGE, TextRange, UNREAD, passageAt, rangeOfPassage } from "./passages";
 import { MAX_TITLE_LENGTH, TITLE_COUNTER_FROM } from "./writingRules";
 
 /*
- * Comments on the words of an open markdown or text file (doc/adr/0120). A
- * comment is a child of the file's item, typed `annotation`, with the words
- * in `on`. A strip at the bottom of the viewer starts one while words are
- * selected, turns into its field, and shows the comments of a tapped
- * highlight. Highlights are marks around the shown text, never an edit of it.
+ * Comments on the words of an open markdown, text or HTML file (doc/adr/0120
+ * and 0127). A comment is a child of the file's item, typed `annotation`, with
+ * the words in `on`. A strip at the bottom of the viewer starts one while
+ * words are selected, turns into its field, and shows the comments of a tapped
+ * highlight. The text itself sits behind `AnnotatedText`: the views of a
+ * markdown or text viewer here, the page in the frame in pageAnnotating.ts.
  */
 
 export const ANNOTATE = "Annotate";
@@ -25,7 +26,7 @@ type Strip =
   | { kind: "comments"; ids: ItemId[] };
 
 /** The words a selection would store, or null when there are too many of them. */
-interface Selected {
+export interface Selected {
   passage: string | null;
 }
 
@@ -35,10 +36,26 @@ interface Comment {
   passage: string;
 }
 
-interface Highlight {
+export interface Highlight {
   id: string;
   passage: string;
   current: boolean;
+}
+
+/** The text a comment is written on: the views of a text viewer, or the page in the frame. */
+export interface AnnotatedText {
+  selectedWords(): Selected | null;
+  clearSelection(): void;
+  draw(highlights: Highlight[]): void;
+  markCurrent(ids: string[]): void;
+  focus(): void;
+  listen(listeners: AnnotatedTextListeners): () => void;
+}
+
+export interface AnnotatedTextListeners {
+  selectionChanged(): void;
+  tapped(ids: ItemId[]): void;
+  annotateKeyed(): void;
 }
 
 const PENDING = "new";
@@ -48,15 +65,16 @@ let annotateInOpenViewer: (() => boolean) | null = null;
 /** The Annotate command: starts a comment on the words selected in the open file. */
 export function annotateSelection(): boolean {
   if (annotateInOpenViewer) return annotateInOpenViewer();
-  toast(`${ANNOTATE} works in an open markdown or text file`);
+  toast(`${ANNOTATE} works in an open markdown, text or HTML file`);
   return true;
 }
 
 /** Lets the open viewer take comments on the file of `itemId`; returns what undoes it when the viewer closes. */
-export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLElement[], closeViewer: () => void): () => void {
+export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, text: AnnotatedText, closeViewer: () => void): () => void {
   const strip = Object.assign(document.createElement("div"), { className: "annotation-strip", hidden: true });
   viewer.append(strip);
   let shown: Strip = { kind: "hidden" };
+  let keyHeldInPage = false;
 
   const show = (next: Strip) => {
     shown = next;
@@ -65,14 +83,15 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
   };
 
   const offer = (words: Selected | null) => {
+    if (words && shown.kind === "offer" && shown.words.passage === words.passage) return;
     shown = words ? { kind: "offer", words } : { kind: "hidden" };
     drawStrip();
-    markCurrent([]);
+    text.markCurrent([]);
   };
 
   const annotate = (): boolean => {
     if (shown.kind === "field") return true;
-    const words = selectedWords(shownView(views)) ?? (shown.kind === "offer" ? shown.words : null);
+    const words = text.selectedWords() ?? (shown.kind === "offer" ? shown.words : null);
     if (!words) toast("Select the words to annotate first");
     else if (words.passage === null) toast(`Select at most ${LONGEST_PASSAGE} characters`);
     else openField(words.passage);
@@ -80,7 +99,7 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
   };
 
   const openField = (passage: string) => {
-    getSelection()?.removeAllRanges();
+    text.clearSelection();
     history.pushState({ ...history.state, annotating: true }, "");
     show({ kind: "field", passage });
     strip.querySelector<HTMLInputElement>(".annotation-input")!.focus();
@@ -88,19 +107,19 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
 
   const closeField = () => {
     show({ kind: "hidden" });
-    shownView(views).focus({ preventScroll: true });
+    text.focus();
     if (history.state?.annotating) history.back();
   };
 
   const save = () => {
     if (shown.kind !== "field") return;
-    const text = strip.querySelector<HTMLInputElement>(".annotation-input")!.value.trim();
-    if (!text) return;
+    const comment = strip.querySelector<HTMLInputElement>(".annotation-input")!.value.trim();
+    if (!comment) return;
     if (!doc().items[itemId]) {
       toast("This file is no longer in the outline");
       return closeField();
     }
-    const created = insertChild(doc(), itemId, newChildIndex(doc(), itemId), text);
+    const created = insertChild(doc(), itemId, newChildIndex(doc(), itemId), comment);
     if (created.id !== itemId) commitAndRender(setFlags(created.doc, created.id, { properties: { type: "annotation", on: shown.passage } }), null);
     closeField();
   };
@@ -121,29 +140,26 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
     strip.innerHTML = stripHtml(shown, openComments(itemId));
   };
 
-  const drawHighlights = () => {
-    const highlights = highlightsOf(shown, openComments(itemId));
-    for (const view of views) drawMarks(view, highlights);
-  };
-
-  const markCurrent = (ids: string[]) => {
-    for (const mark of viewer.querySelectorAll<HTMLElement>("mark[data-annotation]")) mark.classList.toggle("current", ids.includes(mark.dataset.annotation!));
-  };
+  const drawHighlights = () => text.draw(highlightsOf(shown, openComments(itemId)));
 
   const onSelectionChange = () => {
     if (shown.kind === "field") return;
-    const words = selectedWords(shownView(views));
+    const words = text.selectedWords();
     if (words || shown.kind === "offer") offer(words);
   };
 
-  const onTap = (event: MouseEvent) => {
-    if (shown.kind === "field" || getSelection()?.isCollapsed === false) return;
-    const ids = annotationsAt(event.target);
+  const onTap = (ids: ItemId[]) => {
+    if (shown.kind === "field") return;
     if (ids.length > 0) {
       shown = { kind: "comments", ids };
       drawStrip();
-      markCurrent(ids);
-    } else if (shown.kind === "comments") show({ kind: "hidden" });
+      text.markCurrent(ids);
+    } else if (shown.kind !== "hidden") show({ kind: "hidden" });
+  };
+
+  const onAnnotateKeyed = () => {
+    keyHeldInPage = true;
+    annotate();
   };
 
   const onEscape = (event: KeyboardEvent) => {
@@ -172,19 +188,20 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
   });
   strip.addEventListener("input", (event) => showCounter(event.target as HTMLInputElement));
   strip.addEventListener("keydown", (event) => {
+    keyHeldInPage &&= event.repeat;
+    if (keyHeldInPage) return event.preventDefault();
     if (event.key !== "Enter" || event.isComposing || !(event.target as Element).matches(".annotation-input")) return;
     event.preventDefault();
     save();
   });
-  for (const view of views) view.addEventListener("click", onTap);
-  document.addEventListener("selectionchange", onSelectionChange);
+  const stopListening = text.listen({ selectionChanged: onSelectionChange, tapped: onTap, annotateKeyed: onAnnotateKeyed });
   window.addEventListener("keydown", onEscape, true);
   window.addEventListener("popstate", onBack);
   annotateInOpenViewer = annotate;
   drawHighlights();
 
   return () => {
-    document.removeEventListener("selectionchange", onSelectionChange);
+    stopListening();
     window.removeEventListener("keydown", onEscape, true);
     window.removeEventListener("popstate", onBack);
     if (annotateInOpenViewer === annotate) annotateInOpenViewer = null;
@@ -193,10 +210,6 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, views: HTMLE
 
 function keepSelectionOnPress(event: Event): void {
   if (!(event.target as Element).closest("input")) event.preventDefault();
-}
-
-function shownView(views: HTMLElement[]): HTMLElement {
-  return views.find((view) => !view.hidden) ?? views[0];
 }
 
 function openComments(itemId: ItemId): Comment[] {
@@ -279,14 +292,47 @@ function showCounter(input: HTMLInputElement): void {
 
 // ---- the text shown, and the marks in it ---------------------------------------------------
 
+/** The views of a markdown or text viewer, of which one shows at a time. */
+export function annotatedViews(views: HTMLElement[]): AnnotatedText {
+  const shownView = () => views.find((view) => !view.hidden) ?? views[0];
+  return {
+    selectedWords: () => selectedWords(shownView()),
+    clearSelection: () => getSelection()?.removeAllRanges(),
+    draw: (highlights) => {
+      for (const view of views) drawMarks(view, highlights);
+    },
+    markCurrent: (ids) => {
+      for (const mark of views.flatMap(marksIn)) mark.classList.toggle("current", ids.includes(mark.dataset.annotation!));
+    },
+    focus: () => shownView().focus({ preventScroll: true }),
+    listen: ({ selectionChanged, tapped }) => {
+      const onClick = (event: MouseEvent) => {
+        if (getSelection()?.isCollapsed !== false) tapped(annotationsAt(event.target));
+      };
+      for (const view of views) view.addEventListener("click", onClick);
+      document.addEventListener("selectionchange", selectionChanged);
+      return () => {
+        for (const view of views) view.removeEventListener("click", onClick);
+        document.removeEventListener("selectionchange", selectionChanged);
+      };
+    },
+  };
+}
+
+function marksIn(view: HTMLElement): HTMLElement[] {
+  return [...view.querySelectorAll<HTMLElement>("mark[data-annotation]")];
+}
+
+/** What a comment on the words from `start` to `end` would store, or null when only space stands there. */
+export function wordsAt(text: string, { start, end }: TextRange): Selected | null {
+  return text.slice(start, end).trim() ? { passage: passageAt(text, start, end) } : null;
+}
+
 /** The text of a view as a reader sees it, a line break between blocks, with the text node each part comes from. */
 interface ShownText {
   text: string;
   parts: { node: Text; start: number }[];
 }
-
-const BLOCKS = new Set(["ARTICLE", "BLOCKQUOTE", "BR", "DD", "DETAILS", "DIV", "DL", "DT", "FIGCAPTION", "FIGURE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "LI", "OL", "P", "PRE", "SECTION", "SUMMARY", "TABLE", "TBODY", "TD", "TH", "THEAD", "TR", "UL"]);
-const UNREAD = new Set(["svg", "SCRIPT", "STYLE", "BUTTON", "INPUT", "TEMPLATE"]);
 
 function shownTextOf(view: HTMLElement): ShownText {
   const shown: ShownText = { text: "", parts: [] };
@@ -314,8 +360,7 @@ function selectedWords(view: HTMLElement): Selected | null {
   if (!view.contains(range.commonAncestorContainer)) return null;
   const shown = shownTextOf(view);
   const span = spanOfRange(shown, range);
-  if (!span || !shown.text.slice(span.start, span.end).trim()) return null;
-  return { passage: passageAt(shown.text, span.start, span.end) };
+  return span && wordsAt(shown.text, span);
 }
 
 function spanOfRange(shown: ShownText, range: Range): TextRange | null {
@@ -330,7 +375,7 @@ function spanOfRange(shown: ShownText, range: Range): TextRange | null {
 }
 
 function drawMarks(view: HTMLElement, highlights: Highlight[]): void {
-  for (const mark of view.querySelectorAll("mark[data-annotation]")) mark.replaceWith(...mark.childNodes);
+  for (const mark of marksIn(view)) mark.replaceWith(...mark.childNodes);
   view.normalize();
   for (const highlight of highlights) {
     const shown = shownTextOf(view);

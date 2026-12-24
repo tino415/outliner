@@ -133,3 +133,4 @@ file that says so.
 124. [What a search for an id reads and shows](0124-what-a-search-for-an-id-reads-and-shows.md) (amends 65)
 125. [A row that cannot be used says why under its name](0125-a-row-that-cannot-be-used-says-why-under-its-name.md) (amends 71 and 106)
 126. [A zoomed video child shows its player under its name](0126-a-zoomed-video-child-shows-its-player-under-its-name.md) (amends 123)
+127. [A comment on an HTML page is read and painted inside its frame](0127-a-comment-on-an-html-page-is-read-and-painted-inside-its-frame.md) (extends 73, amends 120)
