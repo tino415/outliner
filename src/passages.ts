@@ -6,6 +6,10 @@
 
 export const LONGEST_PASSAGE = 500;
 
+/** The elements a line break is read around, and the ones whose text is not read. */
+export const BLOCKS = new Set(["ARTICLE", "BLOCKQUOTE", "BR", "DD", "DETAILS", "DIV", "DL", "DT", "FIGCAPTION", "FIGURE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "LI", "OL", "P", "PRE", "SECTION", "SUMMARY", "TABLE", "TBODY", "TD", "TH", "THEAD", "TR", "UL"]);
+export const UNREAD = new Set(["svg", "SCRIPT", "STYLE", "BUTTON", "INPUT", "TEMPLATE"]);
+
 export interface TextRange {
   start: number;
   end: number;

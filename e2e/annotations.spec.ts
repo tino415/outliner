@@ -231,6 +231,6 @@ test("Ctrl or Cmd J then E in a file that takes no comments says where it works"
   await page.keyboard.press("ControlOrMeta+j");
   await page.keyboard.press("e");
 
-  await expect(page.locator("#toast")).toHaveText("Annotate works in an open markdown or text file");
+  await expect(page.locator("#toast")).toHaveText("Annotate works in an open markdown, text or HTML file");
   await expect(page.locator(".viewer")).toHaveCount(1);
 });

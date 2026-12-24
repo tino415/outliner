@@ -15,7 +15,7 @@ vi.mock("../src/annotating", () => ({ annotateSelection: () => {} }));
 vi.mock("../src/render", () => ({ treeWithColumnsShown: () => view.withColumns }));
 vi.mock("../src/columns", () => ({ walkFromText: () => {}, walkBackFromText: () => {} }));
 
-const { bindingFor, bindingForKeys, describeKeys, extendSequence, followShortcutSettings, keyCommands, keyString, keysAfter, sequenceContinues } = await import("../src/keys");
+const { bindingFor, bindingForKeys, describeKeys, extendSequence, followShortcutSettings, keyCommands, keyString, keysAfter, sequenceContinues, sequencesFor } = await import("../src/keys");
 const { appendChild, setItemProperty, withSettingsItems } = await import("../src/model");
 const { parseIndentedText } = await import("../src/transfer");
 const { shortcutRowId } = await import("../src/keyTree");
@@ -423,5 +423,12 @@ describe("keys set under Settings / Shortcuts", () => {
     expect(keyCommands(null).find((command) => command.label === "Bookmark this page")?.shortcut).toBe("<kbd>Ctrl</kbd><kbd>J</kbd> <kbd>Q</kbd>");
     withKey(["Ctrl", "Q"], "Bookmark this page");
     expect(keyCommands(null).find((command) => command.label === "Bookmark this page")?.shortcut).toBe("<kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Q</kbd>");
+  });
+
+  it("are named with the default ones for a page that takes them itself", () => {
+    expect(sequencesFor("Annotate", "other")).toEqual(["Ctrl+j e"]);
+    expect(sequencesFor("Annotate", "mac")).toEqual(["Cmd+j e", "Ctrl+j e"]);
+    withKey(["Ctrl", "m"], "Annotate");
+    expect(sequencesFor("Annotate", "other")).toEqual(["Ctrl+j e", "Ctrl+m"]);
   });
 });

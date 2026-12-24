@@ -411,9 +411,9 @@ outline detach "Outliner/TODO/Some bug" <sha256>   # remove the child, then dele
 outline lift-attachments   # once: move links still in notes into children
 ```
 
-Select words in an open markdown or text attachment and press the Annotate
-strip at the bottom of the viewer, or Ctrl-J E, to write a comment on them
-(doc/adr/0120). The comment becomes a child of the attachment, of type
+Select words in an open markdown, text or HTML attachment and press the
+Annotate strip at the bottom of the viewer, or Ctrl-J E, to write a comment on
+them (doc/adr/0120, doc/adr/0127). The comment becomes a child of the attachment, of type
 `annotation`, with the words in its `on` property; `outline show` prints both
 and `outline find --query is:annotation` lists every comment. The words stay
 marked whenever the file opens; a tap on them shows the comment, with Resolve

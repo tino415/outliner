@@ -5,7 +5,8 @@ import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
 import { FileToRead, NOT_LOADED, Spoken, canReadAloud, readAloud, speechOfMarkdown, speechOfText, stopReading } from "./readAloud";
 import { fillDiagrams } from "./diagrams";
-import { bindAnnotating } from "./annotating";
+import { annotatedViews, bindAnnotating } from "./annotating";
+import { PAGE_ANNOTATING_SCRIPT, PAGE_ANNOTATING_STYLE, annotatedPage } from "./pageAnnotating";
 import { ItemId } from "./model";
 import { isVideoName } from "./attachmentTitle";
 import { attachmentLink, typeFromName } from "./attachmentLinks";
@@ -149,15 +150,15 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
   const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
   if (isCancelled()) return;
-  if (file && isPageName(name)) return showPage(file, url, name, isCancelled).catch(() => download(url, name));
+  const itemId = attachment.closest<HTMLElement>(".item")?.dataset.id ?? null;
+  if (file && isPageName(name)) return showPage(file, url, name, itemId, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
   if (isCancelled()) return;
-  const itemId = attachment.closest<HTMLElement>(".item")?.dataset.id ?? null;
   if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, itemId) : showText(text, url, name, itemId);
   download(url, name || "file");
 }
 
-/** An attachment child as it is read aloud: a markdown or text file by its content, any other by its name. A file not kept here is fetched only when the server reports it small enough to be text. */
+/** An attachment child as it is read aloud: a markdown or text attachment by its content, any other by its name. A file not kept here is fetched only when the server reports it small enough to be text. */
 export async function spokenFile({ item, file }: FileToRead): Promise<Spoken[]> {
   const kept = await load(file.hash).catch(() => undefined);
   const size = kept?.blob.size ?? fileSizeOf(file.hash);
@@ -284,7 +285,7 @@ function showViewer(url: string, name: string): void {
 
 const LARGEST_DATA_URL_PAGE = 1_400_000;
 
-async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: () => boolean): Promise<void> {
+async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemId | null, isCancelled: () => boolean): Promise<void> {
   const page = new Blob([PAGE_PREFIX, file], { type: "text/html;charset=utf-8" });
   const dataUrl = file.size > LARGEST_DATA_URL_PAGE ? null : await dataUrlOf(page);
   if (closeViewer || isCancelled()) return;
@@ -295,17 +296,25 @@ async function showPage(file: Blob, fileUrl: string, name: string, isCancelled: 
   frame.src = dataUrl ?? blobUrl!;
   viewer.append(frame);
 
+  let droppingComment = false;
   const closeOnMessage = (event: MessageEvent) => {
-    if (event.source === frame.contentWindow && event.data?.type === "close-viewer") closeAndGoBack();
+    if (event.source !== frame.contentWindow || event.data?.type !== "close-viewer" || droppingComment) return;
+    if (!history.state?.annotating) return closeAndGoBack();
+    droppingComment = true;
+    window.addEventListener("popstate", () => (droppingComment = false), { once: true });
+    history.back();
   };
   window.addEventListener("message", closeOnMessage);
   const focusedBefore = document.activeElement as HTMLElement | null;
+  let stopAnnotating = () => {};
   const closeAndGoBack = showUntilEscapeOrBack(viewer, () => {
     window.removeEventListener("message", closeOnMessage);
+    stopAnnotating();
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
+  if (itemId) stopAnnotating = bindAnnotating(viewer, itemId, annotatedPage(frame), closeAndGoBack);
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
@@ -400,7 +409,7 @@ function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
-  if (annotated.itemId) stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotated.views, closeAndGoBack);
+  if (annotated.itemId) stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotatedViews(annotated.views), closeAndGoBack);
 
   const read = viewer.querySelector<HTMLElement>(".viewer-read")!;
   read.hidden = !canReadAloud();
@@ -516,7 +525,8 @@ addEventListener("keydown", (event) => {
 const PAGE_PREFIX =
   `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
   `<meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}">` +
-  `<script>${PAGE_SCRIPT}</script>`;
+  `<style>${PAGE_ANNOTATING_STYLE}</style>` +
+  `<script>${PAGE_SCRIPT}${PAGE_ANNOTATING_SCRIPT}</script>`;
 
 function dataUrlOf(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
