@@ -7,6 +7,7 @@ import { View, editChecksOfPage, shownView, toggleBoard } from "./board";
 import { toggleSideways } from "./sideways";
 import { toggleMap } from "./mapView";
 import { copyLink, copyLinkToPage } from "./links";
+import { logNoteOn, logNoteOnPage } from "./logNote";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
 import { selectShownText } from "./attachments";
 import { annotateSelection } from "./annotating";
@@ -132,6 +133,7 @@ const pageKey = (keys: string[], label: string, reach: Reach, run: GlobalBinding
 const withHint = <B extends Binding>(hint: string, binding: B): B => ({ ...binding, hint });
 
 const COPY_LINK_HINT = "to the item, or to the page outside one";
+const LOG_NOTE_HINT = "on the item, or on the page outside one";
 
 /** Where a binding applies: a view of the page, or the page's tree with its property columns shown. */
 type Place = View | "columns";
@@ -189,6 +191,7 @@ const BINDINGS: Binding[] = [
   editor("Add a tag", [], (c) => actions.addTag(c)),
   editor("Set a property…", [], (c) => actions.setProperty(c)),
   withHint("Question:, Needs you: …", editor("Set the kind…", [], (c) => actions.setKind(c))),
+  withHint(LOG_NOTE_HINT, editor("Log a note…", [], (c) => logNoteOn(c.id))),
   editor("Link to an item", [], (c) => actions.insertReference(c)),
   editor("Mirror here", [], (c) => actions.mirrorHere(c)),
   editor("Insert from a list…", [], (c) => actions.insertFromList(c)),
@@ -250,6 +253,7 @@ const BINDINGS: Binding[] = [
   onMark("Zoom in"),
   onMark("Zoom out"),
   onMark("Read aloud"),
+  onMark("Log a note…"),
   selection("Up to the parent item", [], () => selectionActions.toParent()),
   editingMark("Add or leave a note", ["Shift+Enter"]),
   editingMark("New first child", ["Alt+Shift+Enter"]),
@@ -272,6 +276,7 @@ const BINDINGS: Binding[] = [
   global("Capture…", [], "anywhere", () => globalActions.capture()),
   global("Go to a capture target…", [], "anywhere", () => globalActions.goToTarget()),
   withHint(COPY_LINK_HINT, global("Copy link", [], "outsideFields", () => copyLinkToPage())),
+  withHint(LOG_NOTE_HINT, global("Log a note…", [], "outsideFields", () => logNoteOnPage())),
   ...DIGITS.map((digit) => global(`Open bookmark ${digit}` as CommandName, [], "anywhere", () => openBookmark(digit))),
   global("Open Bookmarks", [], "anywhere", () => openBookmarkList()),
   global("Bookmark this page", [], "anywhere", () => bookmarkThisPage()),

@@ -113,6 +113,7 @@ const DEFAULT_KEYS: DefaultKey[] = [
   ...withCtrlOrCmd("j t", "Add a tag"),
   ...withCtrlOrCmd("j p", "Set a property…"),
   ...withCtrlOrCmd("j k", "Set the kind…"),
+  ...withCtrlOrCmd("j z", "Log a note…"),
   ...withCtrlOrCmd("j l", "Link to an item"),
   ...withCtrlOrCmd("j r", "Mirror here"),
   ...withCtrlOrCmd("j i i", "Insert from a list…"),

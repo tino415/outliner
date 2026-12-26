@@ -1166,10 +1166,10 @@ export function typedTag(query: string): string {
 }
 
 /** A private item this device has no key for: its properties are inside the seal, and a change could never be sent. */
-export function sealedHere(id: ItemId): boolean {
+export function sealedHere(id: ItemId, wanted = "change its properties"): boolean {
   const note = doc().items[id]?.note ?? "";
   if (!isSealed(note)) return false;
-  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to change its properties`);
+  toast(`This item is private: add the key ${sealedKeyOf(note)} in ⋯ → Private keys to ${wanted}`);
   return true;
 }
 

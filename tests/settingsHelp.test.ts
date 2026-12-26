@@ -113,7 +113,7 @@ describe("Help", () => {
 
   it("writes each setting line under its section and place, with an id named after them", () => {
     const doc = withHelp();
-    expect(doc.items["help-logbook"]).toMatchObject({ text: "Logbook", note: "Records when an item moves from one child of a page to another, as cards move between columns", parent: HELP });
+    expect(doc.items["help-logbook"]).toMatchObject({ text: "Logbook", note: "Records when an item moves from one child of a page to another, as cards move between columns, and the notes logged on it", parent: HELP });
     expect(doc.items["help-logbook-where"].children).toEqual(["help-logbook-where-on-a-page", "help-logbook-where-on-one-of-its-children"]);
     expect(doc.items["help-logbook-logging-page-moves"]).toMatchObject({ text: "`logging: moves` log every move into one of its children", parent: "help-logbook-where-on-a-page" });
     expect(doc.items["help-logbook-logging-state-nil"].text).toBe("`logging: nil` skip moves into this one");

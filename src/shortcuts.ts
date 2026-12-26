@@ -36,6 +36,7 @@ export const COMMAND_NAMES = [
   "Add a tag",
   "Set a property…",
   "Set the kind…",
+  "Log a note…",
   "Link to an item",
   "Mirror here",
   "Insert from a list…",

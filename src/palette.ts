@@ -21,6 +21,7 @@ export interface PaletteRequest<O extends PaletteOption> {
   choose: (option: O, mode: string) => void;
   modes?: string[];
   mode?: string;
+  maxLength?: number;
 }
 
 const dialog = document.getElementById("palette") as HTMLDialogElement;
@@ -40,9 +41,15 @@ export function openPalette<O extends PaletteOption>(request: PaletteRequest<O>)
   caretToRestore = caretInFocusedEditor();
   input.value = "";
   input.placeholder = request.placeholder;
+  limitTyping(request.maxLength);
   refresh();
   dialog.showModal();
   input.focus();
+}
+
+function limitTyping(maxLength: number | undefined): void {
+  if (maxLength === undefined) input.removeAttribute("maxlength");
+  else input.maxLength = maxLength;
 }
 
 input.addEventListener("input", refresh);

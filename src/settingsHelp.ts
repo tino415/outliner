@@ -306,15 +306,16 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   {
     slug: "logbook",
     title: "Logbook",
-    does: "Records when an item moves from one child of a page to another, as cards move between columns",
+    does: "Records when an item moves from one child of a page to another, as cards move between columns, and the notes logged on it",
     writes: [
       {
-        text: "A folded `Logbook:` child on the moved item, newest line first",
+        text: "A folded `Logbook:` child on the item, newest line first",
         children: [
           {
             text: "One line per move, titled with the child it entered",
             children: [{ text: "`entered: 2026-12-12 9:30Z` when, in UTC" }, { text: "`from: [[Todo]]` the child it left; a new item has none" }],
           },
+          { text: "One line per note, from Log a note… or `outline log`, titled with the note", children: [{ text: "`noted: 2026-12-12 10:05Z` when, in UTC" }] },
         ],
       },
     ],
@@ -323,7 +324,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         text: "Tasks  `view: board`  `logging: moves`",
         children: [
           { text: "Todo" },
-          { text: "Doing", children: [{ text: "Write the report", children: [{ text: "`Logbook:`", children: [{ text: "Doing  `entered: 2026-12-12 9:30Z`  `from: [[Todo]]`" }] }] }] },
+          { text: "Doing", children: [{ text: "Write the report", children: [{ text: "`Logbook:`", children: [{ text: "Waiting for the numbers  `noted: 2026-12-12 10:05Z`" }, { text: "Doing  `entered: 2026-12-12 9:30Z`  `from: [[Todo]]`" }] }] }] },
           { text: "Someday  `logging: nil`" },
         ],
       },

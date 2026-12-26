@@ -108,11 +108,23 @@ export function editChecksOfPage(): void {
 }
 
 export function renderBoard(): void {
-  const columns = shownOnBoard(state.zoom);
+  const columns = columnsOnBoard();
   ui.board.innerHTML =
     columns.map((id) => columnGapHtml(id) + columnHtml(id)).join("") +
     `<button type="button" class="board-new-column" data-board-new-column>+ Column</button>` +
     `<button type="button" class="board-checks" data-board-checks title="The checks that type the properties of this board">Checks</button>`;
+}
+
+function columnsOnBoard(): ItemId[] {
+  return shownOnBoard(state.zoom).filter(isNoLogbook);
+}
+
+function cardsOnBoard(column: ItemId): ItemId[] {
+  return shownOnBoard(column).filter(isNoLogbook);
+}
+
+function isNoLogbook(id: ItemId): boolean {
+  return !isLogbookItem(doc().items[id]);
 }
 
 function shownOnBoard(parent: ItemId): ItemId[] {
@@ -134,10 +146,10 @@ function columnGapHtml(nextColumn: ItemId): string {
 
 function columnHtml(id: ItemId): string {
   const item = doc().items[id];
-  const cards = shownOnBoard(id);
+  const cards = cardsOnBoard(id);
   return (
     `<section class="item board-column${item.completed ? " completed" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
-    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children)}</span>${propertyButton()}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
+    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children.filter(isNoLogbook))}</span>${propertyButton()}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
     `<ol class="board-cards">${cards.map(cardHtml).join("")}</ol>` +
     `<button type="button" class="board-new-card" data-board-new-card="${escape(id)}">+ Add a card</button></section>`
   );
@@ -212,7 +224,7 @@ function textEditor(id: ItemId): string {
 
 /** Tab and Shift-Tab on a board: a card to the next column at the same height, a column one place over. */
 export function moveSideways(id: ItemId, direction: -1 | 1, caret: Focus | null): void {
-  const columns = inResults(shownChildren(doc(), state.zoom, filter()));
+  const columns = columnsOnBoard();
   if (!isCard(id) && !isColumn(id)) return;
   if (isColumn(id)) {
     const neighbour = columns[columns.indexOf(id) + direction];
@@ -229,12 +241,12 @@ export function moveSeveralSideways(ids: ItemId[], direction: -1 | 1): void {
 }
 
 function moveCardsSideways(cards: ItemId[], direction: -1 | 1, caret: Focus | null): void {
-  const columns = inResults(shownChildren(doc(), state.zoom, filter()));
+  const columns = columnsOnBoard();
   const from = doc().items[cards[0]].parent!;
   const column = columns[columns.indexOf(from) + direction];
   if (!column) return;
-  const height = inResults(shownChildren(doc(), from, filter())).indexOf(cards[0]);
-  const cardThere = inResults(shownChildren(doc(), column, filter()))[height];
+  const height = cardsOnBoard(from).indexOf(cards[0]);
+  const cardThere = cardsOnBoard(column)[height];
   const placeIn = (current: Doc) => (cardThere ? indexInParent(current, cardThere) : current.items[column].children.length);
   commitAndRender(
     cards.reduce((current, card) => moveTo(current, card, column, placeIn(current)), doc()),
@@ -351,5 +363,5 @@ function middle(rect: DOMRect): { x: number; y: number } {
 }
 
 export function otherColumns(card: ItemId): ItemId[] {
-  return inResults(shownChildren(doc(), state.zoom, filter())).filter((column) => column !== doc().items[card].parent);
+  return columnsOnBoard().filter((column) => column !== doc().items[card].parent);
 }

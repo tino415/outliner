@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, appendChild, moveTo, setItemProperty } from "../src/model";
+import { BOOKMARKS, Doc, ItemId, ROOT, SETTINGS_ITEM, appendChild, moveTo, setItemProperty, setNote, withSettingsItems } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
-import { withMovesLogged } from "../src/logbook";
+import { noteRefusal, withMovesLogged, withNoteLogged } from "../src/logbook";
 
 const AT = new Date("2026-12-09T14:03:00Z");
 const LATER = new Date("2026-12-10T08:30:00Z");
@@ -85,5 +85,60 @@ describe("the logbook", () => {
     const inside = moveTo(secret, id(secret, "card"), withSecret.id, 0);
     const after = moved(inside, "card", "Next:");
     expect(logbookOf(after, "card").lines[0].properties).toEqual({ entered: "2026-12-09 14:03Z" });
+  });
+});
+
+describe("a note logged on an item", () => {
+  const NOTED = new Date("2026-12-25T14:03:20Z");
+  const EARLIER = parseIndentedText("card\n  Logbook:\n    Next:\n  Why\n  Logbook:\n    Old");
+  const SEALED = `🔒private:1:personal:${"A".repeat(40)}`;
+
+  it("goes into a new Logbook, last and folded, as a line with the time", () => {
+    const { doc, line } = withNoteLogged(board, id(board, "card"), "  Waiting for finance ", NOTED);
+    const { logbook, lines } = logbookOf(doc, "card");
+    expect(logbook).toMatchObject({ text: "Logbook:", collapsed: true });
+    expect(lines.map(({ id, text, properties }) => ({ id, text, properties }))).toEqual([{ id: line, text: "Waiting for finance", properties: { noted: "2026-12-25 14:03Z" } }]);
+  });
+
+  it("goes above the line of an earlier move", () => {
+    const after = moved(board, "card", "Next:");
+    const { lines } = logbookOf(withNoteLogged(after, id(after, "card"), "Waiting for finance", NOTED).doc, "card");
+    expect(lines.map((line) => [line.text, Object.keys(line.properties)])).toEqual([
+      ["Waiting for finance", ["noted"]],
+      ["Next:", ["entered", "from"]],
+    ]);
+  });
+
+  it("goes into the first of two Logbooks", () => {
+    const { doc } = withNoteLogged(EARLIER, id(EARLIER, "card"), "New", NOTED);
+    const texts = doc.items[id(doc, "card")].children.map((child) => doc.items[child].children.map((line) => doc.items[line].text));
+    expect(texts).toEqual([["New", "Next:"], [], ["Old"]]);
+  });
+
+  it("changes nothing for blank text, a sealed item, a Logbook and a line in one", () => {
+    const sealed = setNote(EARLIER, id(EARLIER, "Why"), SEALED);
+    expect(withNoteLogged(EARLIER, id(EARLIER, "card"), "  ", NOTED)).toEqual({ doc: EARLIER, line: null });
+    expect(withNoteLogged(EARLIER, id(EARLIER, "Logbook:"), "New", NOTED)).toEqual({ doc: EARLIER, line: null });
+    expect(withNoteLogged(EARLIER, id(EARLIER, "Next:"), "New", NOTED)).toEqual({ doc: EARLIER, line: null });
+    const refused = withNoteLogged(sealed, id(sealed, "Why"), "New", NOTED);
+    expect(refused.doc).toBe(sealed);
+    expect(refused.line).toBeNull();
+  });
+
+  it("is refused by Home, Settings and its rows, a Logbook and its lines and a mirror of a deleted item", () => {
+    const settled = withSettingsItems(EARLIER);
+    const mirrors = setItemProperty(setItemProperty(settled, id(settled, "Why"), "mirror", "gone"), id(settled, "Old"), "mirror", "gone");
+    expect(noteRefusal(settled, ROOT)).toBe("Home takes no note");
+    expect(noteRefusal(settled, SETTINGS_ITEM)).toBe("Settings and its rows take no note");
+    expect(noteRefusal(settled, BOOKMARKS)).toBe("Settings and its rows take no note");
+    expect(noteRefusal(settled, id(settled, "Logbook:"))).toBe("A Logbook and its lines take no note");
+    expect(noteRefusal(settled, id(settled, "Next:"))).toBe("A Logbook and its lines take no note");
+    expect(noteRefusal(mirrors, id(mirrors, "Why"))).toBe("A mirror of a deleted item takes no note");
+    expect(noteRefusal(settled, id(settled, "card"))).toBeNull();
+  });
+
+  it("is taken by a mirror whose item is there", () => {
+    const mirror = setItemProperty(EARLIER, id(EARLIER, "Why"), "mirror", id(EARLIER, "card"));
+    expect(noteRefusal(mirror, id(mirror, "Why"))).toBeNull();
   });
 });

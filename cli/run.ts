@@ -50,7 +50,8 @@ import { problemWith } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { watch } from "./watch";
 import { Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
-import { isLogbookItem, withMovesLogged } from "../src/logbook";
+import { isLogbookItem, noteRefusal, withMovesLogged, withNoteLogged } from "../src/logbook";
+import { liveMirrorTarget } from "../src/mirrors";
 
 export const USAGE = `outline: read and change the synced outline
 
@@ -85,6 +86,10 @@ commands:
                            stdin, which must not be empty)
   note ITEM TEXT           replace an item's note ("" removes it, "-" reads
                            it from stdin, which must not be empty)
+  log ITEM TEXT            add TEXT as a line with the time, first in ITEM's
+                           Logbook: child, which it makes when ITEM has
+                           none (TEXT "-" reads it from stdin); prints the
+                           line's id; --note TEXT gives the line a note
   done ITEM / undone ITEM  complete or reopen an item
   move ITEM --under ITEM   move an item and everything under it; --before
                            or --after ITEM put it beside ITEM instead
@@ -124,13 +129,14 @@ options:
   --ids          show item ids in text output
   --columns      show: a table of properties, parents summing their
                  children (columns from a ":columns:" property, or all)
-  --logbook      show the Logbook: children, the columns an item entered and when
+  --logbook      show the Logbook: children, the columns an item entered and
+                 when, and the notes logged on it
   --depth N      show only N levels
   --under ITEM   where add puts the new item (default: the top)
   --first        add or move to the first place instead of the last
   --before ITEM  add or move to just before ITEM, beside it
   --after ITEM   add or move to just after ITEM, beside it
-  --note TEXT    a note for the item add creates
+  --note TEXT    a note for the item add or log creates
   --template T   the capture template named T, or with :key: T
   --set K=V      a property for capture; repeat for more
   --limit N      how many items find prints (default 20)
@@ -257,6 +263,17 @@ async function perform(command: string, args: string[], options: Options, outlin
       const note = textFrom(args.slice(1).join(" "), stdin, 'note ITEM "" removes a note');
       requireNote(note);
       return changeItem(outline, args, (next, id) => setNote(isCodeNode(next.items[id]) ? withoutCodeType(next, id) : next, id, note), "note");
+    }
+    case "log": {
+      const text = textFrom(args.slice(1).join(" "), stdin, "a note needs some text");
+      if (!args[0] || !text) throw new Error("log needs ITEM TEXT");
+      requireTitle(text);
+      if (options.note) requireNote(options.note);
+      const id = takerOfNote(doc, args[0]);
+      const logged = withNoteLogged(doc, id, text, new Date());
+      if (!logged.line) throw new Error(`${doc.items[id].text} takes no note`);
+      await outline.save(options.note ? setNote(logged.doc, logged.line, options.note) : logged.doc);
+      return options.json ? json({ id: logged.line }) : logged.line;
     }
     case "done":
       return changeItem(outline, args, (next, id) => setFlags(next, id, { completed: true }), "completed");
@@ -478,6 +495,16 @@ function besideOf(options: Options): string | undefined {
 function writable(doc: Doc, id: ItemId): ItemId {
   if (isSealed(doc.items[id].note)) throw new Error(`${doc.items[id].text} is private: only a device with the key ${sealedKeyOf(doc.items[id].note)} can change what is in it`);
   return id;
+}
+
+/** The item a note is logged on: the one a mirror shows, and none the app refuses. */
+function takerOfNote(doc: Doc, reference: string): ItemId {
+  const named = resolve(doc, reference);
+  if (named === ROOT) throw new Error("that is the top of the outline, not an item");
+  const id = liveMirrorTarget(doc, named) ?? named;
+  const refusal = noteRefusal(doc, id);
+  if (refusal) throw new Error(refusal);
+  return editable(writable(doc, id), "children");
 }
 
 function readLocalFile(path: string): Uint8Array<ArrayBuffer> {

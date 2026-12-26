@@ -1,7 +1,8 @@
-import { Doc, Item, ItemId, ancestors, insertChild, isBlank, isPrivateItem, privateRootAbove, setFlags } from "./model";
+import { Doc, Item, ItemId, ROOT, SETTINGS_ITEM, ancestors, insertChild, isBlank, isDescendant, isPrivateItem, privateRootAbove, setFlags } from "./model";
 import { OutlineEvent, eventsBetween } from "./events";
 import { isChecksItem } from "./checks";
 import { isSettingsItem } from "./insertLists";
+import { isMirror, liveMirrorTarget } from "./mirrors";
 import { isSealed } from "./notes";
 import { referenceTo } from "./references";
 
@@ -10,6 +11,7 @@ import { referenceTo } from "./references";
  * logs TODO states: an item added to one, or moved into one, gets a line in
  * its own `Logbook:` child, newest first (doc/adr/0103). A blank item added
  * there waits for its first move: a child would keep it from being blank.
+ * A note logged on any item goes there too (doc/adr/0128).
  */
 
 export const LOGBOOK_TITLE = "Logbook:";
@@ -26,6 +28,25 @@ export function withMovesLogged(before: Doc, after: Doc, now: Date): Doc {
   return eventsBetween(before, after)
     .filter((event) => entersAState(after, event))
     .reduce((logged, event) => withLine(logged, event, before, now), after);
+}
+
+/** The note as the first line of the item's Logbook; no line for a blank note or an item that cannot hold one. */
+export function withNoteLogged(doc: Doc, id: ItemId, text: string, now: Date): { doc: Doc; line: ItemId | null } {
+  const title = text.trim();
+  if (!title || isSealed(doc.items[id].note) || inLogbook(doc, id)) return { doc, line: null };
+  const { doc: withLogbook, id: logbook } = ensureLogbook(doc, id);
+  const { doc: withEntry, id: line } = insertChild(withLogbook, logbook, 0, title);
+  if (line === logbook) return { doc, line: null };
+  return { doc: setFlags(withEntry, line, { properties: { noted: writtenMinute(now) } }), line };
+}
+
+/** Why the item takes no note, as a sentence; null when it takes one. */
+export function noteRefusal(doc: Doc, id: ItemId): string | null {
+  if (id === ROOT) return "Home takes no note";
+  if (id === SETTINGS_ITEM || isDescendant(doc, id, SETTINGS_ITEM)) return "Settings and its rows take no note";
+  if (inLogbook(doc, id)) return "A Logbook and its lines take no note";
+  if (isMirror(doc, id) && !liveMirrorTarget(doc, id)) return "A mirror of a deleted item takes no note";
+  return null;
 }
 
 function entersAState(doc: Doc, { event, id, to }: OutlineEvent): boolean {
@@ -58,8 +79,12 @@ function withLine(doc: Doc, { id, from, to }: OutlineEvent, before: Doc, now: Da
   return setFlags(withEntry, line, { properties: { entered: writtenMinute(now), ...left } });
 }
 
+export function logbookOf(doc: Doc, id: ItemId): ItemId | undefined {
+  return doc.items[id].children.find((child) => isLogbookItem(doc.items[child]));
+}
+
 function ensureLogbook(doc: Doc, id: ItemId): { doc: Doc; id: ItemId } {
-  const present = doc.items[id].children.find((child) => isLogbookItem(doc.items[child]));
+  const present = logbookOf(doc, id);
   if (present) return { doc, id: present };
   const added = insertChild(doc, id, doc.items[id].children.length, LOGBOOK_TITLE);
   return { doc: setFlags(added.doc, added.id, { collapsed: true }), id: added.id };
