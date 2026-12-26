@@ -31,7 +31,10 @@ describe("the Playwright projects", () => {
 });
 
 function listTests(): ListedSuite[] {
-  const json = execFileSync("npx", ["playwright", "test", "--list", "--reporter=json"], { encoding: "utf8" });
+  const json = execFileSync("npx", ["playwright", "test", "--list", "--reporter=json"], {
+    encoding: "utf8",
+    maxBuffer: Infinity,
+  });
   return JSON.parse(json).suites;
 }
 

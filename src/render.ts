@@ -24,7 +24,7 @@ import { caretBecomesMark, markInsteadOfCaret, paintSelection } from "./selectio
 import { backlinks } from "./references";
 import { namesThePage, pathOf } from "./search";
 import { searchResults } from "./navigation";
-import { renderMenuState, renderPageBar } from "./chrome";
+import { renderMenuState, renderPageBar, renderSiblingSteps } from "./chrome";
 import { today } from "./dates";
 import { queryViewShown, renderQueryView } from "./queryView";
 import { followShortcutSettings } from "./keys";
@@ -78,6 +78,7 @@ export function render(request: FocusRequest): void {
   renderSearchSummary();
   renderMenuState();
   renderPageBar();
+  renderSiblingSteps();
   highlightMatches();
   paintSelection();
   paintReading();

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   Doc,
   ItemId,
+  NAVIGATION,
   ROOT,
+  ViewFilter,
   completeAll,
   indentAll,
   moveAllDown,
@@ -27,7 +29,11 @@ import {
   insertChild,
   insertShownChild,
   withPrivateIds,
+  nearestShownSibling,
   setItemProperty,
+  shownSiblingsAndItself,
+  siblingHint,
+  withSettingsItems,
 } from "../src/model";
 import { parseIndentedText, subtreesAsText } from "../src/transfer";
 import { setNoteAsTyped as setNote } from "./typed";
@@ -99,6 +105,51 @@ describe("order of children", () => {
     expect(newChildIndex(doc, idOf(doc, "Tasks"))).toBe(0);
     expect(newChildIndex(doc, idOf(doc, "Elsewhere"))).toBe(2);
     expect(newChildIndex(doc, idOf(doc, "open two"))).toBe(2);
+  });
+
+  const openOnly = { showCompleted: false };
+
+  function besideOf(doc: Doc, text: string, filter: ViewFilter) {
+    const textOf = (id: ItemId | null) => id && doc.items[id].text;
+    return { next: textOf(nearestShownSibling(doc, idOf(doc, text), 1, filter)), previous: textOf(nearestShownSibling(doc, idOf(doc, text), -1, filter)) };
+  }
+
+  it("finds the item after and the item before in the written order", () => {
+    expect(besideOf(withCompleted(""), "open one", all)).toEqual({ next: "older", previous: "old" });
+  });
+
+  it("skips a completed sibling while completed items are hidden", () => {
+    expect(besideOf(withCompleted(""), "open one", openOnly)).toEqual({ next: "open two", previous: null });
+  });
+
+  it("steps from a hidden completed item to the nearest sibling shown", () => {
+    expect(besideOf(withCompleted(""), "older", openOnly)).toEqual({ next: "open two", previous: "open one" });
+  });
+
+  it("steps in the order of :completed: last", () => {
+    const doc = withCompleted(":completed: last");
+    expect(besideOf(doc, "open two", all).next).toBe("old");
+    expect(besideOf(doc, "open one", all).previous).toBeNull();
+  });
+
+  it("finds nothing past the last sibling and nothing beside the root", () => {
+    const doc = withCompleted("");
+    expect(besideOf(doc, "open two", all).next).toBeNull();
+    expect(nearestShownSibling(doc, ROOT, 1, all)).toBeNull();
+    expect(nearestShownSibling(doc, ROOT, -1, all)).toBeNull();
+  });
+
+  it("lists the siblings shown with the item itself, also when it is hidden", () => {
+    const doc = withCompleted("");
+    expect(texts(doc, shownSiblingsAndItself(doc, idOf(doc, "open one"), openOnly))).toEqual(["open one", "open two"]);
+    expect(texts(doc, shownSiblingsAndItself(doc, idOf(doc, "older"), openOnly))).toEqual(["open one", "older", "open two"]);
+    expect(shownSiblingsAndItself(doc, ROOT, openOnly)).toEqual([]);
+  });
+
+  it("steps past a mirror, which has no page of its own", () => {
+    const plain = withCompleted("");
+    const doc = setItemProperty(plain, idOf(plain, "older"), "mirror", idOf(plain, "Elsewhere"));
+    expect(besideOf(doc, "open one", all)).toEqual({ next: "open two", previous: "old" });
   });
 });
 
@@ -414,5 +465,21 @@ describe("reading order and search", () => {
     const names = (ids: Set<ItemId>) => [...ids].map((id) => doc.items[id].text).sort();
     expect(names(result.matches)).toEqual(["garden plan"]);
     expect(names(result.shown)).toEqual(["garden plan", "projects"]);
+  });
+});
+
+describe("the hint a page shows for its siblings", () => {
+  function withNavigation(properties: Record<string, string>): Doc {
+    const doc = withSettingsItems(outline("Garden"));
+    return { items: { ...doc.items, [NAVIGATION]: { ...doc.items[NAVIGATION], properties } } };
+  }
+
+  it("is the counter only when Navigation says counter", () => {
+    expect(siblingHint(withNavigation({ siblings: "counter" }))).toBe("counter");
+    expect(siblingHint(withNavigation({ siblings: " Counter " }))).toBe("counter");
+    expect(siblingHint(withNavigation({ siblings: "names" }))).toBe("names");
+    expect(siblingHint(withNavigation({ siblings: "arrows" }))).toBe("names");
+    expect(siblingHint(withNavigation({}))).toBe("names");
+    expect(siblingHint(outline("Garden"))).toBe("names");
   });
 });

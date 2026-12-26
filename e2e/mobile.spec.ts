@@ -95,7 +95,7 @@ test("Enter and Backspace from a virtual keyboard split and join items", { tag: 
 });
 
 test("tapping a board's bullet opens the board, not the column that appears under the finger", { tag: "@touch" }, async ({ page }) => {
-  await freshOutline(page, "first\nProject\n  To do\n  Doing");
+  await freshOutline(page, "first\nsecond\nProject\n  To do\n  Doing");
   await row(page, "Project").locator(".bullet").tap();
   await page.keyboard.press("ControlOrMeta+j");
   await page.keyboard.press("b");
