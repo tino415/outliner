@@ -250,7 +250,8 @@
           holds an outline, this device switches to it.
         </p>
         <label>Server<input id="sync-server" type="url" required placeholder="https://dev.example.ts.net:10001" autocomplete="off" /></label>
-        <label>Token<input id="sync-token" type="password" required autocomplete="off" /></label>
+        <label>Pairing code or token<input id="sync-token" type="password" required autocomplete="off" /></label>
+        <p class="sync-explain" id="sync-hint">Make a pairing code on a device that is already connected: add an item under Settings / Clients and tap Pairing code.</p>
         <p class="sync-state" id="sync-state" role="status"></p>
         <div class="sync-actions">
           <button type="button" class="sync-disconnect" id="sync-disconnect">Turn sync off</button>

@@ -135,3 +135,4 @@ file that says so.
 126. [A zoomed video child shows its player under its name](0126-a-zoomed-video-child-shows-its-player-under-its-name.md) (amends 123)
 127. [A comment on an HTML page is read and painted inside its frame](0127-a-comment-on-an-html-page-is-read-and-painted-inside-its-frame.md) (extends 73, amends 120)
 128. [A note is logged as a line in the item's Logbook](0128-a-note-is-logged-as-a-line-in-the-items-logbook.md) (extends 103)
+129. [Every client has a token of its own, kept under Settings / Clients](0129-every-client-has-a-token-of-its-own.md) (supersedes part of 11, 13 and 70, amends 15)

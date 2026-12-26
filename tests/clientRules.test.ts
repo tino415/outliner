@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { LAST_CLIENT_STAYS, NOT_PRIVATE, READ_ONLY_CLIENTS, KnownClients, ago, deviceName, onlyNewClients, pairingLink, readPairingLink, refusalOfStep, withClients } from "../src/clientRules";
+import { CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, emptyDoc, insertChild, moveTo, newItem, remove, setCollapsed, setItemProperty, setNote, setText, withItemsAdded, withSettingsItems, withoutKeptAbouts } from "../src/model";
+import { ListedClient } from "../src/sync/protocol";
+import { History } from "../src/store";
+
+const start = () => {
+  const phone = newItem(CLIENTS, "Phone", { manages: "yes" });
+  const agents = newItem(CLIENTS, "Agents", {});
+  const doc = withClients(insertChild(emptyDoc(), ROOT, 0, "Garden").doc, [phone, agents]);
+  return { doc, phone: phone.id, agents: agents.id, garden: doc.items[ROOT].children.find((id) => doc.items[id].text === "Garden")! };
+};
+
+const listed = (id: ItemId, paired: boolean): ListedClient => ({ id, paired, lastUsed: null, fromShared: false, codeExpires: null });
+const managing = (sharedWorks: boolean, ...clients: ListedClient[]): KnownClients => ({
+  own: { id: "shared", name: "", manages: true },
+  list: { shared: { works: sharedWorks, lastUsed: null }, clients },
+});
+const notManaging: KnownClients = { own: { id: "agents", name: "", manages: false }, list: null };
+
+describe("a step on a device that does not manage clients", () => {
+  const { doc, phone, garden } = start();
+  const refused = (after: Doc) => refusalOfStep(doc, after, notManaging);
+
+  it("is refused when it renames, adds, removes or moves a row, or changes what is under one", () => {
+    const within = insertChild(doc, phone, 0, "Only");
+    expect(refused(setText(doc, phone, "Mine"))).toBe(READ_ONLY_CLIENTS);
+    expect(refused(insertChild(doc, CLIENTS, 1, "New").doc)).toBe(READ_ONLY_CLIENTS);
+    expect(refused(remove(doc, phone))).toBe(READ_ONLY_CLIENTS);
+    expect(refused(moveTo(doc, phone, CLIENTS, 9))).toBe(READ_ONLY_CLIENTS);
+    expect(refused(moveTo(doc, garden, CLIENTS, 1))).toBe(READ_ONLY_CLIENTS);
+    expect(refused(within.doc)).toBe(READ_ONLY_CLIENTS);
+    expect(refusalOfStep(within.doc, setText(within.doc, within.id, "Except"), notManaging)).toBe(READ_ONLY_CLIENTS);
+  });
+
+  it("passes when it folds a row, folds Clients or edits elsewhere", () => {
+    expect(refused(setCollapsed(doc, phone, true))).toBeNull();
+    expect(refused(setCollapsed(doc, CLIENTS, true))).toBeNull();
+    expect(refused(setText(doc, garden, "Yard"))).toBeNull();
+  });
+
+  it("passes when it makes the Settings items", () => {
+    expect(refusalOfStep(emptyDoc(), withSettingsItems(emptyDoc()), notManaging)).toBeNull();
+  });
+
+  it("passes on a device the server has said nothing about", () => {
+    expect(refusalOfStep(doc, setText(doc, phone, "Mine"), { list: null })).toBeNull();
+  });
+});
+
+describe("a step any device is refused", () => {
+  const { doc, phone, agents, garden } = start();
+
+  it("makes Settings, Clients, a row or what is under a row private, by property or by note", () => {
+    const known = managing(true);
+    for (const id of [SETTINGS_ITEM, CLIENTS, phone]) expect(refusalOfStep(doc, setItemProperty(doc, id, "private", "home"), known)).toBe(NOT_PRIVATE);
+    expect(refusalOfStep(doc, setNote(doc, phone, ":private: home"), known)).toBe(NOT_PRIVATE);
+    expect(refusalOfStep(doc, setItemProperty(doc, garden, "private", "home"), known)).toBeNull();
+    expect(refusalOfStep(doc, setItemProperty(doc, SETTINGS_ITEM, "private", "home"), { list: null })).toBe(NOT_PRIVATE);
+  });
+
+  it("brings a private item in under Clients", () => {
+    const sealed = setItemProperty(doc, garden, "private", "home");
+    expect(refusalOfStep(sealed, moveTo(sealed, garden, CLIENTS, 1), managing(true))).toBe(NOT_PRIVATE);
+  });
+
+  it("moves a paired row, and passes for one that is not paired", () => {
+    const known = managing(true, listed(phone, true), listed(agents, false));
+    expect(refusalOfStep(doc, moveTo(doc, phone, agents, 0), known)).toBe("Phone is paired; delete it to revoke it");
+    expect(refusalOfStep(doc, moveTo(doc, agents, ROOT, 0), known)).toBeNull();
+  });
+
+  it("removes the last paired client that manages, or its right, once the shared token is retired", () => {
+    const retired = managing(false, listed(phone, true), listed(agents, true));
+    expect(refusalOfStep(doc, remove(doc, phone), retired)).toBe(LAST_CLIENT_STAYS);
+    expect(refusalOfStep(doc, setItemProperty(doc, phone, "manages", ""), retired)).toBe(LAST_CLIENT_STAYS);
+    expect(refusalOfStep(doc, remove(doc, agents), retired)).toBeNull();
+    expect(refusalOfStep(doc, remove(doc, phone), managing(true, listed(phone, true)))).toBeNull();
+  });
+});
+
+describe("client rows added elsewhere", () => {
+  it("are found when nothing else differs", () => {
+    const { doc, phone } = start();
+    const row = newItem(CLIENTS, "Tablet", {});
+    const after = withClients(doc, [row]);
+    expect(onlyNewClients(doc, after)).toEqual([row]);
+    expect(onlyNewClients(doc, withoutKeptAbouts(after))).toEqual([row]);
+    expect(onlyNewClients(doc, setCollapsed(after, phone, true))).toBeNull();
+    expect(onlyNewClients(doc, doc)).toBeNull();
+    expect(onlyNewClients(doc, setText(after, phone, "Mine"))).toBeNull();
+    expect(onlyNewClients(doc, remove(after, phone))).toBeNull();
+  });
+
+  it("join a step where the outline they come from has them", () => {
+    const { doc, phone, agents } = start();
+    const [first, middle, last] = ["First", "Middle", "Last"].map((name) => newItem(CLIENTS, name, {}));
+    const at = (step: Doc, id: ItemId) => step.items[CLIENTS].children.indexOf(id);
+    const placedBefore = (step: Doc, row: Item, next: ItemId) => moveTo(withItemsAdded(step, [row]), row.id, CLIENTS, at(step, next));
+    const placed = placedBefore(placedBefore(withItemsAdded(doc, [last]), middle, agents), first, phone);
+    const added = onlyNewClients(doc, placed)!;
+    const names = (step: Doc) => step.items[CLIENTS].children.map((id) => step.items[id].text);
+    expect(names(withClients(doc, added, placed))).toEqual(names(placed));
+    const withoutPhone = remove(doc, phone);
+    expect(names(withClients(withoutPhone, added, placed)).slice(-4)).toEqual(["First", "Middle", doc.items[agents].text, "Last"]);
+  });
+
+  it("join every undo step, so no undo or redo takes them away", () => {
+    const { doc, garden } = start();
+    const history = new History(doc);
+    history.commit(setText(doc, garden, "Yard"), null);
+    const row = newItem(CLIENTS, "Tablet", {});
+    history.amend((step) => withClients(step, [row]));
+    expect([history.doc.items[garden].text, history.doc.items[row.id]?.text]).toEqual(["Yard", "Tablet"]);
+    history.undo(null);
+    expect([history.doc.items[garden].text, history.doc.items[row.id]?.text]).toEqual(["Garden", "Tablet"]);
+    history.redo(null);
+    expect([history.doc.items[garden].text, history.doc.items[row.id]?.text]).toEqual(["Yard", "Tablet"]);
+  });
+});
+
+describe("a pairing link", () => {
+  it("names the server only when the app is served by another", () => {
+    expect(pairingLink("https://outline.example.net/", "https://outline.example.net", "K7QM2-9XWPD")).toBe("https://outline.example.net/?pair=K7QM2-9XWPD");
+    expect(pairingLink("https://app.example.net/lab/", "https://sync.example.net", "K7QM2-9XWPD")).toBe("https://app.example.net/lab/?pair=K7QM2-9XWPD&server=https%3A%2F%2Fsync.example.net");
+  });
+
+  it("is read back, and one without a code or with an address that is no web address is not", () => {
+    const app = "https://app.example.net/lab/";
+    expect(readPairingLink("?pair=K7QM2-9XWPD", app)).toEqual({ server: "https://app.example.net/lab", code: "K7QM2-9XWPD" });
+    expect(readPairingLink("?pair=K7QM2-9XWPD&server=https%3A%2F%2Fsync.example.net", app)).toEqual({ server: "https://sync.example.net", code: "K7QM2-9XWPD" });
+    for (const search of ["", "?pair=", "?pair=nonsense", "?pair=K7QM2-9XWPD&server=javascript:alert(1)", "?pair=K7QM2-9XWPD&server=nowhere"]) expect(readPairingLink(search, app)).toBeNull();
+  });
+});
+
+describe("words of the client line", () => {
+  it("says how long ago", () => {
+    const minute = 60_000;
+    expect([0, 1, 2, 59, 60, 120, 24 * 60, 49 * 60].map((minutes) => ago(0, minutes * minute))).toEqual(["just now", "just now", "2 minutes ago", "59 minutes ago", "1 hour ago", "2 hours ago", "1 day ago", "2 days ago"]);
+  });
+
+  it("names a device after its browser and system", () => {
+    expect(deviceName("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")).toBe("Chrome on Linux");
+    expect(deviceName("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36")).toBe("Chrome on Android");
+    expect(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1")).toBe("Safari on iPhone");
+    expect(deviceName("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:143.0) Gecko/20100101 Firefox/143.0")).toBe("Firefox on Windows");
+  });
+});

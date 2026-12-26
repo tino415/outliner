@@ -36,8 +36,10 @@ export const PLUGINS: ItemId = "plugins";
 export const PLUGINS_ABOUT: ItemId = "about-plugins";
 export const SHORTCUTS: ItemId = "shortcuts";
 export const SHORTCUTS_ABOUT: ItemId = "about-shortcuts";
+export const CLIENTS: ItemId = "clients";
+export const CLIENTS_ABOUT: ItemId = "about-clients";
 export const HELP: ItemId = "help";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, HELP]);
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, CLIENTS, CLIENTS_ABOUT, HELP]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -113,6 +115,35 @@ const KEPT_ITEMS: KeptItem[] = [
             { text: "The address ?capture=Meal opens Capture with that template; adding &go goes to its target" },
             { text: 'outline capture "Oats" --template Meal --set kcal=300 from a shell' },
           ],
+        },
+      ],
+    },
+  },
+  {
+    id: CLIENTS,
+    parent: SETTINGS_ITEM,
+    title: "Clients",
+    about: {
+      id: CLIENTS_ABOUT,
+      lines: [
+        {
+          text: "What a client is",
+          children: [
+            { text: "Each item here is a client: a device, a script or an assistant with a token of its own, named by its text" },
+            { text: "Deleting a client's item revokes it; that cannot be undone once it has synced" },
+          ],
+        },
+        {
+          text: "Connecting one",
+          children: [
+            { text: "Add an item, tap Pairing code under it and enter the code on the new device under ⋯ → Sync…" },
+            { text: "For the CLI, run outline pair with the code" },
+            { text: "Tap Token for a client that only takes a header value; it is shown once" },
+          ],
+        },
+        {
+          text: "Properties you can use",
+          children: [{ text: "manages: yes lets the client change what is under Clients" }],
         },
       ],
     },
@@ -216,8 +247,17 @@ function isFixedInPlace(id: ItemId): boolean {
   return id === HELP || isAboutItem(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
 }
 
+/** Why the item is read-only on this device though its outline would let it change, or null. */
+type ReadOnlyHere = (id: ItemId) => string | null;
+
+let readOnlyHere: ReadOnlyHere = () => null;
+
+export function setReadOnlyHere(rule: ReadOnlyHere): void {
+  readOnlyHere = rule;
+}
+
 export function isReadOnly(id: ItemId, part: Part): boolean {
-  if (id === HELP || isAboutItem(id)) return true;
+  if (id === HELP || isAboutItem(id) || readOnlyHere(id)) return true;
   if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && hasDefaultShortcutNote(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
@@ -227,6 +267,8 @@ const DEFAULT_KEY_STAYS = "A key the app comes with stays; none in its command c
 export function readOnlyNotice(id: ItemId): string {
   if (id === HELP || isHelpLine(id)) return "Help is read-only";
   const owner = aboutOwner(id);
+  const here = owner ? null : readOnlyHere(id);
+  if (here) return here;
   if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
   return owner ? `About ${owner.title} is read-only` : `${keptItem(id)?.title} is read-only`;
 }
@@ -515,6 +557,29 @@ function newId(): ItemId {
 
 export function emptyDoc(): Doc {
   return { items: { [ROOT]: blankItem(ROOT, null) } };
+}
+
+/** A new item for `withItemsAdded`; plain, so not for a place under a private item. */
+export function newItem(parent: ItemId, text: string, properties: Record<string, string>): Item {
+  return { ...blankItem(newId(), parent, text), properties };
+}
+
+/** Each of `items` under its parent, after the sibling it follows in `order`, or last when `order` lacks it; one the outline already has stays as it is. */
+export function withItemsAdded(doc: Doc, items: Item[], order: ItemId[] = []): Doc {
+  return edit(doc, (d) => {
+    for (const item of items) {
+      if (doc.items[item.id]) continue;
+      d.adopt(item);
+      const siblings = d.write(item.parent!).children;
+      siblings.splice(placeIn(siblings, item.id, order), 0, item.id);
+    }
+  });
+}
+
+function placeIn(siblings: ItemId[], id: ItemId, order: ItemId[]): number {
+  if (!order.includes(id)) return siblings.length;
+  const before = order.slice(0, order.indexOf(id));
+  return siblings.findLastIndex((sibling) => before.includes(sibling)) + 1;
 }
 
 function blankItem(id: ItemId, parent: ItemId | null, text = ""): Item {

@@ -1,7 +1,7 @@
 import { ItemId, ROOT } from "../model";
 import { SEALED_NOTE, isSealed, privateKeyInNote, sealedKeyOf } from "../notes";
 import { isCodeNode } from "../nodeTypes";
-import { Change, Field, Replica, allChanges, merge } from "./replica";
+import { Change, Field, FieldValue, Replica, allChanges, merge } from "./replica";
 import { SCHEMA } from "../migrations";
 
 /*
@@ -16,6 +16,16 @@ import { SCHEMA } from "../migrations";
 
 /** Keys by name, each 32 random bytes in base64. */
 export type Keyring = Record<string, string>;
+
+/** The `private` property of an item, or the key its note names; a code node's code names none. */
+export function keyNameIn(read: (field: Field) => FieldValue | undefined): string | null {
+  const key = read("prop:private");
+  const note = read("note");
+  const type = read("prop:type");
+  if (typeof key === "string") return key;
+  if (typeof note !== "string") return null;
+  return isCodeNode({ properties: typeof type === "string" ? { type } : {} }) ? sealedKeyOf(note) : privateKeyInNote(note);
+}
 
 export function newKey(): string {
   return toBase64(crypto.getRandomValues(new Uint8Array(32)));
@@ -185,18 +195,8 @@ class Privacy {
     return change.field === "deleted" && change.value === true && this.renamedFrom.has(change.item);
   }
 
-  /** The `private` property, or the key the note names; a code node's code names none. */
   keyNameOf(item: ItemId): string | null {
-    const note = this.read(item, "note");
-    const key = this.read(item, "prop:private");
-    if (typeof key === "string") return key;
-    if (typeof note !== "string") return null;
-    return this.isCode(item) ? sealedKeyOf(note) : privateKeyInNote(note);
-  }
-
-  private isCode(item: ItemId): boolean {
-    const type = this.read(item, "prop:type");
-    return isCodeNode({ properties: typeof type === "string" ? { type } : {} });
+    return keyNameIn((field) => this.read(item, field));
   }
 
   isPrivate(item: ItemId): boolean {

@@ -15,7 +15,7 @@ async function outcome(argv: string[]): Promise<{ output: string; code: number }
   } catch (error) {
     return { output: `outline: ${(error as Error).message}`, code: 1 };
   }
-  return run(argv, env, argv.includes("-") ? await readStdin() : "");
+  return run(argv, env, argv.includes("-") ? await readStdin() : "", undefined, process.env);
 }
 
 const { output, code } = await outcome(process.argv.slice(2));

@@ -1722,6 +1722,44 @@ code {
   overflow-wrap: anywhere;
 }
 
+.client-state {
+  font-size: 0.875em;
+  line-height: 1.5;
+  padding: 1px 0 3px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.client-state .link-button {
+  font-size: inherit;
+  margin-left: 8px;
+}
+
+.client-state code {
+  font-family: var(--mono);
+  font-size: 1.2em;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+  background: var(--code-bg);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.client-state code.long {
+  font-size: 0.95em;
+  letter-spacing: 0;
+  word-break: break-all;
+}
+
+.client-qr {
+  display: block;
+  width: 148px;
+  height: 148px;
+  margin: 6px 0 4px;
+  border-radius: 4px;
+  stroke: none;
+}
+
 .item.checks > .row .text,
 .item.logbook > .row .text,
 .item.settings-item > .row .text {

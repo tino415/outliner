@@ -41,12 +41,12 @@ function withHelp(): Doc {
 
 describe("the table of settings", () => {
   it("has a row for every key the app reads", () => {
-    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "type", "query", "group", "due", "scheduled"];
+    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "manages", "type", "query", "group", "due", "scheduled"];
     expect(read.filter((key) => rowsOf(key).length === 0)).toEqual([]);
   });
 
   it("reserves its keys but the ones written as any property, and no key without a row", () => {
-    expect([...SETTINGS].sort()).toEqual(["approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "mirror", "new", "plugin", "private", "view"]);
+    expect([...SETTINGS].sort()).toEqual(["approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "manages", "mirror", "new", "plugin", "private", "view"]);
     expect([...SETTINGS].filter((key) => !SETTING_ROWS.some((row) => row.key === key))).toEqual([]);
   });
 
@@ -118,6 +118,13 @@ describe("Help", () => {
     expect(doc.items["help-logbook-logging-page-moves"]).toMatchObject({ text: "`logging: moves` log every move into one of its children", parent: "help-logbook-where-on-a-page" });
     expect(doc.items["help-logbook-logging-state-nil"].text).toBe("`logging: nil` skip moves into this one");
     expect(isReadOnly("help-logbook-logging-page-moves", "title")).toBe(true);
+  });
+
+  it("lists Clients with the setting that lets one manage the others", () => {
+    const doc = withHelp();
+    expect(doc.items["help-clients"]).toMatchObject({ text: "Clients", parent: HELP });
+    const under = (id: ItemId): string[] => [doc.items[id].text, ...doc.items[id].children.flatMap(under)];
+    expect(under("help-clients")).toContain("`manages: yes` the client may add, change and revoke clients");
   });
 
   it("is left out of a search unless it asks for settings or for Help", () => {

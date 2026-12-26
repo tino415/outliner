@@ -41,8 +41,9 @@ is gitignored.
   `podman compose -p <worktree dir> -f compose.worktree.yaml up -d`, which
   publishes no ports.
 - `.env.sync` (the sync token) is gitignored and exists only in the checkout
-  that created it. Do not print it, commit it or regenerate it: a new token
-  disconnects every device.
+  that created it. Do not print it, commit it or regenerate it: a new value
+  disconnects every client that still uses the shared token, and brings the
+  shared token back after it was retired (doc/adr/0129).
 
 ## The sync server
 
@@ -106,7 +107,9 @@ is gitignored.
   committed alone as WIP, then the fix amended into it.
 - Settings that belong to the outline (column specs) live in the outline as
   `:key: value` lines, so they sync and the CLI sees them; settings of one
-  device (theme, the Columns switch) live in `Prefs`.
+  device (theme, the Columns switch) live in `Prefs`; who may connect is the
+  sync server's, which reads it from the rows under Settings / Clients
+  (doc/adr/0129).
 - A default key is a row under Ctrl and one under Cmd, which is ⌘ and runs
   on a Mac only; a `Mac` row under a Ctrl key gives a Mac its Emacs habit.
   A browser tab may keep Ctrl-N, T and W on a PC or Cmd-N, T and W on a Mac.

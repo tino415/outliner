@@ -6,7 +6,7 @@ import { createSyncServer } from "../server/app";
 import { Store } from "../server/store";
 import { run } from "../cli/run";
 import { MIGRATIONS, SCHEMA } from "../src/migrations";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -900,6 +900,15 @@ describe("outline CLI", () => {
         "    logging: nil  skip moves into this one",
       ].join("\n"),
     });
+    expect(await run(["settings", "manages"], {})).toEqual({
+      code: 0,
+      output: [
+        "manages  on a client, under settings / clients",
+        "  Lets the client change what is under Settings / Clients",
+        "  one of these:",
+        "    manages: yes  the client may add, change and revoke clients",
+      ].join("\n"),
+    });
     expect(await run(["settings", "nothing"], {})).toEqual({ code: 1, output: "outline: nothing is not a setting; outline settings lists them" });
   });
 
@@ -1106,5 +1115,78 @@ describe("outline CLI and the outline's schema", () => {
     expect(fields(added)).toMatchObject({ text: "New", "prop:tags": "a" });
     expect(fields("old").text).toBe("Old #b");
     expect(fields("old")["prop:tags"]).toBeUndefined();
+  });
+});
+
+describe("a client of its own for the CLI", () => {
+  let home: string;
+  let paired: Record<string, string>;
+  let row: string;
+
+  beforeEach(async () => {
+    home = mkdtempSync(join(tmpdir(), "outline-pair-"));
+    paired = { XDG_CONFIG_HOME: home };
+    row = await outline('add "Agents on dev" --under clients');
+  });
+
+  afterEach(() => rmSync(home, { recursive: true }));
+
+  const config = () => join(home, "outline", "config");
+  const code = () => store.clients.newCode(row, { id: "shared", name: "", manages: true }).code;
+  const pair = (written: string, shell: Record<string, string> = paired) => run(["pair", written, "--server", env.OUTLINE_SERVER], { ...shell }, "", undefined, shell);
+
+  it("trades a pairing code for a token, writes it for this user only and never prints it", async () => {
+    const result = await pair(code());
+    expect(result).toEqual({ output: 'paired as "Agents on dev"', code: 0 });
+    expect(result.output).not.toContain("otl_");
+    expect(readFileSync(config(), "utf8")).toMatch(new RegExp(`^OUTLINE_SERVER=${env.OUTLINE_SERVER}\nOUTLINE_TOKEN=otl_${row}_\\S+\n$`));
+    expect(statSync(config()).mode & 0o777).toBe(0o600);
+  });
+
+  it("then says which client it is, and what it may do", async () => {
+    await pair(code());
+    const token = /OUTLINE_TOKEN=(.*)/.exec(readFileSync(config(), "utf8"))![1];
+    expect(await run(["whoami"], { ...env, OUTLINE_TOKEN: token })).toEqual({ output: "Agents on dev: the whole outline, reads and writes", code: 0 });
+    expect(await outline("whoami")).toBe("The shared token: the whole outline, reads and writes");
+  });
+
+  it("keeps the other lines of a config file and closes one that others could read", async () => {
+    mkdirSync(dirname(config()));
+    writeFileSync(config(), "# mine\nOUTLINE_TOKEN=old\nEDITOR=vi\n", { mode: 0o644 });
+    await pair(code());
+    expect(readFileSync(config(), "utf8")).toMatch(/^# mine\nEDITOR=vi\nOUTLINE_SERVER=.*\nOUTLINE_TOKEN=otl_.*\n$/);
+    expect(statSync(config()).mode & 0o777).toBe(0o600);
+  });
+
+  it("refuses before it trades the code when the config file cannot be written", async () => {
+    writeFileSync(join(home, "outline"), "a regular file");
+    const written = code();
+    expect(await pair(written)).toEqual({ output: `outline: cannot write ${config()}: EEXIST`, code: 1 });
+    rmSync(join(home, "outline"));
+    expect((await pair(written)).code).toBe(0);
+  });
+
+  it("says so when the environment wins over the file", async () => {
+    const result = await pair(code(), { ...paired, OUTLINE_TOKEN: token });
+    expect(result.output).toBe(`paired as "Agents on dev"\nOUTLINE_TOKEN in the environment wins over ${config()}; unset it to connect as this client`);
+  });
+
+  it("refuses a code that is used, and one that is no code", async () => {
+    const written = code();
+    await pair(written);
+    expect(await pair(written)).toEqual({ output: "outline: The server does not know this pairing code. A code works once, for 10 minutes; make a new one.", code: 1 });
+    expect((await pair("Agents")).output).toContain("pair needs the code the app shows");
+  });
+
+  it("asks for the server when neither the option nor the config names one", async () => {
+    expect((await run(["pair", "K7QM2-9XWPD"], paired)).output).toBe("outline: pair needs the address of the sync server in --server");
+    expect(existsSync(config())).toBe(false);
+  });
+
+  it("prints why the server refused a move of a paired row, and the row stays", async () => {
+    await pair(code());
+    const moved = await run(["move", row, "--under", "/"], env);
+    expect(moved).toEqual({ output: `outline: the server answered 409: stays: ${row}`, code: 1 });
+    expect(await outline("show clients")).toContain("Agents on dev");
   });
 });

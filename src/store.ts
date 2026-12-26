@@ -70,6 +70,14 @@ export class History {
     if (next !== this.doc) this.become(next);
   }
 
+  /** Changes the document and every step alike, so that no undo or redo takes the change back. */
+  amend(change: (doc: Doc) => Doc): void {
+    const amended = (step: Snapshot): Snapshot => ({ ...step, doc: change(step.doc) });
+    this.past = this.past.map(amended);
+    this.future = this.future.map(amended);
+    this.become(change(this.doc));
+  }
+
   undo(caretNow: Caret | null): Caret | null | undefined {
     const previous = this.past.pop();
     if (!previous) return undefined;

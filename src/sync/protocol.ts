@@ -19,6 +19,46 @@ export const APP_OLDER_THAN_OUTLINE = "This app is older than the outline. Reloa
 export const APP_NEWER_THAN_OUTLINE = "This app is newer than the outline. It syncs again once the server is updated.";
 export const SERVER_OLDER_THAN_APP = "The server is older than this app and cannot sync with it";
 
+/** Who the server takes the sender for; the shared token has the id "shared". */
+export interface ThisClient {
+  id: string;
+  name: string;
+  manages: boolean;
+}
+
+export interface ListedClient {
+  id: string;
+  paired: boolean;
+  lastUsed: number | null;
+  /** Its token was made by a device that held the shared token. */
+  fromShared: boolean;
+  codeExpires: number | null;
+}
+
+export interface ClientList {
+  shared: { works: boolean; lastUsed: number | null };
+  clients: ListedClient[];
+}
+
+export const CODE_LIFE_MS = 10 * 60 * 1000;
+
+export interface PairingCode {
+  code: string;
+  expires: number;
+}
+
+/** Why the server refused a batch, or a call about clients (doc/adr/0129). */
+export const MANAGES_CLIENTS = "manages clients";
+export const STAYS = "stays";
+export const LAST_MANAGING_CLIENT = "last managing client";
+export const SLOW_DOWN = "slow down";
+
+/** The ten characters of a pairing code, read without its dash, in any case, O as 0 and I and L as 1; null for anything else. */
+export function readPairingCode(written: string): string | null {
+  const code = written.trim().replace("-", "").toUpperCase().replaceAll("O", "0").replace(/[IL]/g, "1");
+  return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(code) ? code : null;
+}
+
 const FIELDS: Record<Exclude<Field, PropertyField>, "string" | "boolean" | "string or null"> = {
   text: "string",
   note: "string",

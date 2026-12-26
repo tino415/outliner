@@ -42,7 +42,7 @@ in
 
     environmentFile = lib.mkOption {
       type = lib.types.path;
-      description = "File with the line OUTLINE_TOKEN=<secret of at least 16 characters>.";
+      description = "File with the line OUTLINE_TOKEN=<secret of at least 16 characters>: the shared token, which works until it is retired in the app; a new value brings it back.";
     };
   };
 

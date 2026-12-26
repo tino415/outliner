@@ -3,6 +3,7 @@ import { bindCaptureTriggers } from "./captureTriggers";
 import { commitAndRender, doc } from "./app";
 import { escape, itemLabel } from "./inline";
 import { toast } from "./chrome";
+import { openPairingLink } from "./syncing";
 import { zoomTo } from "./navigation";
 import { Command } from "./keys";
 import { ItemId } from "./model";
@@ -132,6 +133,7 @@ interface LaunchQueue {
 function captureFromLaunches(): void {
   const queue = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
   queue?.setConsumer(({ targetURL }) => {
+    if (targetURL) void openPairingLink(new URL(targetURL).search);
     const request = targetURL ? captureRequest(new URL(targetURL).search) : null;
     if (request && !dialog.open) openFrom(request);
   });
