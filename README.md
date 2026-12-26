@@ -249,10 +249,11 @@ puts it first in the item's `Logbook:`, with `:noted:`, the time in UTC to
 the minute (doc/adr/0128). `outline log ITEM TEXT` writes the same line from
 a shell and prints its id. Any item takes one, and an item without a Logbook
 gets it. Outside an item the note goes to the page's own item, and a note on
-a mirror goes to the item it mirrors. Home, Settings and its rows, Help, a
-mirror of a deleted item, a private item this device has no key for and
-anything inside a Logbook take none. A board draws no `Logbook:` as a column
-or a card.
+a mirror goes to the item it mirrors. Home, Settings and its rows, `Checks:`,
+`_settings` and their rows, Help, a mirror of a deleted item, a private item or
+an item whose Logbook is private when this device has no key for it, and
+anything inside a Logbook take none. A board draws no `Logbook:` as a column or
+a card.
 
 ## Tree view
 

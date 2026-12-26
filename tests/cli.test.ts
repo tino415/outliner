@@ -1059,7 +1059,16 @@ describe("outline CLI and the logbook", () => {
       { output: "outline: A Logbook and its lines take no note", code: 1 },
     ]);
     expect((await run(["log", "Board"], env)).output).toBe("outline: log needs ITEM TEXT");
-    expect((await run(["log", "Board", "x".repeat(201)], env)).output).toContain("a title is at most 200 characters");
+    expect((await run(["log", "Board", "x".repeat(201)], env)).output).toBe("outline: a logged note is one line of at most 200 characters, this one has 201: put the rest in --note TEXT");
+    expect((await run(["log", "Board", "one\ntwo"], env)).output).toBe("outline: a logged note is one line of at most 200 characters: put the rest in --note TEXT");
+    expect(store.changesAfter(0)).toHaveLength(before);
+  });
+
+  it("log refuses an item whose Logbook is private, and writes nothing", async () => {
+    await outline('log Board/Inbox:/card "Waiting"');
+    await outline(`note Board/Inbox:/card/Logbook: "🔒private:1:personal:${"A".repeat(40)}"`);
+    const before = store.changesAfter(0).length;
+    expect(await run(["log", "Board/Inbox:/card", "x"], env)).toEqual({ output: "outline: Logbook: is private: only a device with the key personal can change what is in it", code: 1 });
     expect(store.changesAfter(0)).toHaveLength(before);
   });
 

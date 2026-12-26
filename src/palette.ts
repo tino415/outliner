@@ -55,6 +55,7 @@ function limitTyping(maxLength: number | undefined): void {
 input.addEventListener("input", refresh);
 
 input.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
   const step = listStep(event);
   if (step) {
     event.preventDefault();

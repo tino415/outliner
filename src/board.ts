@@ -1,6 +1,6 @@
 import { caretNow } from "./editing";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
-import { Doc, ItemId, ROOT, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
+import { Doc, Item, ItemId, ROOT, ViewFilter, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
 import { countLabel } from "./counts";
 import { escape, renderItemText } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
@@ -51,6 +51,11 @@ export function isColumn(id: ItemId): boolean {
 export function isCard(id: ItemId): boolean {
   const parent = doc().items[id].parent;
   return Boolean(parent) && isColumn(parent!);
+}
+
+/** A column or a card moves past the siblings the board does not draw. */
+export function filterForMoving(id: ItemId): ViewFilter {
+  return isColumn(id) || isCard(id) ? { ...filter(), leavesOut: (item) => setsUpItsParent(item) || isLogbookItem(item) } : filter();
 }
 
 /** On a board a card shows whether it is folded, and so does a picture among a card's children; a column, and a card's other children, show their children another way. */
@@ -131,9 +136,13 @@ function shownOnBoard(parent: ItemId): ItemId[] {
   return inResults(onBoardUnder(parent));
 }
 
-/** A Checks: or a _settings child sets up what is under its parent, so it is neither a column nor a card. */
 function onBoardUnder(parent: ItemId): ItemId[] {
-  return shownChildren(doc(), parent, filter()).filter((id) => !isChecksItem(doc().items[id]) && !isSettingsItem(doc().items[id]));
+  return shownChildren(doc(), parent, { ...filter(), leavesOut: setsUpItsParent });
+}
+
+/** A Checks: or a _settings child sets up what is under its parent, so it is neither a column nor a card. */
+function setsUpItsParent(item: Item): boolean {
+  return isChecksItem(item) || isSettingsItem(item);
 }
 
 function countInside(id: ItemId): number {

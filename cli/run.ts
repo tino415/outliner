@@ -45,12 +45,12 @@ import { Clock, newDeviceId } from "../src/sync/clock";
 import { Endpoint, exchange, isOlderThanOutline } from "../src/sync/client";
 import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
-import { noteProblem, titleProblem } from "../src/writingRules";
+import { MAX_TITLE_LENGTH, noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { watch } from "./watch";
 import { Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
-import { isLogbookItem, noteRefusal, withMovesLogged, withNoteLogged } from "../src/logbook";
+import { isLogbookItem, noteRefusal, sealedForNotes, withMovesLogged, withNoteLogged } from "../src/logbook";
 import { liveMirrorTarget } from "../src/mirrors";
 
 export const USAGE = `outline: read and change the synced outline
@@ -267,7 +267,7 @@ async function perform(command: string, args: string[], options: Options, outlin
     case "log": {
       const text = textFrom(args.slice(1).join(" "), stdin, "a note needs some text");
       if (!args[0] || !text) throw new Error("log needs ITEM TEXT");
-      requireTitle(text);
+      requireLoggedNote(text);
       if (options.note) requireNote(options.note);
       const id = takerOfNote(doc, args[0]);
       const logged = withNoteLogged(doc, id, text, new Date());
@@ -497,14 +497,20 @@ function writable(doc: Doc, id: ItemId): ItemId {
   return id;
 }
 
-/** The item a note is logged on: the one a mirror shows, and none the app refuses. */
 function takerOfNote(doc: Doc, reference: string): ItemId {
   const named = resolve(doc, reference);
   if (named === ROOT) throw new Error("that is the top of the outline, not an item");
   const id = liveMirrorTarget(doc, named) ?? named;
   const refusal = noteRefusal(doc, id);
   if (refusal) throw new Error(refusal);
-  return editable(writable(doc, id), "children");
+  writable(doc, sealedForNotes(doc, id) ?? id);
+  return editable(id, "children");
+}
+
+function requireLoggedNote(text: string): void {
+  const limit = `a logged note is one line of at most ${MAX_TITLE_LENGTH} characters`;
+  if (text.includes("\n")) throw new Error(`${limit}: put the rest in --note TEXT`);
+  if (text.length > MAX_TITLE_LENGTH) throw new Error(`${limit}, this one has ${text.length}: put the rest in --note TEXT`);
 }
 
 function readLocalFile(path: string): Uint8Array<ArrayBuffer> {

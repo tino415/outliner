@@ -177,6 +177,60 @@ test("a private item without its key takes no note", async ({ page }) => {
   await expectRefused(page, "This item is private: add the key personal in ⋯ → Private keys to log a note on it");
 });
 
+test("the caret is back in an item whose typed tag was lifted while the palette was open", async ({ page }) => {
+  await freshOutline(page, TASKS);
+  await clickEnd(page, "Report");
+  await page.keyboard.type(" #home");
+  await logNote(page, "Watered");
+  expect(await caret(page)).toMatchObject({ text: "Report" });
+});
+
+test("Go there after an undo says the note is gone and stays on the page", async ({ page }) => {
+  await freshOutline(page, TASKS);
+  await clickEnd(page, "Report");
+  await logNote(page, "Watered");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(logbookUnder(page, "Report")).toHaveCount(0);
+  const address = page.url();
+  await toast(page).getByRole("button", { name: "Go there" }).click();
+  await expect(toast(page).locator("span")).toHaveText("The note is gone");
+  expect(page.url()).toBe(address);
+});
+
+test("a note for an item another tab deleted meanwhile says it was not logged", async ({ page, context }) => {
+  await freshOutline(page, TASKS);
+  const other = await context.newPage();
+  await other.goto("./");
+  await expect(row(other, "Report")).toBeVisible();
+  await clickEnd(page, "Report");
+  await pressLogANote(page);
+  await page.keyboard.type("Watered");
+  await clickEnd(other, "Report");
+  await other.keyboard.press("ControlOrMeta+Shift+Backspace");
+  await expect(row(page, "Report")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(toast(page).locator("span")).toHaveText("The item is gone, so the note was not logged");
+});
+
+test("one selected item takes the note", async ({ page }) => {
+  await freshOutline(page, TASKS);
+  await clickEnd(page, "Report");
+  await page.keyboard.press("Control+Space");
+  await expect(page.locator(".item.selected")).toHaveCount(1);
+  await logNote(page, "Watered");
+  await expect(logbookUnder(page, "Report")).toHaveCount(1);
+});
+
+test("the Enter that ends a word of an input method logs nothing", async ({ page }) => {
+  await freshOutline(page, TASKS);
+  await clickEnd(page, "Report");
+  await pressLogANote(page);
+  await page.keyboard.type("Half");
+  await palette(page).locator("input").evaluate((input) => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })));
+  await expect(palette(page)).toBeVisible();
+  await expect(logbookUnder(page, "Report")).toHaveCount(0);
+});
+
 test.describe("on a board", () => {
   const BOARD = "Project | :view: board\n  To do\n    write\n  Done";
 
@@ -204,6 +258,19 @@ test.describe("on a board", () => {
     await logNote(page, "Too long");
     await expect(page.locator(".board-card > .row > .text")).toHaveText(["write"]);
     await expect(page.locator('.board-column[data-id="i1"] .board-count')).toHaveText("1");
+  });
+
+  test("a card moves past the column's Logbook in one step", async ({ page }) => {
+    const cards = page.locator('.board-column[data-id="i1"] .board-card > .row > .text');
+    await columns(page).first().click();
+    await logNote(page, "Too long");
+    await page.locator('[data-board-new-card="i1"]').click();
+    await page.keyboard.type("review");
+    await expect(cards).toHaveText(["write", "review"]);
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    await expect(cards).toHaveText(["review", "write"]);
+    await page.keyboard.press("Alt+Shift+ArrowDown");
+    await expect(cards).toHaveText(["write", "review"]);
   });
 
   test("a note on a card shows as its Logbook on the open card", async ({ page }) => {

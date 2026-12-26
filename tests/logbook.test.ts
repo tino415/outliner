@@ -137,6 +137,19 @@ describe("a note logged on an item", () => {
     expect(noteRefusal(settled, id(settled, "card"))).toBeNull();
   });
 
+  it("changes nothing when the item's Logbook is sealed", () => {
+    const sealed = setNote(EARLIER, id(EARLIER, "Logbook:"), SEALED);
+    expect(withNoteLogged(sealed, id(sealed, "card"), "New", NOTED)).toEqual({ doc: sealed, line: null });
+  });
+
+  it("is refused by Checks:, _settings and the rows under them, whose children are read as entries", () => {
+    const setUp = parseIndentedText("Board\n  Checks:\n    effort: integer\n  _settings\n    Insert");
+    for (const text of ["Checks:", "effort: integer", "_settings", "Insert"]) {
+      expect(noteRefusal(setUp, id(setUp, text))).toBe("Checks:, _settings and their rows take no note");
+    }
+    expect(noteRefusal(setUp, id(setUp, "Board"))).toBeNull();
+  });
+
   it("is taken by a mirror whose item is there", () => {
     const mirror = setItemProperty(EARLIER, id(EARLIER, "Why"), "mirror", id(EARLIER, "card"));
     expect(noteRefusal(mirror, id(mirror, "Why"))).toBeNull();

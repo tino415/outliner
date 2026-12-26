@@ -506,6 +506,7 @@ function withChildrenSaved(list: Item, items: Doc["items"]): Item {
 
 export interface ViewFilter {
   showCompleted: boolean;
+  leavesOut?: (item: Item) => boolean;
 }
 
 function newId(): ItemId {
@@ -721,7 +722,8 @@ export function isDescendant(doc: Doc, id: ItemId, ancestor: ItemId): boolean {
 }
 
 export function isShown(doc: Doc, id: ItemId, filter: ViewFilter): boolean {
-  return filter.showCompleted || !doc.items[id].completed;
+  const item = doc.items[id];
+  return (filter.showCompleted || !item.completed) && !filter.leavesOut?.(item);
 }
 
 export function shownChildren(doc: Doc, id: ItemId, filter: ViewFilter): ItemId[] {

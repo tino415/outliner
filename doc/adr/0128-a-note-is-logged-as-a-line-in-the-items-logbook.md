@@ -30,15 +30,18 @@ the state changes (`C-c C-z`).
   selected the command refuses.
 - A note on a mirror goes to the item it mirrors, since a mirror draws the
   children of its target.
-- Home, Settings and its rows, Help, a mirror of a deleted item, a sealed item
-  and anything inside a Logbook take no note. The rows under Settings are read
-  as entries, and a Logbook inside a Logbook would log nothing.
+- Home, Settings and its rows, `Checks:`, `_settings` and their rows, Help, a
+  mirror of a deleted item, a sealed item, an item whose Logbook is sealed and
+  anything inside a Logbook take no note. The rows under Settings, `Checks:` and
+  `_settings` are read as entries, so a Logbook there would be one, and a Logbook
+  inside a Logbook would log nothing.
 - `outline log ITEM TEXT` writes the same line and prints its id, and refuses
   what the app refuses. `--note` gives the line a note of its own.
 - A line records no author, and it fires no plugin or `outline watch` event, as
   nothing under a Logbook does.
 - A board leaves a `Logbook:` out of its columns and cards, of a column's count
-  and of the columns a card can move to. A card's own Logbook stays a row on the
+  and of the columns a card can move to, and Move up and Move down pass it. A
+  card's own Logbook stays a row on the
   open card.
 
 ## Consequences

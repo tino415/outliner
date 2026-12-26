@@ -77,7 +77,7 @@ import { setQuery, zoomTo } from "./navigation";
 import { END, drawTitle, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
-import { boardShown, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
+import { boardShown, filterForMoving, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
 import { mapDrawsChildrenOf } from "./mapView";
 
@@ -791,9 +791,9 @@ export const actions = {
     commitAndRender(moveCodeBlocksToChildren(doc(), c.id), { id: c.id, offset: END });
   },
 
-  moveUp: inPlace((c) => commitAndRender(moveUp(doc(), c.id, filter()), keepCaret(c))),
+  moveUp: inPlace((c) => commitAndRender(moveUp(doc(), c.id, filterForMoving(c.id)), keepCaret(c))),
 
-  moveDown: inPlace((c) => commitAndRender(moveDown(doc(), c.id, filter()), keepCaret(c))),
+  moveDown: inPlace((c) => commitAndRender(moveDown(doc(), c.id, filterForMoving(c.id)), keepCaret(c))),
 
   quote: (c: EditorContext) => toggleQuote(c),
 

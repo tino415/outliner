@@ -21,7 +21,7 @@ import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { END, focusCaret, itemElementFor, textEditorFor, treeEditors } from "./render";
 import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
-import { boardShown, foldShows, moveSeveralSideways, stopAcrossColumns, stopInColumn } from "./board";
+import { boardShown, filterForMoving, foldShows, moveSeveralSideways, stopAcrossColumns, stopInColumn } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
 import { queryViewShown } from "./queryView";
 
@@ -134,11 +134,13 @@ export const selectionActions = {
   },
 
   moveUp(): void {
-    commitAndRender(moveAllUp(doc(), selectedRoots(), filter()), null);
+    const roots = selectedRoots();
+    if (roots.length > 0) commitAndRender(moveAllUp(doc(), roots, filterForMoving(roots[0])), null);
   },
 
   moveDown(): void {
-    commitAndRender(moveAllDown(doc(), selectedRoots(), filter()), null);
+    const roots = selectedRoots();
+    if (roots.length > 0) commitAndRender(moveAllDown(doc(), roots, filterForMoving(roots[0])), null);
   },
 
   complete(): void {
@@ -382,7 +384,7 @@ export function selectedRootCount(): number {
   return markedItem() ? 0 : selectedRoots().length;
 }
 
-function selectedRoots(): ItemId[] {
+export function selectedRoots(): ItemId[] {
   return selectionRoots(doc(), selectedIds());
 }
 
