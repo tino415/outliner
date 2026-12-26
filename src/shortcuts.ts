@@ -20,6 +20,8 @@ export const COMMAND_NAMES = [
   "Up to the parent item",
   "Zoom in",
   "Zoom out",
+  "Zoom to the next sibling",
+  "Zoom to the previous sibling",
   "Show the path",
   "Delete item",
   "Duplicate item",

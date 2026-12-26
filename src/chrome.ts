@@ -1,4 +1,4 @@
-import { ItemId, ROOT, everythingFoldedInside, foldableInside, isFoldable, isHelpItem, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere, withoutHelp } from "./model";
+import { ItemId, ROOT, SiblingStep, everythingFoldedInside, foldableInside, isFoldable, isHelpItem, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere, siblingHint, withoutHelp } from "./model";
 import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
@@ -10,7 +10,7 @@ import { EditorContext, actions, canTakeType, canInsertFromList, caretNow, edito
 import { clearSelection, copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, keepingTheMark, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount, selectionActions } from "./selection";
 import { logNoteOn } from "./logNote";
 import { canShare, copyLink, copyLinkToPage, shareLink } from "./links";
-import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
+import { searchEverything, setQuery, showZoomOfNewHash, siblingPage, siblingsOfPage, zoomTo, zoomToSibling } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
 import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
@@ -33,6 +33,7 @@ export function bindChrome(): void {
   bindMenu();
   bindToolbar();
   bindPageBar();
+  bindSiblingSteps();
   bindItemMenu();
   bindGlobalKeys();
   endSelectionWhenSomethingTakesFocus();
@@ -60,7 +61,15 @@ export function bindChrome(): void {
   bindPrivateKeys();
   bindPlugins();
   $("build-commit").textContent = __BUILD_COMMIT__;
-  document.querySelector(".menu-kbd")!.textContent = isMac ? "⌘K" : "Ctrl K";
+  if (isMac) showMacKeysInMenu();
+}
+
+const MAC_MENU_KEYS = { jump: "⌘K", "previous-sibling": "⌃⇧[", "next-sibling": "⌃⇧]" };
+
+function showMacKeysInMenu(): void {
+  for (const [action, keys] of Object.entries(MAC_MENU_KEYS)) {
+    ui.menu.querySelector(`[data-action="${action}"] .menu-kbd`)!.textContent = keys;
+  }
 }
 
 // ---- keys that work everywhere ---------------------------------------------------
@@ -98,6 +107,7 @@ export const globalActions = {
     zoomTo(pageAbove(left));
     markItem(left);
   },
+  zoomToSibling: (step: SiblingStep) => zoomToSibling(step),
   showPath: () => showPath(),
 };
 
@@ -123,7 +133,7 @@ function paletteCommands(): Command[] {
   return [...keyed, ...goToTargetCommands(), ...pluginCommands(pluginTarget(editing?.id ?? null)), ...menuCommands(onAnItem).filter((command) => !labels.has(command.label))];
 }
 
-const menuEntriesWithShortcuts = new Set(["jump", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
+const menuEntriesWithShortcuts = new Set(["jump", "previous-sibling", "next-sibling", "capture", "toggle-completed", "toggle-columns", "bookmark-page", "open-bookmarks", "help"]);
 
 function isRunByAShortcut(action: string, onAnItem: boolean): boolean {
   const copyLinkCopiesThePage = !onAnItem;
@@ -292,6 +302,14 @@ const menuActions: Record<string, () => void> = {
   jump: () => {
     closeMenuForAnAction();
     searchEverything(paletteCommands());
+  },
+  "previous-sibling": () => {
+    closeMenuForAnAction();
+    zoomToSibling(-1);
+  },
+  "next-sibling": () => {
+    closeMenuForAnAction();
+    zoomToSibling(1);
   },
   "copy-link": () => {
     closeMenuForAnAction();
@@ -537,7 +555,7 @@ function bindPageBar(): void {
 function actOnTap(bar: HTMLElement, buttons: string, run: (button: HTMLElement) => void): void {
   bar.addEventListener("pointerup", (event) => {
     const button = (event.target as Element).closest<HTMLElement>(buttons);
-    if (!button) return;
+    if (!button || event.defaultPrevented) return;
     swallowAClickOutside(button);
     run(button);
   });
@@ -586,6 +604,46 @@ export function renderPageBar(): void {
   fold.setAttribute("aria-label", folded ? "Expand all" : "Collapse all");
   fold.querySelector(".bar-label")!.textContent = folded ? "Expand" : "Collapse";
   fold.querySelector("path")!.setAttribute("d", folded ? EXPAND_ALL_PATH : FOLD_ALL_PATH);
+}
+
+const siblingNames = () => [...ui.page.querySelectorAll<HTMLElement>(".sibling-names")];
+const siblingCounter = () => $("sibling-counter");
+
+function bindSiblingSteps(): void {
+  for (const control of [...siblingNames(), siblingCounter()]) {
+    control.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("[data-sibling-step]");
+      if (button) zoomToSibling(stepOf(button));
+    });
+  }
+}
+
+export function renderSiblingSteps(): void {
+  const siblings = siblingsOfPage();
+  const at = siblings.indexOf(state.zoom);
+  const alone = siblings.length < 2;
+  const asCounter = siblingHint(doc()) === "counter";
+  for (const names of siblingNames()) names.hidden = alone || asCounter;
+  siblingCounter().hidden = alone || !asCounter;
+  siblingCounter().querySelector("span")!.textContent = `${at + 1} / ${siblings.length}`;
+  for (const button of ui.page.querySelectorAll<HTMLButtonElement>("[data-sibling-step]")) {
+    const step = stepOf(button);
+    const sibling = siblings[at + step] ?? null;
+    button.disabled = sibling === null;
+    button.title = siblingStepLabel(step, sibling);
+    button.setAttribute("aria-label", button.title);
+    const name = button.querySelector("span");
+    if (name) name.textContent = sibling ? itemLabel(doc().items[sibling].text, Infinity) : "";
+  }
+}
+
+export function siblingStepLabel(step: SiblingStep, sibling: ItemId | null): string {
+  if (!sibling) return step === 1 ? "No next sibling" : "No previous sibling";
+  return `${step === 1 ? "Next" : "Previous"}: ${itemLabel(doc().items[sibling].text, Infinity)}`;
+}
+
+function stepOf(button: HTMLButtonElement): SiblingStep {
+  return button.dataset.siblingStep === "1" ? 1 : -1;
 }
 
 /** Only one bar shows at the bottom of a touch screen; a hidden one measures 0, and the reading pill of a desktop floats over the page. */
@@ -756,6 +814,8 @@ export function renderMenuState(): void {
     }
   }
   ui.menu.querySelector<HTMLElement>('[data-action="copy-link"]')!.hidden = state.zoom === ROOT;
+  ui.menu.querySelector<HTMLElement>('[data-action="previous-sibling"]')!.hidden = siblingPage(-1) === null;
+  ui.menu.querySelector<HTMLElement>('[data-action="next-sibling"]')!.hidden = siblingPage(1) === null;
   ui.menu.querySelector<HTMLElement>('[data-action="insert"]')!.hidden = !canInsertFromList(state.zoom);
   ui.completedSwitch.classList.toggle("on", state.prefs.showCompleted);
   $("columns-switch").classList.toggle("on", columnViewShown());

@@ -38,8 +38,9 @@ export const SHORTCUTS: ItemId = "shortcuts";
 export const SHORTCUTS_ABOUT: ItemId = "about-shortcuts";
 export const CLIENTS: ItemId = "clients";
 export const CLIENTS_ABOUT: ItemId = "about-clients";
+export const NAVIGATION: ItemId = "navigation";
 export const HELP: ItemId = "help";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, CLIENTS, CLIENTS_ABOUT, HELP]);
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, CLIENTS, CLIENTS_ABOUT, NAVIGATION, HELP]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -53,6 +54,7 @@ interface KeptItem {
   parent: ItemId;
   title: string;
   columns?: string;
+  madeWith?: Record<string, string>;
   about?: { id: ItemId; lines: Lines[] };
 }
 
@@ -218,6 +220,7 @@ const KEPT_ITEMS: KeptItem[] = [
       ],
     },
   },
+  { id: NAVIGATION, parent: SETTINGS_ITEM, title: "Navigation", madeWith: { siblings: "names" } },
 ];
 
 const HELP_HEADING: KeptItem = { id: HELP, parent: ROOT, title: "Help" };
@@ -403,12 +406,12 @@ export function withoutHelp(doc: Doc): Doc {
   return { items };
 }
 
-/** Settings and what lives under it made when missing, with their columns the one time each is made. */
+/** Settings and what lives under it made when missing, with their columns and properties the one time each is made. */
 export function withSettingsItems(doc: Doc): Doc {
   if (KEPT_ITEMS.every((kept) => doc.items[kept.id])) return withKeptParts(doc);
   return withKeptParts(edit(doc, (d) => {
     for (const kept of KEPT_ITEMS.filter((made) => !doc.items[made.id])) {
-      const properties: Record<string, string> = kept.columns ? { columns: kept.columns } : {};
+      const properties: Record<string, string> = { ...(kept.columns ? { columns: kept.columns } : {}), ...kept.madeWith };
       d.adopt({ ...blankItem(kept.id, kept.parent, kept.title), properties });
       const siblings = d.write(kept.parent).children;
       siblings.splice(kept.id === SETTINGS_ITEM && doc.items[BOOKMARKS] ? Math.max(siblings.indexOf(BOOKMARKS), 0) : siblings.length, 0, kept.id);
@@ -770,6 +773,29 @@ function nextShownSibling(doc: Doc, id: ItemId, filter: ViewFilter): ItemId | nu
   const siblings = shownChildren(doc, doc.items[id].parent!, filter);
   const index = siblings.indexOf(id);
   return index === -1 ? null : (siblings[index + 1] ?? null);
+}
+
+export type SiblingStep = 1 | -1;
+
+export function shownSiblingsAndItself(doc: Doc, id: ItemId, filter: ViewFilter): ItemId[] {
+  const parent = doc.items[id].parent;
+  if (!parent) return [];
+  return childrenInOrder(doc, parent).filter((sibling) => sibling === id || (isShown(doc, sibling, filter) && hasItsOwnPage(doc.items[sibling])));
+}
+
+function hasItsOwnPage(item: Item): boolean {
+  return item.properties.mirror === undefined;
+}
+
+export function nearestShownSibling(doc: Doc, id: ItemId, step: SiblingStep, filter: ViewFilter): ItemId | null {
+  const siblings = shownSiblingsAndItself(doc, id, filter);
+  return siblings[siblings.indexOf(id) + step] ?? null;
+}
+
+export type SiblingHint = "names" | "counter";
+
+export function siblingHint(doc: Doc): SiblingHint {
+  return doc.items[NAVIGATION]?.properties.siblings?.trim().toLowerCase() === "counter" ? "counter" : "names";
 }
 
 export function isBlank(item: Item): boolean {

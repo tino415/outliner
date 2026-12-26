@@ -101,6 +101,8 @@ const DEFAULT_KEYS: DefaultKey[] = [
   withCtrl("u", "Up to the parent item"),
   withCtrl("]", "Zoom in"),
   withCtrl("[", "Zoom out"),
+  withCtrl("Shift+]", "Zoom to the next sibling"),
+  withCtrl("Shift+[", "Zoom to the previous sibling"),
   ...withCtrlOrCmd("Shift+Backspace", "Delete item"),
   ...withCtrlOrCmd("j d", "Duplicate item"),
   ...withCtrlOrCmd("D", "Duplicate item"),
