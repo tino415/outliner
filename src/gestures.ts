@@ -1,6 +1,7 @@
-import { ItemId, toggleCompleted, isShown } from "./model";
+import { ItemId, ROOT, SiblingStep, toggleCompleted, isShown } from "./model";
 import { commitAndRender, doc, filter, state } from "./app";
-import { openItemMenu, toastWithUndo } from "./chrome";
+import { openItemMenu, siblingStepLabel, toastWithUndo } from "./chrome";
+import { siblingPage, zoomToSibling } from "./navigation";
 import { flashRow } from "./render";
 import { swallowNextClick } from "./clicks";
 import { refusedAsReadOnly } from "./bookmarking";
@@ -9,7 +10,8 @@ import { sidewaysShown } from "./sideways";
 import { mapShown } from "./mapView";
 
 /*
- * Swipes on rows for touch screens (doc/adr/0016, 0048): right completes, left opens the item menu.
+ * Swipes for touch screens. On a row, right completes and left opens the item menu (doc/adr/0016, 0048).
+ * Along the page bar, left opens the page of the next sibling and right that of the previous one.
  */
 
 const SLOP = 10;
@@ -33,6 +35,69 @@ export function enableRowSwipes(tree: HTMLElement): void {
     if (!row || target.closest(".bullet, .toggle, .code-wrap, .code-block") || columnsScrollUnder(target)) return;
     followSwipe(event, row);
   });
+}
+
+export function enableSiblingSwipes(bar: HTMLElement): void {
+  bar.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "touch" || !event.isPrimary || state.zoom === ROOT) return;
+    if (event.clientX < SCREEN_EDGE || event.clientX > window.innerWidth - SCREEN_EDGE) return;
+    followSiblingSwipe(event, bar);
+  });
+}
+
+function followSiblingSwipe(start: PointerEvent, bar: HTMLElement): void {
+  let band: HTMLElement | null = null;
+  let armed = false;
+  let step: SiblingStep = 1;
+
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    const dy = event.clientY - start.clientY;
+    if (!band) {
+      if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) return stop();
+      if (Math.abs(dx) < SLOP || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      band = showSiblingBand(bar);
+    }
+    const previous = step;
+    step = dx < 0 ? 1 : -1;
+    const sibling = siblingPage(step);
+    const nowArmed = Math.abs(dx) >= THRESHOLD && sibling !== null;
+    if (nowArmed && (!armed || step !== previous)) navigator.vibrate?.(8);
+    armed = nowArmed;
+    band.dataset.side = step === 1 ? "right" : "left";
+    band.classList.toggle("armed", armed);
+    band.querySelector("span")!.textContent = siblingStepLabel(step, sibling);
+  };
+
+  const end = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
+    const swiped = band !== null;
+    stop();
+    if (!swiped) return;
+    event.preventDefault();
+    swallowNextClick();
+    if (armed && event.type === "pointerup") zoomToSibling(step);
+  };
+
+  const stop = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end, true);
+    window.removeEventListener("pointercancel", end, true);
+    band?.remove();
+  };
+
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end, true);
+  window.addEventListener("pointercancel", end, true);
+}
+
+function showSiblingBand(bar: HTMLElement): HTMLElement {
+  const band = document.createElement("div");
+  band.className = "bar-band";
+  band.innerHTML = "<span></span>";
+  bar.append(band);
+  return band;
 }
 
 function followSwipe(start: PointerEvent, row: HTMLElement): void {

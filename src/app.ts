@@ -12,12 +12,12 @@ import { mapDrops, mapShown } from "./mapView";
 import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
-import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
+import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
 import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep } from "./clientRules";
 import { migratedDoc } from "./migrations";
-import { enableRowSwipes } from "./gestures";
+import { enableRowSwipes, enableSiblingSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
 import { rememberPressTypes } from "./clicks";
 import { StoredWidth, enableColumnScroll } from "./columnFit";
@@ -101,6 +101,7 @@ export function start(): void {
   enableBulletHandles(ui.tree, bullets, dropsOfShownView(treeDrops(ui.tree)));
   enableBulletHandles(ui.board, bullets, boardDrops);
   enableRowSwipes(ui.tree);
+  enableSiblingSwipes($("page-bar"));
   rememberPressTypes();
   enableTapToMark([ui.tree, ui.board]);
   enableColumnScroll(ui.page, ui.columnsHead, numbersWidthInPrefs);
@@ -207,6 +208,7 @@ export function commitShownEdit(next: Doc, id: ItemId, caretBefore: Caret | null
   const renamed = commit(next, typingKey, caretBefore);
   rowShowsTypedText(id);
   if (renamed.size > 0 || isMirroredOnScreen(id) || editsTheNamedPage(id)) render(caretNow());
+  else renderSiblingSteps();
   if (state.query) state.keptInResults.add(id);
 }
 

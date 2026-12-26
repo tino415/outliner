@@ -383,6 +383,103 @@ kbd {
   color: var(--faint);
 }
 
+.title-line {
+  --first-line: 2.5em;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.title-line .title {
+  flex: auto;
+  min-width: 0;
+}
+
+.sibling-names {
+  display: flex;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sibling-names.under-page {
+  margin: 26px 0 0 calc(var(--bullet-col) - 2px);
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sibling-names button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 48%;
+  margin: 0 -6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+
+.sibling-names button:disabled {
+  visibility: hidden;
+}
+
+.sibling-names [data-sibling-step="1"] {
+  margin-left: auto;
+}
+
+.sibling-names span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sibling-counter {
+  --height: 28px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--height);
+  margin-top: calc((var(--first-line) - var(--height)) / 2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.sibling-counter span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sibling-counter button {
+  display: grid;
+  place-items: center;
+  width: var(--height);
+  height: calc(var(--height) - 2px);
+  border-radius: 999px;
+}
+
+.sibling-counter button:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+:is(.sibling-names, .sibling-counter) button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+:is(.sibling-names, .sibling-counter) svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.page:is(.with-sideways, .with-map) :is(.sibling-names, .sibling-counter),
+.page.with-board > .sibling-names {
+  display: none;
+}
+
 .search-summary {
   display: flex;
   align-items: center;
@@ -3047,6 +3144,8 @@ body.dragging {
 @media print {
   .topbar,
   .toolbar,
+  .sibling-names,
+  .sibling-counter,
   .add-item,
   .toast,
   .toggle {
@@ -3112,10 +3211,47 @@ body.dragging {
   background: var(--bg);
 }
 
+.bar-band {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 max(22px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(22px, env(safe-area-inset-left));
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.bar-band[data-side="right"] {
+  justify-content: flex-end;
+}
+
+.bar-band span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-band.armed {
+  background: var(--accent);
+  color: #fff;
+}
+
 /* The bottom of a touch screen (doc/adr/0110): the page bar while nothing is marked or edited, the item tools on a mark, the editing toolbar while writing. */
 @media (pointer: coarse) {
   .page-bar {
     display: flex;
+    touch-action: pan-y;
+  }
+
+  .sibling-names button {
+    min-height: 36px;
+  }
+
+  .sibling-counter {
+    --height: 36px;
   }
 
   body.selecting .page-bar,
@@ -3650,6 +3786,14 @@ body.reading-aloud .toast {
 
   .title {
     font-size: 1.6em;
+  }
+
+  .title-line {
+    --first-line: 2em;
+  }
+
+  .sibling-names.under-page {
+    margin-left: calc(var(--bullet-col) - 14px);
   }
 }
 

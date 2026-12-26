@@ -1,4 +1,4 @@
-import { BOOKMARKS, CAPTURE_TEMPLATES, CLIENTS, Doc, ItemId, PLUGINS, SHORTCUTS, isDescendant } from "./model";
+import { BOOKMARKS, CAPTURE_TEMPLATES, CLIENTS, Doc, ItemId, NAVIGATION, PLUGINS, SHORTCUTS, isDescendant } from "./model";
 import { typeOf } from "./nodeTypes";
 import { Place, SETTING_ROWS, SettingRow, SettingValue, rowsOf } from "./settingsHelp";
 
@@ -15,6 +15,7 @@ const isAt: Record<Place, (doc: Doc, id: ItemId) => boolean> = {
   keyRow: (doc, id) => isDescendant(doc, id, SHORTCUTS),
   insertList: (doc, id) => titleOf(doc, doc.items[id].parent) === "insert" && titleOf(doc, doc.items[doc.items[id].parent!]?.parent ?? null) === "_settings",
   queryNode: (doc, id) => typeOf(doc.items[id])?.name === "query",
+  navigation: (_doc, id) => id === NAVIGATION,
 };
 
 function loggingOf(doc: Doc, id: ItemId | null): string | undefined {

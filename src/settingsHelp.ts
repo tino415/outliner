@@ -4,7 +4,7 @@
  * picker, note completion, `outline settings` and the Help page all read it.
  */
 
-export type Place = "page" | "state" | "template" | "bookmark" | "client" | "plugin" | "keyRow" | "insertList" | "queryNode" | "item";
+export type Place = "page" | "state" | "template" | "bookmark" | "client" | "plugin" | "keyRow" | "insertList" | "queryNode" | "navigation" | "item";
 
 export const PLACE_NAMES: Record<Place, string> = {
   page: "On a page",
@@ -16,6 +16,7 @@ export const PLACE_NAMES: Record<Place, string> = {
   keyRow: "On a key row, under Settings / Shortcuts",
   insertList: "On a list, under _settings / Insert",
   queryNode: "On a query node",
+  navigation: "On Navigation, under Settings",
   item: "On any item",
 };
 
@@ -279,6 +280,17 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     ],
     fixed: false,
   },
+  {
+    key: "siblings",
+    place: "navigation",
+    meaning: "How a page shows the items before and after it",
+    section: "navigation",
+    values: [
+      { value: "names", meaning: "their names above the title and under the last item" },
+      { value: "counter", meaning: "a counter beside the title, as 2 / 4 between two arrows" },
+    ],
+    fixed: true,
+  },
 ];
 
 export const HELP_SECTIONS: readonly HelpSection[] = [
@@ -415,6 +427,11 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     slug: "shortcuts",
     title: "Shortcuts",
     does: "The keys under Settings / Shortcuts, each running a command",
+  },
+  {
+    slug: "navigation",
+    title: "Siblings of a page",
+    does: "Opens the page of the item before or after the one shown, by key, from the ⋯ menu, from the names or the counter on the page, or by a swipe along the bottom bar of a touch screen",
   },
 ];
 

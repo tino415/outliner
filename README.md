@@ -59,6 +59,14 @@ The breadcrumbs keep Home and the nearest levels that fit, the parent
 first; the rest go behind a button that opens the whole path, as Ctrl-J U
 does (doc/adr/0083). Ctrl-[ zooms out to the parent page.
 
+Ctrl-Shift-] and Ctrl-Shift-[ open the page of the item after or
+before the page shown. The names of those two items stand above the page
+title and under its last item, and each opens its page; `:siblings:
+counter` on Settings / Navigation shows a counter beside the title
+instead. Next sibling and Previous sibling in the ⋯ menu do the same, and
+on a touch screen so does a swipe along the bottom bar: left for the next
+item, right for the previous one.
+
 Shortcuts can be changed in the outline, so the change reaches every
 device. Settings / Shortcuts (doc/adr/0096) is a tree of keys
 (doc/adr/0106): each row is one piece, Ctrl, Cmd or Alt, a key, or Mac or
@@ -540,7 +548,8 @@ opens holding 100, and `outline capture` writes it unless `--set` gives the
 key. Without templates, items go to
 `Inbox`. Settings / Capture templates is the home of templates, with an About
 item that explains them (doc/adr/0070); Settings also holds Bookmarks,
-Plugins and Shortcuts (doc/adr/0096).
+Plugins and Shortcuts (doc/adr/0096), and Navigation, whose `:siblings:`
+says how a page shows the items beside it (doc/adr/0130).
 
 Help, after Settings, has a section per feature: what it does, where you
 write each setting with what every value does, what the app writes, and a

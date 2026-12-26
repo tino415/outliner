@@ -5,6 +5,7 @@ import {
   Doc,
   HELP,
   ItemId,
+  NAVIGATION,
   ROOT,
   SETTINGS,
   SETTINGS_ITEM,
@@ -41,12 +42,12 @@ function withHelp(): Doc {
 
 describe("the table of settings", () => {
   it("has a row for every key the app reads", () => {
-    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "manages", "type", "query", "group", "due", "scheduled"];
+    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "manages", "type", "query", "group", "due", "scheduled", "siblings"];
     expect(read.filter((key) => rowsOf(key).length === 0)).toEqual([]);
   });
 
   it("reserves its keys but the ones written as any property, and no key without a row", () => {
-    expect([...SETTINGS].sort()).toEqual(["approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "manages", "mirror", "new", "plugin", "private", "view"]);
+    expect([...SETTINGS].sort()).toEqual(["approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "manages", "mirror", "new", "plugin", "private", "siblings", "view"]);
     expect([...SETTINGS].filter((key) => !SETTING_ROWS.some((row) => row.key === key))).toEqual([]);
   });
 
@@ -64,6 +65,13 @@ describe("the table of settings", () => {
 });
 
 describe("built-in checks", () => {
+  it("takes names and counter for siblings, on Navigation alone", () => {
+    const mine = add(withHelp(), ROOT, "Mine");
+    expect(problemWith(mine.doc, NAVIGATION, "siblings", "arrows")).toBe("siblings must be one of names, counter");
+    expect(problemWith(mine.doc, NAVIGATION, "siblings", "counter")).toBeNull();
+    expect(problemWith(mine.doc, mine.id, "siblings", "arrows")).toBeNull();
+  });
+
   it("refuses a value a setting does not take, naming the values it does", () => {
     const board = add(withHelp(), ROOT, "Board");
     expect(problemWith(board.doc, board.id, "logging", "mvoes")).toBe("logging must be one of moves, nil");
@@ -125,6 +133,15 @@ describe("Help", () => {
     expect(doc.items["help-clients"]).toMatchObject({ text: "Clients", parent: HELP });
     const under = (id: ItemId): string[] => [doc.items[id].text, ...doc.items[id].children.flatMap(under)];
     expect(under("help-clients")).toContain("`manages: yes` the client may add, change and revoke clients");
+  });
+
+  it("explains siblings under Siblings of a page", () => {
+    const doc = withHelp();
+    expect(doc.items["help-navigation"].text).toBe("Siblings of a page");
+    expect(doc.items["help-navigation-siblings-navigation-counter"]).toMatchObject({
+      text: "`siblings: counter` a counter beside the title, as 2 / 4 between two arrows",
+      parent: "help-navigation-where-on-navigation-under-settings",
+    });
   });
 
   it("is left out of a search unless it asks for settings or for Help", () => {

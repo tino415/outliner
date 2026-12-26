@@ -1,4 +1,4 @@
-import { ItemId, ROOT, ancestors } from "./model";
+import { ItemId, ROOT, SiblingStep, ancestors, nearestShownSibling, shownSiblingsAndItself } from "./model";
 import { Candidate, SearchResult, findItems, isPathQuery, namesThePage, pathOf, search } from "./search";
 import { openPalette } from "./palette";
 import { itemNamedBy } from "./itemLink";
@@ -40,6 +40,21 @@ export function zoomTo(id: ItemId, focus: Focus | null = null): void {
     location.hash = hash;
   }
   showZoom(focus);
+}
+
+export function siblingsOfPage(): ItemId[] {
+  return shownSiblingsAndItself(doc(), state.zoom, filter());
+}
+
+export function siblingPage(step: SiblingStep): ItemId | null {
+  return nearestShownSibling(doc(), state.zoom, step, filter());
+}
+
+export function zoomToSibling(step: SiblingStep): void {
+  const sibling = siblingPage(step);
+  if (!sibling) return;
+  (document.activeElement as HTMLElement | null)?.blur();
+  zoomTo(sibling);
 }
 
 export function showZoomOfNewHash(): void {

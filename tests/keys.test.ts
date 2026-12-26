@@ -56,6 +56,25 @@ describe("Ctrl on Linux and Windows", () => {
   });
 });
 
+describe("the keys to a sibling's page", () => {
+  it("run the two commands in every context", () => {
+    for (const context of ["editor", "selection", "global"] as const) {
+      expect(bindingForKeys("Ctrl+Shift+]", context)?.name).toBe("Zoom to the next sibling");
+      expect(bindingForKeys("Ctrl+Shift+[", context)?.name).toBe("Zoom to the previous sibling");
+    }
+  });
+
+  it("read the bracket by its position while Shift is held", () => {
+    expect(bindingFor(press({ key: "}", code: "BracketRight", ctrl: true, shift: true }), "editor", "other")?.label).toBe("Zoom to the next sibling");
+  });
+
+  it("offer both commands with no item being edited", () => {
+    const labels = keyCommands(null).map((command) => command.label);
+    expect(labels).toContain("Zoom to the next sibling");
+    expect(labels).toContain("Zoom to the previous sibling");
+  });
+});
+
 describe("Ctrl and ⌘ on a Mac", () => {
   it("gives the Ctrl keys of a Mac row to the Emacs moves", () => {
     expect(bindingFor(ctrl("a"), "editor", "mac")?.label).toBe("Start of the item");
