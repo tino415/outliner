@@ -588,9 +588,34 @@ sh scripts/new-sync-token.sh        # once: writes .env.sync with a random token
 ```
 
 Put the server behind HTTPS where the devices reach it, for example with
-`tailscale serve`. In the app: ⋯ → Sync…, that server's address, and the
-token from `.env.sync`. The first device uploads its outline; every device
-after it switches to the server's outline.
+`tailscale serve`. In the app on the first device: ⋯ → Sync…, that server's
+address, and the token from `.env.sync`. That device uploads its outline.
+
+### Clients
+
+Every device, script and agent has a token of its own and an item under
+Settings / Clients (doc/adr/0129). The first device adds its item by itself. To
+connect another one, add an item under Clients, name it, and tap Pairing code
+in the line under it:
+
+- A phone or a browser scans the QR code, or takes the code in ⋯ → Sync….
+  It then switches to the server's outline.
+- The CLI runs `outline pair <code>` (see "CLI").
+- An integration that sends a header gets a token instead. Tap Token and copy
+  it, since it shows only once. It is sent as `Authorization: Bearer <token>`.
+
+A code works once, within ten minutes. The line under a paired item shows when
+the client was last used, and Pair again gives it a new token. Deleting the
+item disconnects the client on its next request. Only a client whose item has
+the property `manages` set to `yes` can change what is under Clients.
+
+The token from `.env.sync` is the shared token. It keeps working until you tap
+Retire in the line under Clients. Give every device an item first, and check
+that each item marked "made with the shared token" is yours. If no managing
+client is left, a new `OUTLINE_TOKEN` and a restart bring the shared token
+back.
+
+### Running it
 
 A new server version is installed when the pinned commit moves to one that
 has it and the machine is rebuilt. Back up the database first: stop the
@@ -712,22 +737,18 @@ inputs.outliner.url = "github:tino415/outliner";
 home.packages = [ inputs.outliner.packages.${pkgs.stdenv.hostPlatform.system}.outline ];
 ```
 
-The package holds neither the server address nor the token. The CLI reads
-them from `OUTLINE_SERVER` and `OUTLINE_TOKEN`, or from
-`$XDG_CONFIG_HOME/outline/config` (`~/.config/outline/config` by default),
-which takes the same names as `KEY=value` lines; the environment wins over
-the file:
+The package holds neither the server address nor the token. Add an item for
+the CLI under Settings / Clients, tap Pairing code, and trade the code:
 
 ```sh
-mkdir -p ~/.config/outline
-cat > ~/.config/outline/config <<'EOF'
-OUTLINE_SERVER=https://server.example.ts.net:10001
-OUTLINE_TOKEN=<the token from .env.sync>
-EOF
-chmod 600 ~/.config/outline/config
+outline pair K7QM2-9XWPD --server https://server.example.ts.net:10001
+outline whoami
 ```
 
-On the server's own machine the file can name `http://127.0.0.1:8791`.
+`pair` writes `OUTLINE_SERVER` and `OUTLINE_TOKEN` as `KEY=value` lines to
+`$XDG_CONFIG_HOME/outline/config` (`~/.config/outline/config` by default), a
+file only its owner can read. The same names in the environment win over the
+file. On the server's own machine the address can be `http://127.0.0.1:8791`.
 
 The package reads its dependencies from `package-lock.json` itself
 (`importNpmLock`), so a lockfile change needs no hash. CI builds

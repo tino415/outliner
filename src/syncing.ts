@@ -1,9 +1,11 @@
-import { BOOKMARKS, Doc, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
+import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, newItem, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
 import { Clock, newDeviceId } from "./sync/clock";
-import { Endpoint, SyncError, exchange, isOlderThanOutline } from "./sync/client";
-import { MAX_TEXT, isPropertyField } from "./sync/protocol";
+import { Endpoint, SyncError, exchange, isOlderThanOutline, newToken, pair, thisClient } from "./sync/client";
+import { MANAGES_CLIENTS, MAX_TEXT, ThisClient, isPropertyField, readPairingCode } from "./sync/protocol";
 import { Change, Field, Replica, allChanges, diff, materialize, merge } from "./sync/replica";
-import { $, commitAndRender, doc, onChangeHere, state } from "./app";
+import { $, addToEveryStep, commitAndRender, doc, onChangeHere, state } from "./app";
+import { mayNotChangeClients, deviceName, holdsPairingLink, noticeOfRefusal, onlyNewClients, readPairingLink, withClients } from "./clientRules";
+import { appAddress, bindClientLines, refreshClientsOnScreen } from "./clients";
 import { caretNow } from "./editing";
 import { zoomFromHash, zoomTo } from "./navigation";
 import { render } from "./render";
@@ -41,9 +43,13 @@ interface Saved extends Endpoint {
   writeId?: string;
   /** The schema this device last ran the migrations for, 0 when missing (doc/adr/0094). */
   schema?: number;
+  /** Who the server last said this device is; it manages clients until the server says otherwise (doc/adr/0129). */
+  client?: ThisClient;
+  /** The row this device added for itself, before it had a token of its own. */
+  ownRow?: ItemId;
 }
 
-type Status = "off" | "synced" | "pending" | "offline" | "refused" | "rejected" | "outdated";
+type Status = "off" | "synced" | "pending" | "offline" | "slow" | "refused" | "rejected" | "outdated";
 
 const TAB = newDeviceId();
 
@@ -87,6 +93,14 @@ export function syncEndpoint(): Endpoint | null {
   return saved && { server: saved.server, token: saved.token };
 }
 
+export function thisDevice(): ThisClient | undefined {
+  return saved?.client;
+}
+
+export function lastSyncedAt(): number | null {
+  return lastSynced?.getTime() ?? null;
+}
+
 export function isSyncing(): boolean {
   return saved !== null;
 }
@@ -99,7 +113,7 @@ export function startSync(): void {
     merge(saved.replica, changes);
     saved.pending = latestPerField([...saved.pending, ...changes]);
     write();
-    setStatus("pending");
+    setStatus(statusWhileQueued());
     window.clearTimeout(pushTimer);
     pushTimer = window.setTimeout(syncNow, PUSH_DELAY_MS);
   });
@@ -109,6 +123,7 @@ export function startSync(): void {
   window.addEventListener("focus", () => syncNow());
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && syncNow());
   bindSyncDialog();
+  bindClientLines();
   setStatus(saved ? "pending" : "off");
   if (adoptedCopies.length > 0) write();
   syncNow();
@@ -140,7 +155,7 @@ function migrateIfBehind(state: Saved): void {
 
 /** Sends what is queued and merges what came back; overlapping calls fold into one more round. */
 export function syncNow(): Promise<void> {
-  if (!saved || isOutdatedTab()) return Promise.resolve();
+  if (!saved || isOutdatedTab() || Date.now() < quietUntil) return Promise.resolve();
   if (inFlight) {
     again = true;
     return inFlight;
@@ -153,6 +168,27 @@ export function syncNow(): Promise<void> {
     }
   });
   return inFlight;
+}
+
+let quietUntil = 0;
+
+function statusWhileQueued(): Status {
+  return Date.now() < quietUntil ? "slow" : "pending";
+}
+
+function stayQuiet(seconds: number): void {
+  quietUntil = Date.now() + seconds * 1000;
+  window.setTimeout(syncNow, seconds * 1000);
+  setStatus("slow");
+}
+
+const SEND_ATTEMPTS = 3;
+
+/** Waits until what was changed on the item here is on the server. */
+export async function sentToServer(item: ItemId): Promise<void> {
+  const unsent = () => saved?.pending.some((change) => change.item === item);
+  for (let attempt = 0; attempt < SEND_ATTEMPTS && unsent(); attempt++) await syncNow();
+  if (unsent()) throw new Error("The server has not taken this item yet; try again once this device is synced");
 }
 
 async function roundTrip(): Promise<void> {
@@ -181,14 +217,38 @@ async function roundTrip(): Promise<void> {
     void uploadPendingFiles();
     void showFileSizes(current);
     showQueueStatus(outgoing, merged.unreadable);
+    void askWhoThisIs(current, merged.accepted).then(refreshClientsOnScreen);
   } catch (error) {
+    if (saved !== current) return;
     if (isOlderThanOutline(error)) {
       if (status !== "outdated") lookForNewVersion();
       setStatus("outdated");
     } else if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
     else if (error.status === 401) setStatus("refused");
-    else setStatus("rejected", error.message);
+    else if (error.retryAfter !== undefined) stayQuiet(error.retryAfter);
+    else if (!(await tookServersValues(current, error))) setStatus("rejected", error.message);
   }
+}
+
+/** A refusal that names items gives them up here: the server's values come back, and the rest of the queue goes on. */
+async function tookServersValues(state: Saved, { items = [], reason }: SyncError): Promise<boolean> {
+  const refused = (item: ItemId) => items.some((each) => item === each || item.startsWith(`${each}~`));
+  if (!state.pending.some((change) => refused(change.item))) return false;
+  const all = await exchange(state, { since: 0, changes: [] }).catch(() => null);
+  if (saved !== state) return true;
+  if (!all) return false;
+  state.pending = state.pending.filter((change) => !refused(change.item));
+  state.privateItems = state.privateItems?.filter((item) => !refused(item));
+  for (const item of Object.keys(state.replica)) if (refused(item)) delete state.replica[item];
+  for (const change of all.changes) clock!.observe(change.clock);
+  afterMerging(state, await mergeIncoming(state.replica, all.changes, keys(), knownPrivate(state)));
+  state.seq = Math.max(state.seq, all.seq);
+  write();
+  showRemoteChanges();
+  toast(noticeOfRefusal(reason));
+  if (reason === MANAGES_CLIENTS) askedWhoFor = null;
+  again = true;
+  return true;
 }
 
 async function showFileSizes(endpoint: Endpoint): Promise<void> {
@@ -204,7 +264,7 @@ function showQueueStatus(outgoing: Outgoing = { changes: [], held: [], sealed: [
   else if (unreadable.length > 0) setStatus("rejected", "A private item arrived sealed with a different key of the same name; it was not opened. Copy the key from the device that made it in ⋯ → Private keys");
   else if (missingKeys.length > 0) setStatus("rejected", `This device has no key named ${missingKeys.join(", ")}; private items using it stay here until it is added in ⋯ → Private keys`);
   else if (outgoing.held.length > 0) setStatus("rejected", "A private item has lost its private property; what is in it stays on this device until it is set again, or until the item is made public");
-  else setStatus(saved!.pending.length > 0 ? "pending" : "synced");
+  else setStatus(saved!.pending.length > 0 ? statusWhileQueued() : "synced");
 }
 
 function privateKeyNeededFor(change: Change): string | null {
@@ -274,10 +334,13 @@ function fitsOnServer(change: Change): boolean {
   return typeof change.value !== "string" || change.value.length <= MAX_TEXT;
 }
 
+/** Undo starts over, so it cannot revert what came from elsewhere; a client row added elsewhere joins every step instead. */
 function showRemoteChanges(): void {
   const caret = caretNow();
   const next = materialize(saved!.replica, doc());
-  state.history.reset(next);
+  const added = onlyNewClients(doc(), next);
+  if (added) state.history.amend((step) => withClients(step, added, next));
+  else state.history.reset(next);
   saveDocSoon(next);
   const linked = zoomFromHash();
   if (linked !== state.zoom) zoomTo(linked);
@@ -309,9 +372,8 @@ async function followOtherTab(): Promise<void> {
     saved = null;
     clock = null;
     setStatus("off");
-  } else if (!saved || stored.server !== saved.server || stored.token !== saved.token) {
-    saved = stored;
-    clock = clockFor(stored);
+  } else if (!saved || isAnotherPairing(stored, saved)) {
+    takeOver(stored);
     showRemoteChanges();
     showQueueStatus();
   } else if (absorbOtherTabs(stored).length > 0) {
@@ -319,14 +381,94 @@ async function followOtherTab(): Promise<void> {
   }
 }
 
+function isAnotherPairing(stored: Saved, mine: Saved): boolean {
+  return stored.server !== mine.server || (stored.token !== mine.token && stored.device !== mine.device);
+}
+
+function takeOver(stored: Saved): void {
+  saved = stored;
+  clock = clockFor(stored);
+}
+
 /** Merges in what other tabs stored since this tab last read it; returns the field changes that won here. */
 function absorbOtherTabs(stored: Saved | null): Change[] {
   if (!saved || !stored || stored.server !== saved.server) return [];
   const theirs = allChanges(stored.replica);
   for (const change of theirs) clock!.observe(change.clock);
+  takeTokenOf(saved, stored);
   saved.pending = latestPerField([...saved.pending, ...stored.pending]);
   saved.seq = Math.max(saved.seq, stored.seq);
   return merge(saved.replica, theirs);
+}
+
+// ---- who this device is to the server (doc/adr/0129) --------------------------------------------
+
+const SHARED = "shared";
+let askedWhoFor: string | null = null;
+const OWN_TOKEN_RETRY_MS = 60 * 1000;
+let nextTryForOwnToken = 0;
+
+/** Asks once per token, again when this device's own row changed elsewhere, and while it is still on the shared token. */
+async function askWhoThisIs(current: Saved, accepted: Change[] = []): Promise<void> {
+  const triesForOwnToken = current.client?.id === SHARED && Date.now() >= nextTryForOwnToken;
+  if (askedWhoFor === current.token && !triesForOwnToken && !accepted.some((change) => change.item === current.client?.id)) return;
+  askedWhoFor = current.token;
+  const client = await thisClient(current).catch(() => undefined);
+  if (client === undefined) askedWhoFor = null;
+  if (!client || saved !== current) return;
+  knowThisDeviceAs(current, client);
+  if (client.id === SHARED && Date.now() >= nextTryForOwnToken) {
+    nextTryForOwnToken = Date.now() + OWN_TOKEN_RETRY_MS;
+    await inOneTab(() => getOwnToken(current)).catch(() => undefined);
+  }
+}
+
+function knowThisDeviceAs(current: Saved, client: ThisClient): void {
+  const before = current.client;
+  if (before && JSON.stringify(before) === JSON.stringify(client)) return;
+  current.client = client;
+  write();
+  if (mayNotChangeClients(before) !== mayNotChangeClients(client)) state.history.reset(doc());
+  render(caretNow());
+}
+
+function inOneTab(run: () => Promise<void>): Promise<void> {
+  return navigator.locks ? navigator.locks.request("outliner-own-token", run) : run();
+}
+
+/** A device on the shared token adds a row for itself and trades the shared token for the row's. */
+async function getOwnToken(current: Saved): Promise<void> {
+  if (absorbOtherTabs(await loadSaved()).length > 0) showRemoteChanges();
+  if (saved !== current || hasOwnToken(current)) return;
+  current.ownRow = doc().items[current.ownRow ?? ""]?.parent === CLIENTS ? current.ownRow : addOwnRow();
+  write();
+  await sentToServer(current.ownRow!);
+  const token = await newToken(current, current.ownRow!);
+  if (saved !== current) return;
+  current.token = token;
+  current.client = { id: current.ownRow!, name: doc().items[current.ownRow!]?.text ?? "", manages: true };
+  write();
+  await written;
+  render(caretNow());
+}
+
+function addOwnRow(): ItemId {
+  const row: Item = newItem(CLIENTS, deviceName(navigator.userAgent), { manages: "yes" });
+  addToEveryStep((step) => withClients(step, [row]));
+  return row.id;
+}
+
+function hasOwnToken({ client }: Saved): boolean {
+  return client !== undefined && client.id !== SHARED;
+}
+
+/** Another tab of this browser may have traded the shared token already. */
+function takeTokenOf(mine: Saved, theirs: Saved): void {
+  if (theirs.device !== mine.device) return;
+  mine.ownRow ??= theirs.ownRow;
+  if (!hasOwnToken(theirs) || hasOwnToken(mine)) return;
+  mine.token = theirs.token;
+  mine.client = theirs.client;
 }
 
 // ---- connecting -------------------------------------------------------------------------
@@ -339,6 +481,9 @@ type Connected = { outcome: "uploaded" } | { outcome: "joined"; replaced: Doc };
  * device's outline is uploaded.
  */
 async function connect(endpoint: Endpoint): Promise<Connected> {
+  quietUntil = 0;
+  askedWhoFor = null;
+  nextTryForOwnToken = 0;
   const response = await exchange(endpoint, { since: 0, changes: [] });
   const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA };
   const newClock = clockFor(fresh);
@@ -353,11 +498,17 @@ async function connect(endpoint: Endpoint): Promise<Connected> {
   }
   saved = fresh;
   clock = newClock;
-  replaceStored = true;
+  pairedHere = fresh;
   write();
   if (serverHasOutline) showRemoteChanges();
   await syncNow();
   return serverHasOutline ? { outcome: "joined", replaced: mine } : { outcome: "uploaded" };
+}
+
+/** A pairing code is traded once, so the token it gives stays in the field in case connecting fails after that. */
+async function tokenFrom(server: string, written: string): Promise<string> {
+  const code = readPairingCode(written);
+  return code ? (await pair(server, code)).token : written;
 }
 
 function disconnect(): void {
@@ -365,6 +516,7 @@ function disconnect(): void {
   clock = null;
   write();
   setStatus("off");
+  render(caretNow());
 }
 
 function addBack(replaced: Doc): void {
@@ -400,14 +552,16 @@ function withoutRefusedKeys(stored: Saved): Saved {
 }
 
 let knownWriteId: string | undefined;
-let replaceStored = false;
+/** A pairing made in this tab that is not stored yet; it replaces the stored one. */
+let pairedHere: Saved | null = null;
 let writing = false;
 let writeAgain = false;
+let written = Promise.resolve();
 
 /** Stores the sync state; calls made while a write is under way fold into one more write. */
 function write(): void {
   writeAgain = true;
-  if (!writing) void writeWhileWanted();
+  if (!writing) written = writeWhileWanted();
 }
 
 async function writeWhileWanted(): Promise<void> {
@@ -432,30 +586,48 @@ function forgetCopies(): void {
   removeOwnCopy("sync");
 }
 
-/** Another tab may have written since this one last looked; its changes are merged in before this tab's state replaces it. */
+/** Another tab may have written since this one last looked; its changes are merged in before this tab's state replaces it, and a pairing it made replaces this tab's. */
 async function storeSaved(): Promise<void> {
   let fromTabs: Change[] = [];
+  let tookOver = false;
+  let nowStored: Saved | null = null;
   await updateStored("sync", (stored) => {
     if (!saved) return REMOVE;
-    const other = replaceStored ? null : restore(stored);
-    if (other && other.writeId !== knownWriteId) fromTabs = absorbOtherTabs(other);
-    replaceStored = false;
+    const other = saved === pairedHere ? null : restore(stored);
+    if (other && isAnotherPairing(other, saved)) {
+      tookOver = true;
+      takeOver(withUnsentOf(saved, other));
+    } else if (other && other.writeId !== knownWriteId) {
+      fromTabs = absorbOtherTabs(other);
+    }
     knownWriteId = newDeviceId();
     saved.writeId = knownWriteId;
-    return saved;
+    return (nowStored = saved);
   });
+  if (nowStored === pairedHere) pairedHere = null;
   announceStored("sync");
-  if (fromTabs.length > 0) showRemoteChanges();
+  if (tookOver || fromTabs.length > 0) showRemoteChanges();
+  if (tookOver) showQueueStatus();
+}
+
+function withUnsentOf(mine: Saved, other: Saved): Saved {
+  if (other.server !== mine.server) return other;
+  queueCopied(other, mine.pending);
+  rememberPrivate(other, mine.privateItems ?? []);
+  return other;
 }
 
 // ---- status and the sync dialog -------------------------------------------------------------
+
+export const SLOW_TEXT = "The server asked this device to slow down; changes are kept here";
 
 const STATUS_TEXT: Record<Status, string> = {
   off: "Sync is off",
   synced: "Synced",
   pending: "Syncing…",
   offline: "Offline: changes are kept here and sent when the server is reachable",
-  refused: "The server refused the token",
+  slow: SLOW_TEXT,
+  refused: "The server refused this device's token. Pair it again with a code from a connected device.",
   rejected: "The server rejected some changes; they are kept here",
   outdated: "This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.",
 };
@@ -472,17 +644,58 @@ function setStatus(next: Status, detail = ""): void {
   $("storage-info").textContent = saved ? `Synced with ${saved.server}` : "Stored only in this browser";
 }
 
+/** Fills the dialog from a link that holds a pairing code; nothing connects without a tap, and a dialog closed without one forgets the link. */
+export async function openPairingLink(search: string): Promise<void> {
+  if (!holdsPairingLink(search)) return;
+  if (saved && !(await isRefused())) return toast("This device already syncs. Turn sync off before you pair it again.");
+  const link = readPairingLink(search, appAddress());
+  if (!link) return;
+  const server = $<HTMLInputElement>("sync-server");
+  const token = $<HTMLInputElement>("sync-token");
+  serverBeforeLink ??= server.value;
+  server.value = link.server;
+  token.value = link.code;
+  $("sync-hint").textContent = `This link connects the device to ${new URL(link.server).host}. Connect only if that is your server.`;
+  setStatus(status, statusDetail);
+  const dialog = $<HTMLDialogElement>("sync-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+let serverBeforeLink: string | null = null;
+
+function forgetPairingLink(): void {
+  if (serverBeforeLink === null) return;
+  $<HTMLInputElement>("sync-server").value = serverBeforeLink;
+  $<HTMLInputElement>("sync-token").value = "";
+  serverBeforeLink = null;
+}
+
+async function isRefused(): Promise<boolean> {
+  await syncNow();
+  return status === "refused";
+}
+
+/** The code leaves the address, and with it the history of the browser, before anything else is done with it. */
+export function pairFromAddress(): void {
+  const { search } = location;
+  if (!holdsPairingLink(search)) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  void openPairingLink(search);
+}
+
 function bindSyncDialog(): void {
   const dialog = $<HTMLDialogElement>("sync-dialog");
   const form = $<HTMLFormElement>("sync-form");
   const server = $<HTMLInputElement>("sync-server");
   const token = $<HTMLInputElement>("sync-token");
+  const hint = $("sync-hint").textContent;
 
   document.addEventListener("click", (event) => {
     if (!(event.target as Element).closest('[data-action="sync"], #sync-status')) return;
     $("menu").hidePopover();
     server.value = saved?.server ?? server.value;
     token.value = saved?.token ?? "";
+    $("sync-hint").textContent = hint;
     setStatus(status, statusDetail);
     dialog.showModal();
   });
@@ -493,7 +706,8 @@ function bindSyncDialog(): void {
     button.disabled = true;
     $("sync-state").textContent = "Connecting…";
     try {
-      const connected = await connect({ server: server.value.trim(), token: token.value.trim() });
+      token.value = await tokenFrom(server.value.trim(), token.value.trim());
+      const connected = await connect({ server: server.value.trim(), token: token.value });
       dialog.close();
       if (connected.outcome === "uploaded") toast("Connected: this outline is now synced");
       else if (connected.replaced.items[ROOT].children.length === 0) toast("Connected: showing the outline from the server");
@@ -512,4 +726,5 @@ function bindSyncDialog(): void {
     toast("Sync is off; the outline stays on this device");
   });
   $("sync-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", forgetPairingLink);
 }

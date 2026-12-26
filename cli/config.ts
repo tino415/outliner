@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 type Env = Record<string, string | undefined>;
 
@@ -27,6 +27,25 @@ function readConfig(path: string): Env {
 export function parseConfig(text: string): Record<string, string> {
   const entries = text.split(/\r?\n/).map(parseLine).filter((entry) => entry !== undefined);
   return Object.fromEntries(entries);
+}
+
+const ONLY_THE_OWNER = 0o600;
+
+/** Throws when the file could not be written; one that did not exist is there after this, empty. */
+export function writableConfig(path: string): void {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    closeSync(openSync(path, "a", ONLY_THE_OWNER));
+    chmodSync(path, ONLY_THE_OWNER);
+  } catch (error) {
+    throw new Error(`cannot write ${path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`);
+  }
+}
+
+/** Puts the server and the token in the file and leaves its other lines. */
+export function saveConnection(path: string, { server, token }: { server: string; token: string }): void {
+  const others = readFileSync(path, "utf8").split(/\r?\n/).filter((line) => line !== "" && !["OUTLINE_SERVER", "OUTLINE_TOKEN"].includes(parseLine(line)?.[0] ?? ""));
+  writeFileSync(path, [...others, `OUTLINE_SERVER=${server}`, `OUTLINE_TOKEN=${token}`, ""].join("\n"), { mode: ONLY_THE_OWNER });
 }
 
 function parseLine(line: string): [string, string] | undefined {

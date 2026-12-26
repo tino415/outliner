@@ -42,12 +42,14 @@ import { Template, capture, captureTemplates, defaultsOf } from "../src/capture"
 import { Cell, columnCells, declaredColumns, inferredColumns } from "../src/properties";
 import { isSealed, propertyKey, propertyLines, sealedKeyOf } from "../src/notes";
 import { Clock, newDeviceId } from "../src/sync/clock";
-import { Endpoint, exchange, isOlderThanOutline } from "../src/sync/client";
+import { Endpoint, exchange, isOlderThanOutline, pair, thisClient } from "../src/sync/client";
+import { readPairingCode } from "../src/sync/protocol";
 import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { MAX_TITLE_LENGTH, noteProblem, titleProblem } from "../src/writingRules";
 import { problemWith } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
+import { configPath, saveConnection, writableConfig } from "./config";
 import { watch } from "./watch";
 import { Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
 import { isLogbookItem, noteRefusal, sealedForNotes, withMovesLogged, withNoteLogged } from "../src/logbook";
@@ -117,6 +119,11 @@ commands:
   export [ITEM]            --md (default), --opml or --json
   settings [KEY]           what each setting key does, where it is written
                            and the values it takes, or those of KEY
+  pair CODE                connect this machine: trades the pairing code of an
+                           item under Settings / Clients for a token and
+                           writes it with the server to the config file, as
+                           outline pair K7QM2-9XWPD --server URL
+  whoami                   which client this is and what it may do
   watch                    keep running and print a line per change made
                            anywhere from now on: added, moved, completed
                            (or reopened), changed; --json for scripts
@@ -182,18 +189,23 @@ export interface Streaming {
 
 const toStdout: Streaming = { print: (line) => process.stdout.write(`${line}\n`) };
 
-export async function run(argv: string[], env: Record<string, string | undefined>, stdin = "", streaming = toStdout): Promise<Outcome> {
+type Env = Record<string, string | undefined>;
+
+/** `env` holds the config file's values too; `shell` is the environment alone, which wins over the file. */
+export async function run(argv: string[], env: Env, stdin = "", streaming = toStdout, shell = env): Promise<Outcome> {
   try {
     const { words, options } = parseArguments(argv);
     const [command, ...args] = words;
     if (!command || command === "help" || argv.includes("--help")) return { output: USAGE, code: command ? 0 : 1 };
     const endpoint = { server: options.server ?? env.OUTLINE_SERVER ?? "", token: options.token ?? env.OUTLINE_TOKEN ?? "" };
     if (command === "settings") return settingsOutcome(args[0], options.json);
+    if (command === "pair") return await pairThisMachine(args[0], endpoint.server, shell);
     if (!endpoint.server || !endpoint.token) return fail("set OUTLINE_SERVER and OUTLINE_TOKEN in the environment or ~/.config/outline/config, or pass --server and --token");
     if (command === "watch") {
       await watch(endpoint, { ...streaming, json: options.json, intervalMs: options.every * 1000 });
       return { output: "", code: 0 };
     }
+    if (command === "whoami") return await whoami(endpoint);
     const outline = await Outline.fetch(endpoint);
     const output = await perform(command, args, options, outline, stdin);
     return { output, code: 0 };
@@ -201,6 +213,24 @@ export async function run(argv: string[], env: Record<string, string | undefined
     if (isOlderThanOutline(error)) return fail(`this outline CLI is older than the outline (CLI schema ${SCHEMA}, outline schema ${error.schema}). Update it.`);
     return fail((error as Error).message);
   }
+}
+
+async function pairThisMachine(written: string | undefined, server: string, shell: Env): Promise<Outcome> {
+  const code = readPairingCode(written ?? "");
+  if (!code) return fail("pair needs the code the app shows under an item of Settings / Clients, as in outline pair K7QM2-9XWPD --server URL");
+  if (!server) return fail("pair needs the address of the sync server in --server");
+  const path = configPath(shell);
+  writableConfig(path);
+  const { token, client } = await pair(server, code);
+  saveConnection(path, { server, token });
+  const winning = ["OUTLINE_SERVER", "OUTLINE_TOKEN"].filter((name) => shell[name]);
+  const warning = winning.length > 0 ? `\n${winning.join(" and ")} in the environment ${winning.length > 1 ? "win" : "wins"} over ${path}; unset ${winning.length > 1 ? "them" : "it"} to connect as this client` : "";
+  return { output: `paired as "${client.name}"${warning}`, code: 0 };
+}
+
+async function whoami(endpoint: Endpoint): Promise<Outcome> {
+  const client = await thisClient(endpoint);
+  return client ? { output: `${client.name}: the whole outline, reads and writes`, code: 0 } : fail("the server is older than this CLI and does not say who a token belongs to");
 }
 
 function settingsOutcome(key: string | undefined, asJson: boolean): Outcome {

@@ -4,13 +4,14 @@
  * picker, note completion, `outline settings` and the Help page all read it.
  */
 
-export type Place = "page" | "state" | "template" | "bookmark" | "plugin" | "keyRow" | "insertList" | "queryNode" | "item";
+export type Place = "page" | "state" | "template" | "bookmark" | "client" | "plugin" | "keyRow" | "insertList" | "queryNode" | "item";
 
 export const PLACE_NAMES: Record<Place, string> = {
   page: "On a page",
   state: "On one of its children",
   template: "On a template, under Settings / Capture templates",
   bookmark: "On a bookmark, under Settings / Bookmarks",
+  client: "On a client, under Settings / Clients",
   plugin: "On a plugin, under Settings / Plugins",
   keyRow: "On a key row, under Settings / Shortcuts",
   insertList: "On a list, under _settings / Insert",
@@ -244,6 +245,14 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     fixed: false,
   },
   {
+    key: "manages",
+    place: "client",
+    meaning: "Lets the client change what is under Settings / Clients",
+    section: "clients",
+    values: [{ value: "yes", meaning: "the client may add, change and revoke clients" }],
+    fixed: true,
+  },
+  {
     key: "plugin",
     place: "plugin",
     meaning: "Makes the item a plugin with this name; its code is a js code block in its note or a code child",
@@ -390,6 +399,12 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     slug: "bookmarks",
     title: "Bookmarks",
     does: "Pages and web addresses kept under Settings / Bookmarks, each opened by a digit",
+  },
+  {
+    slug: "clients",
+    title: "Clients",
+    does: "The devices, scripts and assistants that sync, each an item under Settings / Clients with a token of its own",
+    writes: [{ text: "Pairing code under a new item connects a device; deleting the item revokes it" }],
   },
   {
     slug: "plugins",

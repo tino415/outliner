@@ -1,4 +1,4 @@
-import { Endpoint } from "./sync/client";
+import { Endpoint, SyncError } from "./sync/client";
 import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
@@ -10,6 +10,8 @@ import { PAGE_ANNOTATING_SCRIPT, PAGE_ANNOTATING_STYLE, annotatedPage } from "./
 import { ItemId } from "./model";
 import { isVideoName } from "./attachmentTitle";
 import { attachmentLink, typeFromName } from "./attachmentLinks";
+import { SLOW_TEXT } from "./syncing";
+import { toast } from "./chrome";
 
 /*
  * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
@@ -59,18 +61,37 @@ export async function keepFiles(files: File[]): Promise<string[]> {
   return links;
 }
 
+let uploading = false;
+let uploadAgain = false;
+let slowedDown = { token: "", until: 0 };
+
+/** One run at a time, so that no file goes to the server twice; a call during a run has it look once more. */
 export async function uploadPendingFiles(): Promise<void> {
-  const endpoint = endpointNow();
-  if (!endpoint) return;
-  for (const file of (await allFiles()).filter((stored) => !stored.uploaded)) {
-    try {
-      await uploadFile(endpoint, file.hash, file.type, file.blob);
-      await save({ ...file, uploaded: true });
-    } catch (error) {
-      console.warn("attachment not uploaded yet", error);
-      return;
-    }
+  uploadAgain = true;
+  if (uploading) return;
+  uploading = true;
+  while (uploadAgain) {
+    uploadAgain = false;
+    await uploadEachPending().catch((error) => console.warn("attachment not uploaded yet", error));
   }
+  uploading = false;
+}
+
+async function uploadEachPending(): Promise<void> {
+  const endpoint = endpointNow();
+  if (!endpoint || (slowedDown.token === endpoint.token && Date.now() < slowedDown.until)) return;
+  for (const file of (await allFiles()).filter((stored) => !stored.uploaded)) {
+    await uploadFile(endpoint, file.hash, file.type, file.blob).catch((error) => waitWhenSlowedDown(endpoint, error));
+    await save({ ...file, uploaded: true });
+  }
+}
+
+function waitWhenSlowedDown({ token }: Endpoint, error: unknown): never {
+  if (error instanceof SyncError && error.retryAfter !== undefined) {
+    slowedDown = { token, until: Date.now() + error.retryAfter * 1000 };
+    toast(SLOW_TEXT);
+  }
+  throw error;
 }
 
 const urls = new Map<string, Promise<string | null>>();

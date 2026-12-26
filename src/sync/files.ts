@@ -9,20 +9,20 @@ export async function sha256Hex(bytes: BufferSource): Promise<string> {
 
 export async function uploadFile(endpoint: Endpoint, hash: string, type: string, bytes: Blob | Uint8Array): Promise<void> {
   const response = await request(endpoint, `/files/${hash}`, { method: "PUT", headers: { "Content-Type": type || "application/octet-stream" }, body: bytes as BodyInit });
-  if (!response.ok) throw new SyncError(`the server refused the file: ${await reason(response)}`, response.status);
+  if (!response.ok) throw await refusal(response, "the server refused the file");
 }
 
 export async function downloadFile(endpoint: Endpoint, hash: string): Promise<Blob | null> {
   const response = await request(endpoint, `/files/${hash}`, { method: "GET" });
   if (response.status === 404) return null;
-  if (!response.ok) throw new SyncError(`cannot fetch the file: ${await reason(response)}`, response.status);
+  if (!response.ok) throw await refusal(response, "cannot fetch the file");
   return response.blob();
 }
 
 export async function fileSizes(endpoint: Endpoint): Promise<Map<string, number>> {
   const response = await request(endpoint, "/files", { method: "GET" });
   if (response.status === 404) return new Map();
-  if (!response.ok) throw new SyncError(`cannot list the files: ${await reason(response)}`, response.status);
+  if (!response.ok) throw await refusal(response, "cannot list the files");
   const { files } = (await response.json()) as { files?: { hash: string; size: number }[] };
   if (!Array.isArray(files)) throw new SyncError("the server listed no files", response.status);
   return new Map(files.map((file) => [file.hash, file.size]));
@@ -31,9 +31,9 @@ export async function fileSizes(endpoint: Endpoint): Promise<Map<string, number>
 export async function deleteFile(endpoint: Endpoint, hash: string): Promise<boolean> {
   const response = await request(endpoint, `/files/${hash}`, { method: "DELETE" });
   if (response.ok) return true;
-  const why = await reason(response);
-  if (response.status === 404 && why.endsWith("no such file")) return false;
-  throw new SyncError(`cannot delete the file: ${why}`, response.status);
+  const refused = await refusal(response, "cannot delete the file");
+  if (refused.status === 404 && refused.reason === "no such file") return false;
+  throw refused;
 }
 
 async function request(endpoint: Endpoint, path: string, init: RequestInit): Promise<Response> {
@@ -47,7 +47,7 @@ async function request(endpoint: Endpoint, path: string, init: RequestInit): Pro
   }
 }
 
-async function reason(response: Response): Promise<string> {
-  const detail = await response.json().catch(() => ({ error: response.statusText }));
-  return `${response.status} ${detail.error}`;
+async function refusal(response: Response, what: string): Promise<SyncError> {
+  const { error, retryAfter } = (await response.json().catch(() => ({ error: response.statusText }))) as { error: string; retryAfter?: number };
+  return new SyncError(`${what}: ${response.status} ${error}`, response.status, { retryAfter }, error);
 }

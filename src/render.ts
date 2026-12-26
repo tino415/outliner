@@ -5,6 +5,7 @@ import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
+import { clientLineHtml } from "./clients";
 import { refusalOfShortcutRow } from "./keyTree";
 import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
@@ -94,6 +95,7 @@ function renderHead(): void {
   ui.title.dataset.id = item.id;
   ui.titleNote.dataset.id = item.id;
   renderTitle(item);
+  renderTitleState(item.id);
   ui.title.classList.toggle("empty", item.text === "");
   ui.titleProps.dataset.id = item.id;
   ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(doc(), item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
@@ -125,6 +127,16 @@ export function drawTitle(item: Item): void {
 
 function markVideoTitle(item: Item): void {
   ui.title.classList.toggle("video-child", attachmentTitle(item.text)?.video === true);
+}
+
+let titleStateShown = "";
+const titleState = Object.assign(document.createElement("div"), { className: "title-state" });
+
+/** What the server says of a client or the shared token, under the title of its page. */
+function renderTitleState(id: ItemId): void {
+  const line = clientLineHtml(id);
+  if (titleStateShown !== line) titleState.innerHTML = titleStateShown = line;
+  if (!titleState.isConnected) ui.title.after(titleState);
 }
 
 const UNLOADED_PREVIEW = "img.att-image.missing, video.att-video:not([src]):not(.unplayable)";
@@ -283,6 +295,11 @@ export function rowShowsTypedText(id: ItemId): void {
   if (rendered) rendered.item = doc().items[id];
 }
 
+/** A change that was refused leaves what was typed in the DOM of its rows. */
+export function drawRowsAnew(): void {
+  for (const rendered of renderedRows.values()) rendered.state = "";
+}
+
 /** Opening a note un-hides it without a render; the row now shows it open. */
 export function rowShowsOpenedNote(id: ItemId): void {
   const rendered = renderedRows.get(id);
@@ -338,8 +355,9 @@ function renderItem(id: ItemId): HTMLLIElement {
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);
   const rowProblem = problemInCheckRow(doc(), id) || refusalOfShortcutRow(doc(), id);
+  const clientLine = mirror === null ? clientLineHtml(id) : "";
   const sizeLabel = mirror === null ? attachmentSizeLabel(attachment) : "";
-  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""}`;
+  const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""} ${clientLine}`;
 
   let rendered = renderedRows.get(id);
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
@@ -347,7 +365,7 @@ function renderItem(id: ItemId): HTMLLIElement {
     li.querySelector(":scope > .row")?.remove();
     const foldsAlone = (showsInPlace(attachment) || code !== null) && !hasChildren;
     const toggleOpen = foldsAlone ? !item.collapsed : expanded;
-    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null, type) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
+    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null, type, clientLine) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
     if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
     li.prepend(row);
     rendered = { item, state: displayState, noteOpen, li };
@@ -416,7 +434,7 @@ function createItemElement(id: ItemId): HTMLLIElement {
   return li;
 }
 
-function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string, code: boolean, type: NodeType | null): HTMLElement {
+function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string, code: boolean, type: NodeType | null, clientLine: string): HTMLElement {
   const row = document.createElement("div");
   row.className = "row";
   row.innerHTML =
@@ -427,6 +445,7 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
     (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
     problemLineHtml(item, rowProblem) +
+    clientLine +
     typeFieldsHtml(item, type) +
     `<button class="prop-add" type="button" tabindex="-1" aria-label="Add…" title="Add…">+</button>` +
     propertyChipsHtml(doc(), item, keysShownAsColumns(), results, breaking) +

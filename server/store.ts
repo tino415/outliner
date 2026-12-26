@@ -1,7 +1,9 @@
-import { DatabaseSync } from "node:sqlite";
-import { Change, Field, Replica, merge } from "../src/sync/replica";
-import { contradictsKept } from "../src/model";
+import { DatabaseSync, StatementSync } from "node:sqlite";
+import { Change, Field, FieldValue, Replica, merge } from "../src/sync/replica";
+import { ItemId, contradictsKept } from "../src/model";
+import { ThisClient } from "../src/sync/protocol";
 import { MIGRATIONS, Migration, migrationChanges } from "../src/migrations";
+import { Batch, Clients, SHARED } from "./clients";
 
 /**
  * The current value of every field, with the clock that wrote it and a
@@ -16,8 +18,16 @@ export interface StoredFile {
   type: string;
 }
 
+interface Replaced {
+  item: ItemId;
+  field: Field;
+  value: FieldValue | undefined;
+}
+
 export class Store {
+  readonly clients: Clients;
   private db: DatabaseSync;
+  private readValue: StatementSync;
   private outlineSchema: number;
 
   constructor(path: string, migrations: readonly Migration[] = MIGRATIONS) {
@@ -50,6 +60,8 @@ export class Store {
         primary key (item, field)
       );
     `);
+    this.readValue = this.db.prepare("select value from fields where item = ? and field = ?");
+    this.clients = new Clients(this.db, { read: (item, field) => this.valueOf(item, field) });
     this.outlineSchema = this.storedSchema();
     try {
       this.migrate(migrations);
@@ -72,6 +84,10 @@ export class Store {
     return row ?? null;
   }
 
+  hasFile(hash: string): boolean {
+    return this.db.prepare("select 1 from files where hash = ?").get(hash) !== undefined;
+  }
+
   files(): StoredFile[] {
     return this.db.prepare("select hash, length(bytes) as size, type from files order by hash").all() as unknown as StoredFile[];
   }
@@ -85,9 +101,14 @@ export class Store {
     return row.seq;
   }
 
-  /** Keeps each change whose clock beats the stored one; returns how many were kept. */
-  write(changes: Change[]): number {
-    return this.inTransaction(() => this.keep(changes));
+  /** Keeps each change whose clock beats the stored one, or none when the sender may not write one of them; returns how many were kept. */
+  write(changes: Change[], sender: ThisClient = SHARED): number {
+    return this.inTransaction(() => {
+      const replaced = this.keep(changes);
+      this.clients.check(this.batchOf(replaced), sender);
+      this.clients.forgetFormerClients();
+      return replaced.length;
+    });
   }
 
   changesAfter(seq: number): Change[] {
@@ -128,23 +149,41 @@ export class Store {
     return replica;
   }
 
-  private keep(changes: Change[]): number {
-    const current = this.db.prepare("select clock from fields where item = ? and field = ?");
+  private valueOf(item: ItemId, field: Field): FieldValue | undefined {
+    const row = this.readValue.get(item, field) as { value: string } | undefined;
+    return row && JSON.parse(row.value);
+  }
+
+  private batchOf(replaced: Replaced[]): Batch {
+    const changed = new Map<ItemId, Set<Field>>();
+    const old = new Map<string, FieldValue | undefined>();
+    for (const { item, field, value } of replaced) {
+      changed.set(item, (changed.get(item) ?? new Set()).add(field));
+      if (!old.has(`${item}\u0000${field}`)) old.set(`${item}\u0000${field}`, value);
+    }
+    const after = { read: (item: ItemId, field: Field) => this.valueOf(item, field) };
+    const before = { read: (item: ItemId, field: Field) => (old.has(`${item}\u0000${field}`) ? old.get(`${item}\u0000${field}`) : after.read(item, field)) };
+    return { changed, before, after };
+  }
+
+  /** Writes what beats the stored clocks; returns the fields it replaced, with the values they had. */
+  private keep(changes: Change[]): Replaced[] {
+    const current = this.db.prepare("select value, clock from fields where item = ? and field = ?");
     const upsert = this.db.prepare(`
       insert into fields (item, field, value, clock, seq) values (?, ?, ?, ?, ?)
       on conflict (item, field) do update set value = excluded.value, clock = excluded.clock, seq = excluded.seq
     `);
     let seq = this.latestSeq();
-    let kept = 0;
+    const replaced: Replaced[] = [];
     for (const change of changes) {
       if (contradictsKept(change.item, change.field, change.value)) continue;
-      const stored = current.get(change.item, change.field) as { clock: string } | undefined;
+      const stored = current.get(change.item, change.field) as { value: string; clock: string } | undefined;
       if (stored && stored.clock >= change.clock) continue;
       seq += 1;
       upsert.run(change.item, change.field, JSON.stringify(change.value), change.clock, seq);
-      kept += 1;
+      replaced.push({ item: change.item, field: change.field, value: stored && JSON.parse(stored.value) });
     }
-    return kept;
+    return replaced;
   }
 
   private inTransaction<T>(work: () => T): T {

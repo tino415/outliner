@@ -1,4 +1,4 @@
-import { BOOKMARKS, CAPTURE_TEMPLATES, Doc, ItemId, PLUGINS, SHORTCUTS, isDescendant } from "./model";
+import { BOOKMARKS, CAPTURE_TEMPLATES, CLIENTS, Doc, ItemId, PLUGINS, SHORTCUTS, isDescendant } from "./model";
 import { typeOf } from "./nodeTypes";
 import { Place, SETTING_ROWS, SettingRow, SettingValue, rowsOf } from "./settingsHelp";
 
@@ -10,6 +10,7 @@ const isAt: Record<Place, (doc: Doc, id: ItemId) => boolean> = {
   state: (doc, id) => loggingOf(doc, doc.items[id].parent) === "moves",
   template: (doc, id) => doc.items[id].parent === CAPTURE_TEMPLATES || "capture" in doc.items[id].properties,
   bookmark: (doc, id) => doc.items[id].parent === BOOKMARKS,
+  client: (doc, id) => doc.items[id].parent === CLIENTS,
   plugin: (doc, id) => doc.items[id].parent === PLUGINS || "plugin" in doc.items[id].properties,
   keyRow: (doc, id) => isDescendant(doc, id, SHORTCUTS),
   insertList: (doc, id) => titleOf(doc, doc.items[id].parent) === "insert" && titleOf(doc, doc.items[doc.items[id].parent!]?.parent ?? null) === "_settings",

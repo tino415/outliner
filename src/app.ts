@@ -1,6 +1,6 @@
 import { bindAttachments, storedFileBytes } from "./attachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
-import { Doc, ItemId, ROOT, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, withSettingsItems, withPrivateIds } from "./model";
+import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, withSettingsItems, withPrivateIds, setReadOnlyHere } from "./model";
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
 import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
@@ -11,9 +11,11 @@ import { sidewaysDrops, sidewaysShown } from "./sideways";
 import { mapDrops, mapShown } from "./mapView";
 import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
-import { FocusRequest, flashRow, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
+import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, startSync, syncEndpoint, syncedDoc } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice } from "./syncing";
+import { knownClientList } from "./clients";
+import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep } from "./clientRules";
 import { migratedDoc } from "./migrations";
 import { enableRowSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
@@ -114,6 +116,7 @@ export function start(): void {
   window.addEventListener("focus", renderIfTheDayChanged);
   onSaveFailed((what) => toast(`Could not save the ${what}: browser storage is full. Export a backup from the menu.`));
   onOutdatedTab(() => toast("This tab runs an older version and no longer saves", { label: "Reload", run: () => location.reload() }, { stays: true }));
+  setReadOnlyHere((id) => (mayNotChangeClients(thisDevice()) && id !== SETTINGS_ITEM && isReadByTheServer(doc(), id) ? READ_ONLY_CLIENTS : null));
   void warnWhenNearlyFull(storedFileBytes, () => toast("Browser storage is over 80% full. Export a backup from the menu and free some space.", undefined, { stays: true }));
   render(null);
   markFirstItemUnderAPointer();
@@ -127,6 +130,7 @@ export function start(): void {
   onChangeHere(pluginsMayHaveChanged);
   bindCapture();
   captureFromAddress();
+  pairFromAddress();
 }
 
 /** The browser may drop the IndexedDB write started here, so what it holds is also copied to localStorage (doc/adr/0087). */
@@ -223,15 +227,40 @@ export function commitFromEventHandler(next: Doc, joining: number): number {
   return state.history.version;
 }
 
-/** Commits `next` with the ids private items need (doc/adr/0029); returns the items that were renamed. */
+/** Commits `next` with the ids private items need (doc/adr/0029); returns the items that were renamed. A step the server would refuse is not recorded (doc/adr/0129). */
 function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void): Map<ItemId, ItemId> {
   const before = doc();
+  const refusal = refusalHere(before, next);
+  if (refusal) {
+    drawRefused(refusal);
+    return new Map();
+  }
   const { doc: named, renamed } = withPrivateIds(next);
   record(named);
   saveDocSoon(named);
   changedHere(before, named, origin);
   if (renamed.has(state.zoom)) state.zoom = renamed.get(state.zoom)!;
   return renamed;
+}
+
+function refusalHere(before: Doc, after: Doc): string | null {
+  return refusalOfStep(before, after, { own: thisDevice(), list: knownClientList() });
+}
+
+/** The rows may show what was typed, and the caller may be about to say that its change is done. */
+function drawRefused(notice: string): void {
+  drawRowsAnew();
+  render(caretNow());
+  queueMicrotask(() => toast(notice));
+}
+
+/** Makes a change part of every undo step, so that no undo takes it back. */
+export function addToEveryStep(change: (step: Doc) => Doc): void {
+  const before = doc();
+  state.history.amend(change);
+  saveDocSoon(doc());
+  changedHere(before, doc(), "migration");
+  render(caretNow());
 }
 
 export type ChangeOrigin = "edit" | "history" | "event handler" | "migration";
@@ -249,12 +278,22 @@ function changedHere(before: Doc, after: Doc, origin: ChangeOrigin): void {
 
 export function undo(): void {
   const before = doc();
-  afterHistoryJump(before, state.history.undo(caretNow()));
+  const caret = state.history.undo(caretNow());
+  if (!wentBackAsRefused(before, () => state.history.redo(caretNow()))) afterHistoryJump(before, caret);
 }
 
 export function redo(): void {
   const before = doc();
-  afterHistoryJump(before, state.history.redo(caretNow()));
+  const caret = state.history.redo(caretNow());
+  if (!wentBackAsRefused(before, () => state.history.undo(caretNow()))) afterHistoryJump(before, caret);
+}
+
+function wentBackAsRefused(before: Doc, goBack: () => void): boolean {
+  const refusal = refusalHere(before, doc());
+  if (!refusal) return false;
+  goBack();
+  drawRefused(refusal);
+  return true;
 }
 
 function afterHistoryJump(before: Doc, caret: Caret | null | undefined): void {

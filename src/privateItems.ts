@@ -7,6 +7,7 @@ import { forgetPrivate, openWithNewKeys } from "./syncing";
 import { toast } from "./chrome";
 import { refusedAsReadOnly } from "./bookmarking";
 import { escape } from "./inline";
+import { NOT_PRIVATE, isReadByTheServer } from "./clientRules";
 
 /* Making items private and handling this device's keys (doc/adr/0029). */
 
@@ -67,6 +68,7 @@ interface KeyChoice extends PaletteOption {
 export function choosePrivacy(id: ItemId): void {
   if (refusedAsReadOnly([id], "properties")) return;
   const current = privateKeyOf(doc().items[id]);
+  if (!current && isReadByTheServer(doc(), id)) return toast(NOT_PRIVATE);
   openPalette<KeyChoice>({
     placeholder: "Encrypt with the key…",
     hint: "The item stays readable; its note and everything under it are encrypted when synced",
