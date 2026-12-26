@@ -9,6 +9,7 @@ vi.mock("../src/board", () => ({ shownView: () => view.shown, toggleBoard: () =>
 vi.mock("../src/sideways", () => ({ toggleSideways: () => {} }));
 vi.mock("../src/mapView", () => ({ toggleMap: () => {} }));
 vi.mock("../src/links", () => ({ copyLink: () => {}, copyLinkToPage: () => {} }));
+vi.mock("../src/logNote", () => ({ logNoteOn: () => {}, logNoteOnPage: () => {} }));
 vi.mock("../src/bookmarking", () => ({ openBookmark: () => {}, openBookmarkList: () => {}, bookmarkThisPage: () => {} }));
 vi.mock("../src/attachments", () => ({ selectShownText: () => {} }));
 vi.mock("../src/annotating", () => ({ annotateSelection: () => {} }));
@@ -131,6 +132,14 @@ describe("sequences", () => {
   it("copies a link to the item being edited, or to the page when no field has the caret", () => {
     expect(bindingForKeys("Ctrl+j y", "editor")?.name).toBe("Copy link");
     expect(bindingForKeys("Ctrl+j y", "global")?.name).toBe("Copy link");
+  });
+
+  it("logs a note on the item being edited, or on the page when no field has the caret, on both machines", () => {
+    for (const context of ["editor", "global"] as const) {
+      expect(bindingForKeys("Ctrl+j z", context, "other")?.name).toBe("Log a note…");
+      expect(bindingForKeys("Cmd+j z", context, "mac")?.name).toBe("Log a note…");
+    }
+    expect(bindingForKeys("Ctrl+j z", "selection", "other")?.name).toBe("Log a note…");
   });
 
   it("lists Copy link once after the prefix, usable with no item being edited", () => {

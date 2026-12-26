@@ -10,7 +10,7 @@ test.describe("Help", { tag: "@phone" }, () => {
     await freshOutline(page, "Garden");
     await choose(row(page, "Help").locator(".bullet"), isMobile);
     await expect(page.locator("#title")).toHaveText("Help");
-    await expect(row(page, "Logbook").locator(".note")).toHaveText("Records when an item moves from one child of a page to another, as cards move between columns");
+    await expect(row(page, "Logbook").locator(".note")).toHaveText("Records when an item moves from one child of a page to another, as cards move between columns, and the notes logged on it");
     await choose(row(page, "Logbook").locator(".bullet"), isMobile);
     await expect(childrenOf(page, "On a page")).toHaveText(["`logging: moves` log every move into one of its children"]);
     await expect(childrenOf(page, "On one of its children")).toHaveText(["`logging: nil` skip moves into this one"]);

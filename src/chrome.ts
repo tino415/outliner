@@ -8,6 +8,7 @@ import { isMac } from "./platform";
 import { $, commitAndRender, doc, redo, state, ui, undo } from "./app";
 import { EditorContext, actions, canTakeType, canInsertFromList, caretNow, editorContext, editorOf, insertFromListOn, sendToColumn } from "./editing";
 import { clearSelection, copyItems, deleteItems, endSelectionWhenSomethingTakesFocus, keepingTheMark, markFirstItem, markFirstItemUnderAPointer, markItem, markedItem, selectedRootCount, selectionActions } from "./selection";
+import { logNoteOn } from "./logNote";
 import { canShare, copyLink, copyLinkToPage, shareLink } from "./links";
 import { searchEverything, setQuery, showZoomOfNewHash, zoomTo } from "./navigation";
 import { columnViewShown, focusCaret, render, shareColumnsHeadHeight, textEditorFor, treeEditors } from "./render";
@@ -676,6 +677,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
   "collapse-inside": (c) => actions.collapseInside(c),
   "expand-inside": (c) => actions.expandInside(c),
   note: (c) => actions.toggleNote(c),
+  log: (c) => logNoteOn(c.id),
   complete: (c) => actions.complete(c),
   quote: (c) => actions.quote(c),
   query: (c) => actions.query(c),
@@ -697,7 +699,7 @@ const itemActions: Record<string, (c: EditorContext) => void> = {
   delete: (c) => actions.deleteItem(c),
 };
 
-const itemActionsThatType = new Set(["note", "move", "property", "insert"]);
+const itemActionsThatType = new Set(["note", "log", "move", "property", "insert"]);
 
 function bindItemMenu(): void {
   const menu = $("item-menu");

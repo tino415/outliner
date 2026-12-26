@@ -244,6 +244,17 @@ column skips it. The device that moves the item writes the line in the same
 change, so undo takes both back, and the CLI writes one too. Nothing is
 pruned: a line is an item to delete, and a deleted card takes its log along.
 
+"Log a note…" (Ctrl-J Z, the item menu, the palette) asks for one line and
+puts it first in the item's `Logbook:`, with `:noted:`, the time in UTC to
+the minute (doc/adr/0128). `outline log ITEM TEXT` writes the same line from
+a shell and prints its id. Any item takes one, and an item without a Logbook
+gets it. Outside an item the note goes to the page's own item, and a note on
+a mirror goes to the item it mirrors. Home, Settings and its rows, `Checks:`,
+`_settings` and their rows, Help, a mirror of a deleted item, a private item or
+an item whose Logbook is private when this device has no key for it, and
+anything inside a Logbook take none. A board draws no `Logbook:` as a column or
+a card.
+
 ## Tree view
 
 Tree in the View row of the ⋯ menu, or "Show this page as a tree" in the
@@ -651,6 +662,7 @@ outline done <id>
 outline move <id> --under Archive
 outline move <id> --after "Projects/Garden"   # beside it, under its parent
 outline show <id> --logbook           # with the Logbook: children, left out otherwise
+outline log <id> "PR opened" --note "…"   # a line with the time, first in the item's Logbook:
 outline add "Call the plumber" --before "Inbox/Pay rent"
 outline export --opml > outline.opml
 outline watch --json                  # a line per change, made anywhere, until stopped

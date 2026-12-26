@@ -1013,6 +1013,75 @@ describe("outline CLI and the logbook", () => {
   it("show leaves the Logbook out without --logbook", async () => {
     expect(await outline("show Board/Inbox:/card")).toBe("- card");
   });
+
+  const linesOf = async (item: string) => {
+    const shown = JSON.parse(await outline(`show ${item} --json --logbook`));
+    return shown.children.at(-1).children;
+  };
+
+  it("log writes the note first in the card's Logbook and prints the line's id", async () => {
+    await outline("move Board/Inbox:/card --under Board/Next:");
+    vi.setSystemTime(new Date("2026-12-25T14:03:20Z"));
+    const line = await outline('log Board/Next:/card "Waiting for finance"');
+    const lines = await linesOf("Board/Next:/card");
+    expect(lines.map((each: { text: string }) => each.text)).toEqual(["Waiting for finance", "Next:", "Inbox:"]);
+    expect(lines[0]).toMatchObject({ id: line, properties: { noted: "2026-12-25 14:03Z" } });
+    expect(JSON.parse(await outline('log Board/Next:/card "Again" --json'))).toEqual({ id: (await linesOf("Board/Next:/card"))[0].id });
+  });
+
+  it("log makes the Logbook of an item without one, last and folded", async () => {
+    await outline('add "Garden"');
+    await outline('add "Beans" --under Garden');
+    await outline('log Garden "Watered"');
+    const garden = JSON.parse(await outline("show Garden --json --logbook"));
+    expect(garden.children.map((child: { text: string }) => child.text)).toEqual(["Beans", "Logbook:"]);
+    const logbook = garden.children[1].id;
+    expect(store.changesAfter(0).filter((each) => each.item === logbook && each.field === "collapsed").at(-1)?.value).toBe(true);
+  });
+
+  it("log takes a note for the line with --note, and its text from stdin with -", async () => {
+    await outline('log Board/Inbox:/card "PR opened" --note "Waits for the review"');
+    expect((await linesOf("Board/Inbox:/card"))[0]).toMatchObject({ text: "PR opened", note: "Waits for the review" });
+    await outline("log Board/Inbox:/card -", "From stdin\n");
+    expect((await linesOf("Board/Inbox:/card"))[0].text).toBe("From stdin");
+  });
+
+  it("log refuses the top, a Settings row, a private item and a Logbook line, and writes nothing", async () => {
+    const line = await outline('log Board/Inbox:/card "Waiting"');
+    await outline('add "Journal"');
+    await outline(`note Journal "🔒private:1:personal:${"A".repeat(40)}"`);
+    const before = store.changesAfter(0).length;
+    const refusals = await Promise.all(["/", "Settings/Bookmarks", "Journal", line].map((item) => run(["log", item, "x"], env)));
+    expect(refusals).toEqual([
+      { output: "outline: that is the top of the outline, not an item", code: 1 },
+      { output: "outline: Settings and its rows take no note", code: 1 },
+      { output: "outline: Journal is private: only a device with the key personal can change what is in it", code: 1 },
+      { output: "outline: A Logbook and its lines take no note", code: 1 },
+    ]);
+    expect((await run(["log", "Board"], env)).output).toBe("outline: log needs ITEM TEXT");
+    expect((await run(["log", "Board", "x".repeat(201)], env)).output).toBe("outline: a logged note is one line of at most 200 characters, this one has 201: put the rest in --note TEXT");
+    expect((await run(["log", "Board", "one\ntwo"], env)).output).toBe("outline: a logged note is one line of at most 200 characters: put the rest in --note TEXT");
+    expect(store.changesAfter(0)).toHaveLength(before);
+  });
+
+  it("log refuses an item whose Logbook is private, and writes nothing", async () => {
+    await outline('log Board/Inbox:/card "Waiting"');
+    await outline(`note Board/Inbox:/card/Logbook: "🔒private:1:personal:${"A".repeat(40)}"`);
+    const before = store.changesAfter(0).length;
+    expect(await run(["log", "Board/Inbox:/card", "x"], env)).toEqual({ output: "outline: Logbook: is private: only a device with the key personal can change what is in it", code: 1 });
+    expect(store.changesAfter(0)).toHaveLength(before);
+  });
+
+  it("log on a mirror writes the line on the item it mirrors, and refuses a mirror of a deleted one", async () => {
+    const card = JSON.parse(await outline("show Board/Inbox:/card --json")).id;
+    const mirror = await outline('add "shown here"');
+    await outline(`set ${mirror} mirror ${card}`);
+    await outline(`log ${mirror} "Seen"`);
+    expect((await linesOf(card))[0].text).toBe("Seen");
+    expect(JSON.parse(await outline(`show ${mirror} --json --logbook`)).children ?? []).toEqual([]);
+    await outline(`rm ${card}`);
+    expect(await run(["log", mirror, "Late"], env)).toEqual({ output: "outline: A mirror of a deleted item takes no note", code: 1 });
+  });
 });
 
 describe("outline CLI and the outline's schema", () => {
