@@ -137,3 +137,4 @@ file that says so.
 128. [A note is logged as a line in the item's Logbook](0128-a-note-is-logged-as-a-line-in-the-items-logbook.md) (extends 103)
 129. [Every client has a token of its own, kept under Settings / Clients](0129-every-client-has-a-token-of-its-own.md) (supersedes part of 11, 13 and 70, amends 15)
 130. [Settings holds Navigation, where siblings says how a page shows the items beside it](0130-settings-holds-navigation.md) (extends 70, 96 and 111)
+131. [An opened page shows its own note whole](0131-an-opened-page-shows-its-own-note-whole.md) (extends 82)

@@ -506,6 +506,7 @@ function renderSearchSummary(): void {
   const results = state.results;
   const pageNamed = namesThePage(doc(), state.zoom, state.query);
   ui.searchSummary.hidden = !results && !pageNamed;
+  ui.page.classList.toggle("with-search-summary", !ui.searchSummary.hidden);
   if (pageNamed) {
     const title = doc().items[state.zoom].text || "Untitled";
     ui.searchSummary.innerHTML =
