@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressInfo } from "node:net";
 import { Server } from "node:http";
-import { createSyncServer } from "../server/app";
+import { MAX_FILE, createSyncServer } from "../server/app";
+import { SHARED as EVERYONE } from "../server/clients";
 import { Store } from "../server/store";
 import { run } from "../cli/run";
 import { MIGRATIONS, SCHEMA } from "../src/migrations";
@@ -134,65 +135,52 @@ describe("outline CLI", () => {
     expect(await outline("show TODO")).toBe("- TODO\n  :new: top\n  :completed: last\n  - newest\n  - old\n  - ~~newer~~");
   });
 
-  it("attaches a file as a last child and fetches it back by its hash", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "outline-cli-"));
-    const shot = join(folder, "glitch.png");
-    writeFileSync(shot, "not really a png");
-    await outline('add "Bug report" --note "steps"');
-    await outline('add "first" --under "Bug report"');
-    const child = await outline(`attach "Bug report" ${shot}`);
-    const shown = await outline('show "Bug report" --json').then(JSON.parse);
-    expect(child).toBe(shown.children[1].id);
-    const hash = /att:([0-9a-f]{64})/.exec(shown.children[1].text)![1];
-    expect(await outline('show "Bug report"')).toBe(`- Bug report\n  steps\n  - first\n  - ![glitch.png](att:${hash})  16 B`);
-    const copy = join(folder, "copy.png");
-    expect(await outline(`file ${hash} ${copy}`)).toBe(copy);
-    expect(readFileSync(copy, "utf8")).toBe("not really a png");
-    await expect(outline(`file ${"0".repeat(64)} ${copy}`)).rejects.toThrow(/no file/);
-    rmSync(folder, { recursive: true });
-  });
-
-  describe("an attachment child", () => {
+  describe("a file", () => {
     let folder: string;
     let child: string;
-    let hash: string;
     const mockup = "<html>".padEnd(14 * 1024, "x");
+    const files = () => store.filesFor(EVERYONE).map(({ item }) => item);
 
     beforeEach(async () => {
       folder = mkdtempSync(join(tmpdir(), "outline-cli-"));
       writeFileSync(join(folder, "mockup.html"), mockup);
       await outline('add "Todo"');
       child = await outline(`attach Todo ${join(folder, "mockup.html")}`);
-      hash = /att:([0-9a-f]{64})/.exec(await outline(`show ${child}`))![1];
     });
 
     afterEach(() => rmSync(folder, { recursive: true }));
 
-    it("shows its file's size after its title, in text, a table, JSON and find", async () => {
-      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})  14 KB`);
-      expect(await outline("show Todo --columns")).toBe(`\nTodo\n  [mockup.html](att:${hash})  14 KB`);
+    it("is attached as a last child, or the first under :new: top, named as the file", async () => {
+      await outline('add "older" --under Todo');
+      const last = await outline(`attach Todo ${join(folder, "mockup.html")}`);
+      await outline("set Todo new top");
+      const first = await outline(`attach Todo ${join(folder, "mockup.html")}`);
       const shown = JSON.parse(await outline("show Todo --json"));
-      expect(shown.children[0]).toMatchObject({ id: child, size: 14 * 1024 });
-      expect(shown.children[0].properties).toBeUndefined();
-      expect(await outline("find mockup")).toBe(`${child}  Todo / [mockup.html](att:${hash})  14 KB`);
-      expect(JSON.parse(await outline("find mockup --json"))).toEqual([{ id: child, text: `[mockup.html](att:${hash})`, path: ["Todo"], size: 14 * 1024 }]);
+      expect(shown.children.map((each: { id: string }) => each.id)).toEqual([first, child, expect.any(String), last]);
+      expect(shown.children[0]).toMatchObject({ text: "mockup.html", properties: { type: "file" } });
+      expect(files().sort()).toEqual([first, child, last].sort());
     });
 
-    it("shows no size when the server keeps no such file", async () => {
-      store.deleteFile(hash);
-      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})`);
+    it("shows its size after its name, in text, a table, JSON and find", async () => {
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](file:${child})  14 KB`);
+      expect(await outline("show Todo --columns")).toBe("\nTodo\n  mockup.html  14 KB");
+      expect(JSON.parse(await outline("show Todo --json")).children[0]).toMatchObject({ id: child, size: 14 * 1024 });
+      expect(await outline("find mockup")).toBe(`${child}  Todo / [mockup.html](file:${child})  14 KB`);
+      expect(JSON.parse(await outline("find mockup --json"))).toEqual([{ id: child, text: "mockup.html", path: ["Todo"], size: 14 * 1024 }]);
     });
 
-    it("shows the outline without sizes when the server cannot list its files", async () => {
+    it("shows no file when the server has none, and no size when it cannot say", async () => {
+      const missing = await outline('add "[gone.png](file:nowhere)"');
+      expect(await outline(`show ${missing}`)).toBe(`- [gone.png](file:${missing})  no file`);
       const real = globalThis.fetch;
       const failing = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
         String(url).endsWith("/files") ? Promise.resolve(new Response("busy", { status: 503 })) : real(url, init),
       );
-      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](att:${hash})`);
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](file:${child})`);
       failing.mockRestore();
     });
 
-    it("asks the server for sizes only when an attachment is shown", async () => {
+    it("has the server asked for sizes only when a file is shown", async () => {
       await outline('add "Plain"');
       const asked = vi.spyOn(globalThis, "fetch");
       await outline("show Plain");
@@ -219,115 +207,36 @@ describe("outline CLI", () => {
     });
 
     it("is the only item file saves", async () => {
-      await expect(outline("file Todo")).rejects.toThrow('"Todo" is not an attachment; file takes the child titled with an att: link');
-    });
-  });
-
-  it("attaches a file as the first child under an item with :new: top", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "outline-cli-"));
-    const shot = join(folder, "glitch.png");
-    writeFileSync(shot, "not really a png");
-    await outline('add "Inbox"');
-    await outline("set Inbox new top");
-    await outline('add "older" --under Inbox');
-    const child = await outline(`attach Inbox ${shot}`);
-    expect(child).toMatch(/^\w+$/);
-    expect(await outline("show Inbox")).toMatch(/^- Inbox\n {2}:new: top\n {2}- !\[glitch\.png\]\(att:[0-9a-f]{64}\)  16 B\n {2}- older$/);
-    rmSync(folder, { recursive: true });
-  });
-
-  it("lifts the attachment links of notes into children, once", async () => {
-    const link = `![glitch.png](att:${"c".repeat(64)})`;
-    await outline('add "Bug report"');
-    await outline(`note "Bug report" "steps\n${link}"`);
-    expect(await outline("lift-attachments")).toMatch(/^\w+ "Bug report"$/);
-    expect(await outline('show "Bug report"')).toBe(`- Bug report\n  steps\n  - ${link}`);
-    expect(await outline("lift-attachments")).toBe("");
-  });
-
-  describe("detach", () => {
-    let folder: string;
-    let hash: string;
-    beforeEach(async () => {
-      folder = mkdtempSync(join(tmpdir(), "outline-cli-"));
-      const shot = join(folder, "glitch.png");
-      writeFileSync(shot, "not really a png");
-      await outline('add "Bug report"');
-      await outline(`attach "Bug report" ${shot}`);
-      hash = /att:([0-9a-f]{64})/.exec(await outline('show "Bug report"'))![1];
-    });
-    afterEach(() => rmSync(folder, { recursive: true }));
-
-    it("removes the child and deletes the file", async () => {
-      expect(await outline(`detach "Bug report" ${hash}`)).toBe(`deleted ${hash}`);
-      expect(await outline('show "Bug report"')).toBe("- Bug report");
-      await expect(outline(`file ${hash} ${join(folder, "copy.png")}`)).rejects.toThrow(/no file/);
+      await expect(outline("file Todo")).rejects.toThrow('"Todo" is not a file');
     });
 
-    it("keeps the file while another item's child links it", async () => {
-      await outline('add "Duplicate"');
-      await outline(`add "[again](att:${hash})" --under Duplicate`);
-      expect(await outline(`detach "Bug report" ${hash}`)).toMatch(new RegExp(`^kept ${hash}, still linked from `));
-      expect(await outline('show "Bug report"')).toBe("- Bug report");
+    it("read back from the line or the JSON show prints is a file of its own", async () => {
+      await outline('add "Copies"');
+      await outline("add - --under Copies", await outline(`show ${child}`).then((line) => line.replace("  14 KB", "")));
+      await outline("add - --under Copies", await outline(`show ${child} --json`));
+      const [text, json] = JSON.parse(await outline("show Copies --json")).children.map((each: { id: string }) => each.id);
+      expect(files().sort()).toEqual([child, text, json].sort());
+      await outline(`rm ${child}`);
+      for (const copy of [text, json]) {
+        await outline(`file ${copy} ${join(folder, "copy.html")}`);
+        expect(readFileSync(join(folder, "copy.html"), "utf8")).toBe(mockup);
+      }
     });
 
-    it("keeps the note's other lines", async () => {
-      await outline(`note "Bug report" "see below\n![glitch.png](att:${hash})\nthanks"`);
-      await outline(`detach "Bug report" ${hash}`);
-      expect(await outline('show "Bug report"')).toBe("- Bug report\n  see below\n  thanks");
+    it("under a capture template comes with each capture, as a file of its own", async () => {
+      await outline('add "Bug" --note ":capture: Bugs"');
+      await outline(`move ${child} --under Bug`);
+      await outline('capture "It broke" --template Bug');
+      const copy = JSON.parse(await outline("show Bugs --json")).children.find((each: { text: string }) => each.text === "mockup.html");
+      expect(copy).toMatchObject({ text: "mockup.html", size: 14 * 1024 });
+      expect(copy.id).not.toBe(child);
     });
 
-    it("takes out every link to the file, also inline in a line of text", async () => {
-      await outline(`note "Bug report" "see ![a](att:${hash}) here\n[b](att:${hash})"`);
-      await outline(`detach "Bug report" ${hash}`);
-      expect(await outline('show "Bug report"')).toBe("- Bug report\n  see  here");
-    });
-
-    it("keeps the file while another item links it", async () => {
-      await outline('add "Duplicate"');
-      await outline(`note Duplicate "[again](att:${hash})"`);
-      const kept = await outline(`detach "Bug report" ${hash}`);
-      expect(kept).toMatch(new RegExp(`^kept ${hash}, still linked from \\w+ "Duplicate"$`));
-      expect(await outline('show "Bug report"')).toBe("- Bug report");
-      expect(await outline(`file ${hash} ${join(folder, "copy.png")}`)).toBe(join(folder, "copy.png"));
-    });
-
-    it("keeps the file while another item links it in its text", async () => {
-      await outline(`add "![again](att:${hash})"`);
-      expect(await outline(`detach "Bug report" ${hash}`)).toMatch(new RegExp(`^kept ${hash}, still linked from `));
-    });
-
-    it("deletes the file of a link already taken out by hand", async () => {
-      await outline(`rm ${(await outline('show "Bug report" --json').then(JSON.parse)).children[0].id}`);
-      expect(await outline(`detach ${hash}`)).toBe(`deleted ${hash}`);
-      await expect(outline(`file ${hash} ${join(folder, "copy.png")}`)).rejects.toThrow(/no file/);
-    });
-
-    it("refuses a bare hash that a note still links", async () => {
-      expect(await outline(`detach ${hash}`)).toMatch(/^kept /);
-      expect(await outline(`file ${hash} ${join(folder, "copy.png")}`)).toBe(join(folder, "copy.png"));
-    });
-
-    it("says when the server has no such file", async () => {
-      await expect(outline(`detach ${"0".repeat(64)}`)).rejects.toThrow(`no file ${"0".repeat(64)} on the server`);
-    });
-
-    it("refuses an item that does not link the file, and a hash that is not one", async () => {
-      await outline('add "Other"');
-      await expect(outline(`detach Other ${hash}`)).rejects.toThrow(/has no link/);
-      await expect(outline("detach Other abc")).rejects.toThrow(/64 letters/);
-    });
-
-    it("deletes anyway and counts the private items it could not read", async () => {
-      await outline('add "Journal"');
-      await outline(`note Journal "🔒private:1:personal:${"A".repeat(40)}"`);
-      expect(await outline(`detach "Bug report" ${hash}`)).toBe(`deleted ${hash}\n1 private items were not checked for a link to it`);
-    });
-
-    it("refuses a private item", async () => {
-      await outline('add "Journal"');
-      await outline(`note Journal "🔒private:1:personal:${"A".repeat(40)}"`);
-      await expect(outline(`detach Journal ${hash}`)).rejects.toThrow(/Journal is private/);
+    it("the server refuses takes its child away again", async () => {
+      writeFileSync(join(folder, "big.bin"), new Uint8Array(MAX_FILE + 1));
+      await expect(outline(`attach Todo ${join(folder, "big.bin")}`)).rejects.toThrow("files are limited to 10 MB");
+      expect(await outline("show Todo")).toBe(`- Todo\n  - [mockup.html](file:${child})  14 KB`);
+      expect(files()).toEqual([child]);
     });
   });
 
@@ -515,9 +424,9 @@ describe("outline CLI", () => {
       expect(await outlineWithoutBookmarks("show")).toBe("- Card");
     });
 
-    it("lets a note hold code fences and attachment links", async () => {
+    it("lets a note hold code fences", async () => {
       const id = await outline("add Card");
-      const note = "Run it:\n```\n- not a list\n# not a heading\n```\n![shot.png](att:" + "a".repeat(64) + ")";
+      const note = "Run it:\n```\n- not a list\n# not a heading\n```";
       await outline(`note ${id} -`, note);
       expect(JSON.parse(await outline(`show ${id} --json`)).note).toBe(note);
     });
@@ -1257,18 +1166,18 @@ describe("the CLI as a client its row limits", () => {
     expect(store.latestSeq()).toBe(seq);
   });
 
-  it("unlinks a file it may not delete, and is told in words that it may not send one", async () => {
+  it("attaches a file only where it may write, and a refused attach leaves the server's files as they were", async () => {
     const only = await rule("Only", garden);
     const path = join(mkdtempSync(join(tmpdir(), "outline-limited-")), "roses.txt");
     writeFileSync(path, "red");
     const child = (await asLimited(`attach Projects/Garden ${path}`)).output;
-    const hash = store.files()[0].hash;
-    expect(await asLimited(`detach Projects/Garden ${hash}`)).toEqual({ output: `unlinked ${hash}; the file stays on the server, since a client with a limit deletes none`, code: 0 });
-    expect(await outline("show Projects/Garden --ids")).not.toContain(child);
-    expect(store.files()).toHaveLength(1);
+    const files = store.filesFor(EVERYONE);
+    expect(files).toEqual([{ item: child, size: 3, type: "text/plain" }]);
+    expect(await asLimited(`attach Projects ${path}`)).toEqual({ output: 'outline: refused, outside what "Agents on dev" reaches: Projects, roses.txt', code: 1 });
     await outline(`rm ${only}`);
     await outline(`set ${row} access read`);
     expect(await asLimited(`attach Projects/Garden ${path}`)).toEqual({ output: 'outline: refused, "Agents on dev" only reads', code: 1 });
+    expect(store.filesFor(EVERYONE)).toEqual(files);
     rmSync(dirname(path), { recursive: true });
   });
 

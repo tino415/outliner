@@ -90,6 +90,11 @@ export function docIsAtSchema(schema: number): void {
   schemaOfDoc = schema;
 }
 
+/** Whether a sync has yet to bring this outline to the schema this version writes. */
+export function isDocBehind(): boolean {
+  return schemaOfDoc < SCHEMA;
+}
+
 /** Starts writing at once, since a write begun while the page unloads may be dropped; edits made during a write are written together after it. */
 export function saveDocSoon(doc: Doc): void {
   unsavedDoc = doc;

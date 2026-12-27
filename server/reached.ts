@@ -1,5 +1,4 @@
 import { CLIENTS, ItemId, ROOT } from "../src/model";
-import { linkedHashes } from "../src/attachmentLinks";
 import { EVERYTHING, NamedReach, Reach, named, reaches } from "../src/sync/reach";
 import { Change, Field, FieldValue, Replica, effectiveParents } from "../src/sync/replica";
 
@@ -62,7 +61,6 @@ export class Snapshot {
 export class Reached {
   private reach: Reach;
   private items?: ItemId[];
-  private files?: Set<string>;
 
   constructor(
     private outline: Snapshot,
@@ -82,12 +80,6 @@ export class Reached {
   /** Every field of what is reached, and of the items on the path above it only what names and places them. */
   changes(): Change[] {
     return [...this.reachedItems().flatMap((item) => this.outline.changesOf(item)), ...this.pathItems().flatMap((item) => this.outline.changesOf(item, PATH_FIELDS))];
-  }
-
-  /** Whether an item reached, or the name of one on the path above it, links the file. */
-  linksFile(hash: string): boolean {
-    this.files ??= new Set([...this.reachedItems().flatMap((item) => this.linksIn(item, "text", "note")), ...this.pathItems().flatMap((item) => this.linksIn(item, "text"))]);
-    return this.files.has(hash);
   }
 
   /** The items of a batch that keep the client from sending it, `next` being the outline as the batch leaves it. */
@@ -126,9 +118,5 @@ export class Reached {
       for (let above = this.outline.parentOf(item); above !== undefined && !reached.has(above) && !path.has(above); above = this.outline.parentOf(above)) path.add(above);
     }
     return [...path];
-  }
-
-  private linksIn(item: ItemId, ...fields: Field[]): string[] {
-    return fields.flatMap((field) => linkedHashes(String(this.outline.read(item, field) ?? "")));
   }
 }

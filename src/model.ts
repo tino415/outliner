@@ -1,8 +1,8 @@
 import { isOutsideCode, isSealed, privateKeyInNote, propertyKey, sealedKeyOf, splitPropertyLines } from "./notes";
-import { tagsWritten, takeTags } from "./inline";
-import { attachmentTitle, showsInPlace } from "./attachmentTitle";
+import { tagsWritten, takeTags, takeTagsAfterName } from "./inline";
+import { fileOf, showsInPlace } from "./fileItems";
 import { codeNodeOf } from "./codeNodes";
-import { isCodeNode } from "./nodeTypes";
+import { isCodeNode, isFileItem } from "./nodeTypes";
 import { HELP_SECTIONS, Line as HelpLine, PLACE_NAMES, SETTING_KEYS, SETTING_ROWS, rowLines } from "./settingsHelp";
 import { compareShortcutRows, defaultShortcutRows, hasDefaultShortcutNote, isDefaultShortcutRow, isUnderShortcuts, shortcutNote, topDefaultRows } from "./keyTree";
 
@@ -19,6 +19,16 @@ export interface Item {
   collapsed: boolean;
   completed: boolean;
   updated: number;
+  /** On a file item just made as a copy, until `takeFileCopies`: where its bytes come from. Never stored, sent or exported. */
+  fileFrom?: FileSource;
+}
+
+/** Another item's file, or one stored by its SHA-256 before files were items (doc/adr/0133). */
+export type FileSource = { item: ItemId } | { hash: string };
+
+export interface FileCopy {
+  to: ItemId;
+  from: FileSource;
 }
 
 export interface Doc {
@@ -757,7 +767,19 @@ function renameItems(doc: Doc, renamed: Map<ItemId, ItemId>): Doc {
   const items: Record<ItemId, Item> = {};
   for (const item of Object.values(doc.items)) {
     const id = newName(item.id)!;
-    items[id] = { ...item, id, parent: newName(item.parent), children: item.children.map((child) => newName(child)!), text: linksRenamed(item.text, renamed), note: linksRenamed(item.note, renamed) };
+    items[id] = { ...(id === item.id ? item : copyOf(item)), id, parent: newName(item.parent), children: item.children.map((child) => newName(child)!), text: linksRenamed(item.text, renamed), note: linksRenamed(item.note, renamed) };
+  }
+  return { items };
+}
+
+/** The items of `renamed` with the links between them following their new ids. */
+export function withLinksRenamed(doc: Doc, renamed: Map<ItemId, ItemId>): Doc {
+  const items = { ...doc.items };
+  for (const id of renamed.values()) {
+    const { text, note, properties } = items[id];
+    if (![text, note, ...Object.values(properties)].some((written) => written.includes("[[id:"))) continue;
+    const following = Object.fromEntries(Object.entries(properties).map(([key, value]) => [key, linksRenamed(value, renamed)]));
+    items[id] = { ...items[id], text: linksRenamed(text, renamed), note: linksRenamed(note, renamed), properties: following };
   }
   return { items };
 }
@@ -969,7 +991,7 @@ export function liftTags(doc: Doc, ids: ItemId[] = Object.keys(doc.items)): Doc 
   const lifted = ids.flatMap((id) => {
     const item = doc.items[id];
     if (!item || isReadOnly(id, "properties") || sealedKeyOf(item.note)) return [];
-    const fromTitle = isReadOnly(id, "title") ? { rest: item.text, tags: [] } : takeTags(item.text);
+    const fromTitle = isReadOnly(id, "title") ? { rest: item.text, tags: [] } : isFileItem(item) ? takeTagsAfterName(item.text) : takeTags(item.text);
     const title = fromTitle.rest === "" ? { rest: item.text, tags: [] } : fromTitle;
     const fromNote = isReadOnly(id, "note") || isCodeNode(item) ? { note: item.note, tags: [] } : takeTagsFromNote(item.note);
     const taken = [...title.tags, ...fromNote.tags];
@@ -1028,9 +1050,9 @@ export function setCollapsed(doc: Doc, id: ItemId, collapsed: boolean): Doc {
   });
 }
 
-/** Items that fold: those with children, a picture or a video attached as a child, which folds to its file name (doc/adr/0072), and a code node (doc/adr/0093). */
+/** Items that fold: those with children, a picture or a video, which folds to its file name (doc/adr/0072), and a code node (doc/adr/0093). */
 export function isFoldable(item: Item): boolean {
-  return item.children.length > 0 || showsInPlace(attachmentTitle(item.text)) || codeNodeOf(item) !== null;
+  return item.children.length > 0 || showsInPlace(fileOf(item)) || codeNodeOf(item) !== null;
 }
 
 export function setCollapsedEverywhere(doc: Doc, top: ItemId, collapsed: boolean): Doc {
@@ -1075,7 +1097,7 @@ export function appendChild(doc: Doc, parent: ItemId, text = ""): { doc: Doc; id
   return insertChild(doc, parent, doc.items[parent].children.length, text);
 }
 
-export function setFlags(doc: Doc, id: ItemId, flags: Partial<Pick<Item, "collapsed" | "completed" | "note" | "properties">>): Doc {
+export function setFlags(doc: Doc, id: ItemId, flags: Partial<Pick<Item, "collapsed" | "completed" | "note" | "properties" | "fileFrom">>): Doc {
   const changes: [keyof typeof flags, Part][] = [["completed", "completed"], ["note", "note"], ["properties", "properties"]];
   if (changes.some(([flag, part]) => flag in flags && isReadOnly(id, part))) return doc;
   return edit(doc, (d) => {
@@ -1194,6 +1216,27 @@ export function duplicate(doc: Doc, id: ItemId): { doc: Doc; id: ItemId } {
   return copyUnder(doc, id, parent, indexInParent(doc, id) + 1);
 }
 
+// ---- the files of copied items (doc/adr/0133) ---------------------------------------------
+
+function copyOf(item: Item): Item {
+  return { ...item, ...fileOfCopy(item) };
+}
+
+/** What a copy of `original` says of its file: that its bytes are the original's. */
+function fileOfCopy(original: Item): Pick<Item, "fileFrom"> {
+  if (original.fileFrom) return { fileFrom: original.fileFrom };
+  return isFileItem(original) ? { fileFrom: { item: original.id } } : {};
+}
+
+/** The outline as it is kept, and the files its new items need copied. */
+export function takeFileCopies(doc: Doc): { doc: Doc; copies: FileCopy[] } {
+  const made = Object.values(doc.items).filter((item) => item.fileFrom);
+  if (made.length === 0) return { doc, copies: [] };
+  const items = { ...doc.items };
+  for (const { fileFrom: _from, ...kept } of made) items[kept.id] = kept;
+  return { doc: { items }, copies: made.map(({ id, fileFrom }) => ({ to: id, from: fileFrom! })) };
+}
+
 /** A copy of `source` and everything under it at `index` among `parent`'s children, leaving out the items `leftOut` names; refused, it answers with `parent`. */
 export function copyUnder(doc: Doc, source: ItemId, parent: ItemId, index: number, leftOut: (item: Item) => boolean = () => false): { doc: Doc; id: ItemId } {
   if (isReadOnly(parent, "children")) return { doc, id: parent };
@@ -1202,7 +1245,7 @@ export function copyUnder(doc: Doc, source: ItemId, parent: ItemId, index: numbe
     const copy = (sourceId: ItemId, parent: ItemId, index: number): ItemId => {
       const original = d.read(sourceId);
       const created = d.create(parent, index, original.text);
-      Object.assign(created, { note: original.note, properties: original.properties, completed: original.completed, collapsed: original.collapsed });
+      Object.assign(created, { note: original.note, properties: original.properties, completed: original.completed, collapsed: original.collapsed, ...fileOfCopy(original) });
       original.children.filter((child) => !leftOut(d.read(child))).forEach((child, i) => copy(child, created.id, i));
       return created.id;
     };
@@ -1223,6 +1266,7 @@ export function copyChildren(doc: Doc, from: ItemId, to: ItemId, rewrite: (text:
         properties: Object.fromEntries(Object.entries(source.properties).map(([key, value]) => [key, rewrite(value)])),
         completed: source.completed,
         collapsed: source.collapsed,
+        ...fileOfCopy(source),
       });
       source.children.forEach((child) => copy(child, created.id));
     };
@@ -1237,7 +1281,7 @@ export function appendOutline(doc: Doc, source: Doc, title: string): { doc: Doc;
     const copy = (sourceId: ItemId, parent: ItemId, index: number) => {
       const original = source.items[sourceId];
       const created = d.create(parent, index, original.text);
-      Object.assign(created, { note: original.note, properties: original.properties ?? {}, completed: original.completed, collapsed: original.collapsed });
+      Object.assign(created, { note: original.note, properties: original.properties ?? {}, completed: original.completed, collapsed: original.collapsed, ...fileOfCopy(original) });
       original.children.forEach((child, i) => copy(child, created.id, i));
     };
     const holder = d.create(ROOT, d.read(ROOT).children.length, title);

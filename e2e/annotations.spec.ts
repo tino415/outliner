@@ -1,5 +1,5 @@
 import { Page, expect } from "@playwright/test";
-import { FileContent, hashOf, openWithFiles, test } from "./attached-files";
+import { FileContent, fileRow, openWithFiles, test } from "./attached-files";
 import { choose, storedValue } from "./helpers";
 
 const PLAN = `# Plan: sync conflicts
@@ -29,7 +29,7 @@ const strip = (page: Page) => page.locator(".annotation-strip");
 const shownView = (page: Page) => page.locator(".viewer-markdown:not([hidden]), .viewer-text:not([hidden])");
 
 async function openFile(page: Page, name: string, content: FileContent, isMobile: boolean): Promise<void> {
-  await openWithFiles(page, `report\n  [${name}](att:${hashOf(content)})`, [content]);
+  await openWithFiles(page, `report\n  ${fileRow(name)}`, { [name]: content });
   await reopen(page, name, isMobile);
 }
 
@@ -225,7 +225,7 @@ test("Ctrl or Cmd J then E starts a comment on the selected words, and Enter kee
 
 test("Ctrl or Cmd J then E in a file that takes no comments says where it works", async ({ page }) => {
   const picture = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
-  await openWithFiles(page, `report\n  ![dot.png](att:${hashOf(picture)})`, [picture]);
+  await openWithFiles(page, `report\n  ${fileRow("dot.png")}`, { "dot.png": picture });
   await page.locator(".item.attachment .att-image").dispatchEvent("click");
   await expect(page.locator(".viewer img")).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+j");

@@ -21,7 +21,7 @@ const USE_NOTED_EVERY_MS = 60 * 1000;
 
 export class Refusal extends Error {
   constructor(
-    readonly status: 401 | 403 | 404 | 409,
+    readonly status: 401 | 403 | 404 | 405 | 409,
     message: string,
     readonly items?: ItemId[],
   ) {

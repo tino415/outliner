@@ -1,6 +1,6 @@
 import { Page, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { FileContent, hashOf, openWithFiles, test } from "./attached-files";
+import { FileContent, fileRow, openWithFiles, test } from "./attached-files";
 
 const MARKUP = `<b>bold</b> & <script>window.ran = 1</script>\nsecond line`;
 const CRLF = "one\r\ntwo\r\n";
@@ -9,12 +9,11 @@ const WITH_NUL = "before\0after";
 const LARGEST_SHOWN = "a".repeat(1_000_000);
 const TOO_LARGE = "a".repeat(1_000_001);
 
-const childOf = (name: string, content: FileContent) => `[${name}](att:${hashOf(content)})`;
 const label = (page: Page, name: string) => page.locator(".item.attachment .att-label", { hasText: name });
 const shown = (page: Page) => page.locator(".viewer-text");
 
 async function openText(page: Page, name: string, content: FileContent): Promise<void> {
-  await openWithFiles(page, `report\n  ${childOf(name, content)}`, [content]);
+  await openWithFiles(page, `report\n  ${fileRow(name)}`, { [name]: content });
   await label(page, name).click();
   await expect(shown(page)).toBeVisible();
 }
@@ -66,17 +65,17 @@ test.describe("an attached text file", { tag: "@keys" }, () => {
   });
 
   test("a file that is not UTF-8 downloads and opens no viewer", async ({ page }) => {
-    await openWithFiles(page, `report\n  ${childOf("latin.txt", NOT_UTF8)}`, [NOT_UTF8]);
+    await openWithFiles(page, `report\n  ${fileRow("latin.txt")}`, { "latin.txt": NOT_UTF8 });
     await expectDownloadOnClick(page, "latin.txt");
   });
 
   test("a text file with a NUL character downloads and opens no viewer", async ({ page }) => {
-    await openWithFiles(page, `report\n  ${childOf("nul.txt", WITH_NUL)}`, [WITH_NUL]);
+    await openWithFiles(page, `report\n  ${fileRow("nul.txt")}`, { "nul.txt": WITH_NUL });
     await expectDownloadOnClick(page, "nul.txt");
   });
 
   test("a text file of 1,000,000 bytes opens and one of 1,000,001 downloads", async ({ page }) => {
-    await openWithFiles(page, `report\n  ${childOf("largest.txt", LARGEST_SHOWN)}\n  ${childOf("too-large.txt", TOO_LARGE)}`, [LARGEST_SHOWN, TOO_LARGE]);
+    await openWithFiles(page, `report\n  ${fileRow("largest.txt")}\n  ${fileRow("too-large.txt")}`, { "largest.txt": LARGEST_SHOWN, "too-large.txt": TOO_LARGE });
     await label(page, "largest.txt").click();
     await expect(shown(page)).toBeVisible();
     expect(await shown(page).evaluate((pre) => pre.textContent!.length)).toBe(1_000_000);
@@ -117,7 +116,7 @@ test.describe("an attached text file", { tag: "@keys" }, () => {
   ] as const) {
     test(`${way} while the file is read opens no viewer`, async ({ page }) => {
       await holdBlobReads(page);
-      await openWithFiles(page, `report\n  ${childOf("notes.txt", MARKUP)}`, [MARKUP]);
+      await openWithFiles(page, `report\n  ${fileRow("notes.txt")}`, { "notes.txt": MARKUP });
       await label(page, "notes.txt").click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { readsWaiting: number }).readsWaiting)).toBeGreaterThan(0);
       await interrupt(page);
@@ -191,14 +190,6 @@ test.describe("an attached text file", { tag: "@keys" }, () => {
     expect((await download).suggestedFilename()).toBe("lines.txt");
     expect(readFileSync(await (await download).path()).toString()).toBe(CRLF);
   });
-
-  test("a link to it written in a note downloads it and opens no viewer", async ({ page }) => {
-    await openWithFiles(page, `report | see ${childOf("notes.txt", MARKUP)}`, [MARKUP]);
-    const download = page.waitForEvent("download");
-    await page.locator(".note .att-label").click();
-    expect((await download).suggestedFilename()).toBe("notes.txt");
-    await expect(page.locator(".viewer")).toHaveCount(0);
-  });
 });
 
 const RELEASE_NOTES = [
@@ -225,7 +216,7 @@ const rendered = (page: Page) => page.locator(".viewer-markdown");
 const sourceSwitch = (page: Page) => page.locator(".viewer-source");
 
 async function openMarkdown(page: Page, name = "release-notes.md"): Promise<void> {
-  await openWithFiles(page, `report\n  ${childOf(name, RELEASE_NOTES)}`, [RELEASE_NOTES]);
+  await openWithFiles(page, `report\n  ${fileRow(name)}`, { [name]: RELEASE_NOTES });
   await label(page, name).click();
   await expect(rendered(page)).toBeVisible();
 }
@@ -309,7 +300,7 @@ test.describe("an attached markdown file", { tag: "@keys" }, () => {
 
   test("a mermaid block draws its diagram, and a mistake keeps the code with Mermaid's message", async ({ page }) => {
     const flows = ["# Flows", "", "```mermaid", "graph TD", "  A --> Charlie", "```", "", "```mermaid", "graph TD", "  A -->", "```"].join("\n");
-    await openWithFiles(page, `report\n  ${childOf("flows.md", flows)}`, [flows]);
+    await openWithFiles(page, `report\n  ${fileRow("flows.md")}`, { "flows.md": flows });
     await label(page, "flows.md").click();
     const [drawn, mistaken] = [rendered(page).locator(".drawable").first(), rendered(page).locator(".drawable").last()];
     await expect(drawn.locator(".diagram svg")).toContainText("Charlie");

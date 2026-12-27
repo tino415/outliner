@@ -1221,7 +1221,7 @@ test.describe("an attachment on a board", { tag: "@phone" }, () => {
   });
 
   test("a file among a card's children has the 📎 bullet and no toggle", async ({ page }) => {
-    await freshOutline(page, `Project | :view: board\n  To do\n    glitch\n      [notes.txt](att:${"0".repeat(64)})`);
+    await freshOutline(page, `Project | :view: board\n  To do\n    glitch\n      notes.txt | :type: file`);
     await row(page, "Project").locator(".bullet").click();
     const file = page.locator(".board-child.attachment");
     await expect(file.locator(":scope > .row .clip")).toHaveText("📎");
@@ -1229,7 +1229,7 @@ test.describe("an attachment on a board", { tag: "@phone" }, () => {
   });
 
   test("a picture card with a child folds the picture and the child together with Mod+ArrowUp", async ({ page }) => {
-    await freshOutline(page, `Project | :view: board\n  To do\n    ![shot.png](att:${"0".repeat(64)})\n      step`);
+    await freshOutline(page, `Project | :view: board\n  To do\n    shot.png | :type: file\n      step`);
     await row(page, "Project").locator(".bullet").click();
     const picture = page.locator(".board-card.attachment");
     await expect(picture.locator(".board-child")).toHaveCount(1);

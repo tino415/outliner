@@ -1,5 +1,5 @@
 import { Doc, ItemId, ViewFilter, indexInParent, insertChild, isBlank, setItemProperty, shownChildren } from "./model";
-import { escape, renderItemText } from "./inline";
+import { escape, renderTextOf } from "./inline";
 import { pathOf } from "./search";
 
 /*
@@ -32,7 +32,7 @@ export function mirrorHere(doc: Doc, at: ItemId, target: ItemId): { doc: Doc; id
 
 export function mirrorTextHtml(doc: Doc, id: ItemId): string {
   const target = liveMirrorTarget(doc, id);
-  const shown = target ? renderItemText(doc.items[target].text) : "gone";
+  const shown = target ? renderTextOf(doc.items[target]) : "gone";
   return (
     `<div class="text mirror-text${target ? "" : " gone"}" tabindex="-1" contenteditable="false" data-id="${escape(id)}"` +
     `${target ? ` data-target="${escape(target)}" title="${escape(pathTo(doc, target))}"` : ` title="The mirrored item was deleted"`}>${shown}</div>`
@@ -60,7 +60,7 @@ function childHtml(doc: Doc, id: ItemId, filter: ViewFilter): string {
   const item = doc.items[id];
   const target = mirrorTargetOf(doc, id);
   const shownId = target ? liveMirrorTarget(doc, id) : id;
-  const text = shownId ? renderItemText(doc.items[shownId].text) : "gone";
+  const text = shownId ? renderTextOf(doc.items[shownId]) : "gone";
   const bullet = shownId
     ? `<a class="mirror-bullet${target ? " hollow" : ""}" href="#/${encodeURIComponent(shownId)}" tabindex="-1" title="${escape(pathTo(doc, shownId))}"><span class="dot"></span></a>`
     : `<span class="mirror-bullet hollow"><span class="dot"></span></span>`;

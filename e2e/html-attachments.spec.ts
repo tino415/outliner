@@ -1,6 +1,6 @@
 import { Page, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { hashOf as hashOfContent, openWithFiles, test } from "./attached-files";
+import { fileRow, openWithFiles, test } from "./attached-files";
 
 const LEAK = "http://127.0.0.1:5189/leak";
 
@@ -33,16 +33,10 @@ const pages = {
 
 type PageName = keyof typeof pages;
 
-const hashOf = (name: PageName) => hashOfContent(pages[name]);
-const childOf = (name: PageName) => `[${name}.html](att:${hashOf(name)})`;
 const frame = (page: Page) => page.frameLocator(".viewer-frame");
 
-async function openWithPages(page: Page, outline: string): Promise<void> {
-  await openWithFiles(page, outline, Object.values(pages));
-}
-
 async function openPage(page: Page, name: PageName): Promise<void> {
-  await openWithPages(page, `report\n  ${childOf(name)}`);
+  await openWithFiles(page, `report\n  ${fileRow(`${name}.html`)}`, { [`${name}.html`]: pages[name] });
   await page.locator(".item.attachment .att-label").click();
   await expect(page.locator(".viewer-frame")).toBeVisible();
 }
@@ -126,13 +120,5 @@ test.describe("an attached html page", { tag: "@keys" }, () => {
     await page.locator(".viewer-download").click();
     expect((await download).suggestedFilename()).toBe("word.html");
     expect(readFileSync(await (await download).path()).toString()).toBe(pages.word);
-  });
-
-  test("a link to it written in a note downloads it and opens no viewer", async ({ page }) => {
-    await openWithPages(page, `report | see ${childOf("word")}`);
-    const download = page.waitForEvent("download");
-    await page.locator(".note .att-label").click();
-    expect((await download).suggestedFilename()).toBe("word.html");
-    await expect(page.locator(".viewer")).toHaveCount(0);
   });
 });

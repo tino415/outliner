@@ -1,6 +1,7 @@
-import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
-import { sizeText } from "./attachmentLinks";
-import { fileSizeOf } from "./fileSizes";
+import { FileItem, fileOf, NO_FILE, showsInPlace, sizeText } from "./fileItems";
+import { isBeingCopied, isMissingHere, isWaitingToUpload } from "./deviceFiles";
+import { fileSizeOf, isMissingOnServer } from "./fileSizes";
+import { isSyncing } from "./syncing";
 import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
@@ -10,7 +11,7 @@ import { problemInClientRow } from "./clientRules";
 import { refusalOfShortcutRow } from "./keyTree";
 import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
-import { escape, itemLabel, renderCode, renderInline, renderItemText, renderNote, shortLabel } from "./inline";
+import { escape, itemLabel, renderCode, renderInline, renderNote, renderTextOf, shortLabel } from "./inline";
 import { NODE_TYPES, NodeType, typeOf } from "./nodeTypes";
 import { CodeNode, lineCountLabel, shownLanguage } from "./codeNodes";
 import { codeShownFor, noteEditorHtml, shownNote } from "./noteEditor";
@@ -114,21 +115,21 @@ let titleHtml: string | null = null;
 
 function renderTitle(item: Item): void {
   if (document.activeElement !== ui.title) {
-    if (renderItemText(item.text) !== titleHtml || ui.title.querySelector(UNLOADED_PREVIEW)) drawTitle(item);
+    if (renderTextOf(item) !== titleHtml || ui.title.querySelector(UNLOADED_PREVIEW)) drawTitle(item);
     return;
   }
   titleHtml = null;
   markVideoTitle(item);
-  if (ui.title.textContent !== item.text) ui.title.innerHTML = renderItemText(item.text);
+  if (ui.title.textContent !== item.text) ui.title.innerHTML = renderTextOf(item);
 }
 
 export function drawTitle(item: Item): void {
   markVideoTitle(item);
-  ui.title.innerHTML = titleHtml = renderItemText(item.text);
+  ui.title.innerHTML = titleHtml = renderTextOf(item);
 }
 
 function markVideoTitle(item: Item): void {
-  ui.title.classList.toggle("video-child", attachmentTitle(item.text)?.video === true);
+  ui.title.classList.toggle("video-child", fileOf(item)?.video === true);
 }
 
 let titleStateShown = "";
@@ -345,8 +346,8 @@ function renderItem(id: ItemId): HTMLLIElement {
   const cut = hasChildren && !mapDrawsChildrenOf(id);
   const expanded = hasChildren && !cut && (state.results ? children.length > 0 : !item.collapsed);
   const inside = cut ? children.length : 0;
-  const attachment = attachmentTitle(item.text);
-  const foldedPicture = showsInPlace(attachment) && item.collapsed;
+  const file = fileOf(item);
+  const foldedPicture = showsInPlace(file) && item.collapsed;
   const noteOpen = item.note !== "" || state.openNotes.has(id);
   const cells = cellsOf(id);
   const results = ownFormulaResults(id);
@@ -358,16 +359,16 @@ function renderItem(id: ItemId): HTMLLIElement {
   const breaking = problemsOfItem(doc(), id);
   const rowProblem = problemInCheckRow(doc(), id) || refusalOfShortcutRow(doc(), id) || problemInClientRow(doc(), id);
   const clientLine = mirror === null ? clientLineHtml(id) : "";
-  const sizeLabel = mirror === null ? attachmentSizeLabel(attachment) : "";
+  const sizeLabel = mirror === null ? fileLabel(file) : "";
   const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""} ${clientLine}`;
 
   let rendered = renderedRows.get(id);
   if (!rendered || rendered.item !== item || rendered.state !== displayState || rendered.noteOpen !== noteOpen) {
     const li = rendered?.li ?? createItemElement(id);
     li.querySelector(":scope > .row")?.remove();
-    const foldsAlone = (showsInPlace(attachment) || code !== null) && !hasChildren;
+    const foldsAlone = (showsInPlace(file) || code !== null) && !hasChildren;
     const toggleOpen = foldsAlone ? !item.collapsed : expanded;
-    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, attachment !== null, sizeLabel, code !== null, type, clientLine) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
+    const row = mirror === null ? createRow(item, toggleOpen, noteOpen, cells, results, foldedCount, breaking, rowProblem, sizeLabel, code !== null, type, clientLine) : createMirrorRow(item, expanded, noteOpen, cells, mirror);
     if (inside) row.insertAdjacentHTML("beforeend", mapInsideLink(id, inside));
     li.prepend(row);
     rendered = { item, state: displayState, noteOpen, li };
@@ -384,16 +385,15 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("has-children", hasChildren);
   li.classList.toggle("folded", hasChildren && !expanded && !cut);
   li.classList.toggle("cut", cut);
-  li.classList.toggle("attachment", mirror === null && attachment !== null);
-  li.classList.toggle("image-child", mirror === null && attachment?.image === true);
-  li.classList.toggle("video-child", mirror === null && attachment?.video === true);
+  li.classList.toggle("image-child", mirror === null && file?.image === true);
+  li.classList.toggle("video-child", mirror === null && file?.video === true);
   li.classList.toggle("picture-folded", mirror === null && foldedPicture);
   li.classList.toggle("code-node", code !== null);
   li.classList.toggle("code-folded", foldedCode);
   for (const each of NODE_TYPES) li.classList.toggle(each.rowClass, each === type);
   li.classList.toggle("match", Boolean(state.results?.matches.has(id)));
   if (hasChildren) li.setAttribute("aria-expanded", String(expanded));
-  else if (showsInPlace(attachment)) li.setAttribute("aria-expanded", String(!foldedPicture));
+  else if (showsInPlace(file)) li.setAttribute("aria-expanded", String(!foldedPicture));
   else if (code) li.setAttribute("aria-expanded", String(!foldedCode));
   else li.removeAttribute("aria-expanded");
 
@@ -423,9 +423,14 @@ function foldedCountLabel(item: Item, shown: ItemId[]): string {
   return sidewaysShown() || mapShown() ? String(shown.length) : countLabel(doc(), item.children.filter((child) => !isLogbookItem(doc().items[child])));
 }
 
-function attachmentSizeLabel(attachment: AttachmentTitle | null): string {
-  const size = attachment ? fileSizeOf(attachment.hash) : undefined;
-  return size === undefined ? "" : sizeText(size);
+/** The size of the file, or why the row has none to show. */
+function fileLabel(file: FileItem | null): string {
+  if (!file) return "";
+  if (!isSyncing()) return isMissingHere(file.id) ? NO_FILE : "";
+  if (isWaitingToUpload(file.id)) return "waiting to upload";
+  const size = fileSizeOf(file.id);
+  if (size !== undefined) return sizeText(size);
+  return isMissingOnServer(file.id) && isMissingHere(file.id) && !isBeingCopied(file.id) ? NO_FILE : "";
 }
 
 function createItemElement(id: ItemId): HTMLLIElement {
@@ -436,15 +441,15 @@ function createItemElement(id: ItemId): HTMLLIElement {
   return li;
 }
 
-function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, attachment: boolean, sizeLabel: string, code: boolean, type: NodeType | null, clientLine: string): HTMLElement {
+function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: string, results: Map<string, Cell>, foldedCount: string, breaking: Map<string, string>, rowProblem: string, sizeLabel: string, code: boolean, type: NodeType | null, clientLine: string): HTMLElement {
   const row = document.createElement("div");
   row.className = "row";
   row.innerHTML =
     `<button class="toggle" type="button" tabindex="-1" aria-label="${expanded ? "Collapse" : "Expand"}"><svg viewBox="0 0 12 12"><path d="M4.5 3l3 3-3 3"/></svg></button>` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(attachment, code, type)}</button>` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(code, type)}</button>` +
     `<div class="body">` +
-    `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderItemText(item.text)}</div>` +
-    (sizeLabel === "" ? "" : `<span class="att-size" title="Size of the file">${escape(sizeLabel)}</span>`) +
+    `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderTextOf(item)}</div>` +
+    (sizeLabel === "" ? "" : `<span class="att-size">${escape(sizeLabel)}</span>`) +
     (foldedCount === "" ? "" : `<span class="fold-count"${code && item.children.length === 0 ? "" : ` title="Direct children"`}>${escape(foldedCount)}</span>`) +
     problemLineHtml(item, rowProblem) +
     clientLine +
@@ -462,10 +467,9 @@ function problemLineHtml(item: Item, problem: string): string {
   return problem === "" || saidInNote ? "" : `<div class="row-problem">${escape(problem)}</div>`;
 }
 
-export function bulletMark(attachment: boolean, code: boolean, type: NodeType | null = null): string {
+export function bulletMark(code: boolean, type: NodeType | null): string {
   if (code) return `<span class="code-mark">‹›</span>`;
-  if (type) return type.bulletHtml;
-  return attachment ? `<span class="clip">📎</span>` : `<span class="dot"></span>`;
+  return type?.bulletHtml ?? `<span class="dot"></span>`;
 }
 
 /** A type's own fields on lines under the text; dates stay as written and a click edits the field as a chip would. */

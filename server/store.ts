@@ -1,25 +1,24 @@
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import { Change, Field, FieldValue, Replica, emptyReplica, merge } from "../src/sync/replica";
 import { timeOf } from "../src/sync/clock";
-import { ItemId, contradictsKept } from "../src/model";
-import { OUTSIDE_REACH, READS_ONLY, SyncResponse, ThisClient } from "../src/sync/protocol";
+import { FileSource, ItemId, contradictsKept } from "../src/model";
+import { isSealed } from "../src/notes";
+import { isFileItem } from "../src/nodeTypes";
+import { attachmentsAsFileItems } from "../src/oldAttachments";
+import { ListedFile, NO_SUCH_FILE, NO_SUCH_FILE_ITEM, OUTSIDE_REACH, READS_ONLY, SyncResponse, ThisClient } from "../src/sync/protocol";
 import { isLimited } from "../src/sync/reach";
 import { MIGRATIONS, Migration, migrationChanges } from "../src/migrations";
 import { Batch, Clients, Refusal, SHARED } from "./clients";
+import { ItemFiles, KeptFile } from "./files";
 import { Reached, Snapshot } from "./reached";
 
 /**
  * The current value of every field, with the clock that wrote it and a
  * sequence number that grows with every accepted write. Clients ask for
- * everything after the last sequence number they saw. Attached files are
- * kept by the SHA-256 of their content (doc/adr/0028). Opening it runs the
+ * everything after the last sequence number they saw. The bytes of a file
+ * are kept under the id of its item (doc/adr/0133). Opening it runs the
  * migrations the outline has not had yet (doc/adr/0094).
  */
-export interface StoredFile {
-  hash: string;
-  size: number;
-  type: string;
-}
 
 interface Replaced {
   item: ItemId;
@@ -29,13 +28,14 @@ interface Replaced {
 
 export class Store {
   readonly clients: Clients;
+  private itemFiles: ItemFiles;
   private db: DatabaseSync;
   private readValue: StatementSync;
   private readPlaced: StatementSync;
   private view: { seq: number; outline: Snapshot; reached: Map<ItemId, Reached> } | null = null;
   private outlineSchema: number;
 
-  constructor(path: string, migrations: readonly Migration[] = MIGRATIONS) {
+  constructor(path: string, migrations: readonly Migration[] = MIGRATIONS, now: () => number = Date.now) {
     this.db = new DatabaseSync(path);
     this.db.exec(`
       create table if not exists fields (
@@ -48,11 +48,6 @@ export class Store {
       );
       create index if not exists fields_by_seq on fields (seq);
       create index if not exists parents on fields (value) where field = 'parent';
-      create table if not exists files (
-        hash text primary key,
-        type text not null,
-        bytes blob not null
-      );
       create table if not exists meta (
         key text primary key,
         value text not null
@@ -69,6 +64,7 @@ export class Store {
     this.readValue = this.db.prepare("select value from fields where item = ? and field = ?");
     this.readPlaced = this.db.prepare("select item from fields where field = 'parent' and value = ?");
     this.clients = new Clients(this.db, { read: (item, field) => this.valueOf(item, field), childrenOf: (item) => this.childrenOf(item) });
+    this.itemFiles = new ItemFiles(this.db, now);
     this.outlineSchema = this.storedSchema();
     try {
       this.migrate(migrations);
@@ -82,25 +78,104 @@ export class Store {
     return this.outlineSchema;
   }
 
-  saveFile(hash: string, type: string, bytes: Uint8Array): void {
-    this.db.prepare("insert into files (hash, type, bytes) values (?, ?, ?) on conflict (hash) do nothing").run(hash, type, bytes);
+  // ---- the files of items (doc/adr/0133) ------------------------------------------------
+
+  filesFor(client: ThisClient): ListedFile[] {
+    return this.itemFiles.list().filter(({ item }) => this.mayReadFile(client, item));
   }
 
-  file(hash: string): { type: string; bytes: Uint8Array } | null {
-    const row = this.db.prepare("select type, bytes from files where hash = ?").get(hash) as { type: string; bytes: Uint8Array } | undefined;
-    return row ?? null;
+  fileFor(client: ThisClient, item: ItemId): KeptFile | null {
+    return this.mayReadFile(client, item) ? this.itemFiles.read(item) : null;
   }
 
-  hasFile(hash: string): boolean {
-    return this.db.prepare("select 1 from files where hash = ?").get(hash) !== undefined;
+  /** Whether the item has its bytes, which are written once. */
+  hasFile(item: ItemId): boolean {
+    return this.itemFiles.has(item);
   }
 
-  files(): StoredFile[] {
-    return this.db.prepare("select hash, length(bytes) as size, type from files order by hash").all() as unknown as StoredFile[];
+  saveFile(client: ThisClient, item: ItemId, type: string, bytes: Uint8Array): void {
+    this.requireFileItem(client, item);
+    this.itemFiles.save(item, type, bytes);
   }
 
-  deleteFile(hash: string): boolean {
-    return this.db.prepare("delete from files where hash = ?").run(hash).changes > 0;
+  /** The file a copy would be made of. */
+  fileToCopy(client: ThisClient, source: FileSource): ListedFile {
+    const found = this.itemFiles.sizesOf(source).find(({ item }) => this.mayReadFile(client, item));
+    if (!found) throw new Refusal(404, NO_SUCH_FILE);
+    return found;
+  }
+
+  copyFile(client: ThisClient, to: ItemId, from: ItemId): void {
+    this.requireFileItem(client, to);
+    this.itemFiles.copy(to, from);
+  }
+
+  keepFileAgain(client: ThisClient, item: ItemId): void {
+    this.requireFileItem(client, item);
+    this.itemFiles.keepAgain(item);
+  }
+
+  /** Only a device with the key knows which items inside a private one are gone; any other file goes with its item. */
+  deletePrivateFile(client: ThisClient, item: ItemId): void {
+    this.requireWriter(client);
+    if (this.reachedBy(client)) throw new Refusal(403, OUTSIDE_REACH);
+    if (!item.includes("~")) throw new Refusal(405, "a file goes with its item");
+    if (!this.itemFiles.has(item)) throw new Refusal(404, NO_SUCH_FILE);
+    this.itemFiles.markDeleted(item);
+  }
+
+  /** Bytes are taken for a live file item the client may write, and inside a private item for one whose holder is live. */
+  requireFileItem(client: ThisClient, item: ItemId): void {
+    this.requireWriter(client);
+    const reached = this.reachedBy(client);
+    if (reached && (this.isHidden(item) || !reached.has(item))) throw new Refusal(403, OUTSIDE_REACH);
+    const holder = item.split("~")[0];
+    const type = this.valueOf(item, "prop:type");
+    const takesBytes = this.isSealedItem(holder) || (holder === item && isFileItem({ properties: typeof type === "string" ? { type } : {} }));
+    if (!takesBytes || this.valueOf(holder, "parent") === undefined || this.valueOf(holder, "deleted") === true) throw new Refusal(409, NO_SUCH_FILE_ITEM);
+  }
+
+  private requireWriter(client: ThisClient): void {
+    if (!this.clients.rightsOf(client).writes) throw new Refusal(403, READS_ONLY);
+  }
+
+  private mayReadFile(client: ThisClient, item: ItemId): boolean {
+    const reached = this.reachedBy(client);
+    return !reached || (!this.isHidden(item) && reached.has(item));
+  }
+
+  /** Inside a private item, or one itself: its name is sealed, so a limited client gets no file of it. */
+  private isHidden(item: ItemId): boolean {
+    return item.includes("~") || this.isSealedItem(item);
+  }
+
+  private isSealedItem(item: ItemId): boolean {
+    const note = this.valueOf(item, "note");
+    return typeof note === "string" && isSealed(note);
+  }
+
+  private markFilesOf(replaced: Replaced[]): void {
+    for (const { item, field, value: before } of replaced) {
+      if (field === "deleted" && (before ?? false) !== this.valueOf(item, "deleted")) this.markWithInside(item, this.valueOf(item, "deleted") === true);
+      if (field === "note") this.markInsideOnceOpen(item, typeof before === "string" && isSealed(before));
+    }
+  }
+
+  private markWithInside(item: ItemId, deleted: boolean): void {
+    if (deleted) {
+      this.itemFiles.markDeleted(item);
+      this.itemFiles.markDeletedInside(item);
+    } else {
+      this.itemFiles.keepAgain(item);
+      this.itemFiles.keepAgainInside(item);
+    }
+  }
+
+  /** An item made public has nothing inside any more: its files were copied to the items' new ids. */
+  private markInsideOnceOpen(item: ItemId, wasSealed: boolean): void {
+    const isSealedNow = this.isSealedItem(item);
+    if (wasSealed && !isSealedNow) this.itemFiles.markDeletedInside(item);
+    if (!wasSealed && isSealedNow) this.itemFiles.keepAgainInside(item);
   }
 
   /** The wall time of the latest clock of all, which a change may always reach. */
@@ -168,7 +243,9 @@ export class Store {
     if (from === migrations.length) return;
     this.inTransaction(() => {
       this.db.exec("delete from fields_before_migration; insert into fields_before_migration select * from fields");
-      this.keep(migrationChanges(this.replica(), from, migrations));
+      const { changes, copies } = migrationChanges(this.replica(), from, migrations);
+      this.keep(changes);
+      if (migrations.slice(from).includes(attachmentsAsFileItems)) this.itemFiles.takeOverFilesByHash(copies);
       this.db.prepare("insert into meta (key, value) values ('schema', ?) on conflict (key) do update set value = excluded.value").run(String(migrations.length));
     });
     this.outlineSchema = migrations.length;
@@ -227,6 +304,7 @@ export class Store {
       upsert.run(change.item, change.field, JSON.stringify(change.value), change.clock, seq);
       replaced.push({ item: change.item, field: change.field, value: stored && JSON.parse(stored.value) });
     }
+    this.markFilesOf(replaced);
     return replaced;
   }
 

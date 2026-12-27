@@ -2,7 +2,7 @@ import { caretNow } from "./editing";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
 import { Doc, Item, ItemId, ROOT, ViewFilter, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
 import { countLabel } from "./counts";
-import { escape, renderItemText } from "./inline";
+import { escape, renderTextOf } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
 import { bulletMark, inResults, ownFormulaResults, typeFieldsHtml } from "./render";
 import { typeOf } from "./nodeTypes";
@@ -17,7 +17,7 @@ import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
 import { mapShown } from "./mapView";
-import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
+import { FileItem, fileOf, showsInPlace } from "./fileItems";
 
 /*
  * The board view (doc/adr/0031): an item with `:view: board` shows its
@@ -70,21 +70,21 @@ export function foldsInsideShow(id: ItemId): boolean {
 
 function isPictureOnCard(id: ItemId): boolean {
   const parent = doc().items[id].parent;
-  return Boolean(parent) && isCard(parent!) && showsInPlace(shownAttachment(id));
+  return Boolean(parent) && isCard(parent!) && showsInPlace(shownFile(id));
 }
 
 function isCodeNode(id: ItemId): boolean {
   return codeShownFor(doc().items[id]) !== null;
 }
 
-function shownAttachment(id: ItemId): AttachmentTitle | null {
-  return isMirror(doc(), id) ? null : attachmentTitle(doc().items[id].text);
+function shownFile(id: ItemId): FileItem | null {
+  return isMirror(doc(), id) ? null : fileOf(doc().items[id]);
 }
 
-function attachmentClasses(id: ItemId): (string | false)[] {
-  const attachment = shownAttachment(id);
-  const folded = showsInPlace(attachment) && doc().items[id].collapsed;
-  return [attachment !== null && "attachment", attachment?.image === true && "image-child", attachment?.video === true && "video-child", folded && "picture-folded", isCodeNode(id) && "code-node"];
+function fileClasses(id: ItemId): (string | false)[] {
+  const file = shownFile(id);
+  const folded = showsInPlace(file) && doc().items[id].collapsed;
+  return [file?.image === true && "image-child", file?.video === true && "video-child", folded && "picture-folded", isCodeNode(id) && "code-node"];
 }
 
 /** Joining two items on a board keeps to two cards of one column, so no card hides inside another column's title or card. */
@@ -170,8 +170,8 @@ function cardHtml(id: ItemId): string {
   const children = shownOnBoard(id);
   const inside = countInside(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
-  const pictureOnly = showsInPlace(shownAttachment(id)) && children.length === 0;
-  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...attachmentClasses(id), cardType(id)?.rowClass];
+  const pictureOnly = showsInPlace(shownFile(id)) && children.length === 0;
+  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...fileClasses(id), cardType(id)?.rowClass];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
     `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
@@ -184,7 +184,7 @@ function cardHtml(id: ItemId): string {
 
 function cardChildHtml(id: ItemId): string {
   const item = doc().items[id];
-  const classes = ["item", "board-child", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...attachmentClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-child", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...fileClasses(id), cardType(id)?.rowClass];
   const toggle = isPictureOnCard(id) ? foldToggle(!item.collapsed) : "";
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
@@ -213,7 +213,7 @@ function noteEditor(id: ItemId): string {
 
 function bullet(id: ItemId): string {
   const title = isMirror(doc(), id) ? mirrorBulletTitle(doc(), id) : "Open · drag to move";
-  const mark = bulletMark(!isColumn(id) && shownAttachment(id) !== null, !isColumn(id) && isCodeNode(id), cardType(id));
+  const mark = bulletMark(!isColumn(id) && isCodeNode(id), cardType(id));
   return `<button class="bullet" type="button" tabindex="-1" aria-label="Open" title="${escape(title)}">${mark}</button>`;
 }
 
@@ -227,8 +227,8 @@ function propertyButton(): string {
 
 function textEditor(id: ItemId): string {
   if (isMirror(doc(), id)) return mirrorTextHtml(doc(), id);
-  const text = doc().items[id].text;
-  return `<div class="text${text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderItemText(text)}</div>`;
+  const item = doc().items[id];
+  return `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderTextOf(item)}</div>`;
 }
 
 /** Tab and Shift-Tab on a board: a card to the next column at the same height, a column one place over. */

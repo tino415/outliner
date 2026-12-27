@@ -416,20 +416,23 @@ here".
 ## Attachments
 
 Paste an image into an item, drop files on it, or press Ctrl-J A (also
-in the item menu) to attach files (doc/adr/0028). Each becomes a child
-of the item, placed like any new child and titled `![glitch.png](att:<sha256>)`;
-it has a 📎 bullet, and an image shows as a picture that folds to its name and
-opens in a viewer when clicked (doc/adr/0072). Attaching from a note also puts
-a reference to the child at the caret. Files are kept in the browser and uploaded to the sync server on the
-next sync. An attachment child shows its file's size after its name, as the server
-reports it (doc/adr/0091). From a shell:
+in the item menu) to attach files. Each becomes a child of the item, of type
+`file` and named as the file, placed like any new child (doc/adr/0133). It has a
+📎 bullet, and an image shows as a picture that folds to its name and opens in a
+viewer when clicked (doc/adr/0072). The ending of the name tells a picture, a
+video or a page. Attaching from a note also puts a reference to the child at the
+caret.
+
+The file belongs to its item: delete the item and the file goes with it, undo
+brings both back, and a copy of the item has a copy of the file. Files are kept
+in the browser and uploaded once the sync server holds their item. After its
+name a row shows the file's size, as the server reports it (doc/adr/0091),
+`waiting to upload`, or `no file` when its bytes are nowhere. From a shell:
 
 ```sh
-outline attach "Outliner/TODO/Some bug" screenshot.png   # prints the hash, then the child's id
+outline attach "Outliner/TODO/Some bug" screenshot.png   # prints the child's id
 outline file <child id>   # saves into a new temporary folder; prints the path and size
-outline file <sha256> /tmp/screenshot.png   # the hash after att: in a title or note
-outline detach "Outliner/TODO/Some bug" <sha256>   # remove the child, then delete unless another item links it (doc/adr/0056)
-outline lift-attachments   # once: move links still in notes into children
+outline rm <child id>   # removes the attachment and its file
 ```
 
 Select words in an open markdown, text or HTML attachment and press the

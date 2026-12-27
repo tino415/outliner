@@ -1,4 +1,4 @@
-import { Doc, Item, ItemId, ROOT, appendChild, buildDoc, emptyDoc, insertChild, isFoldable, liftNoteProperties, liftTags, setFlags, setNote, titleWithTags } from "./model";
+import { Doc, Item, ItemId, ROOT, appendChild, buildDoc, emptyDoc, insertChild, isFoldable, liftNoteProperties, liftTags, setFlags, setNote, titleWithTags, withLinksRenamed } from "./model";
 import { escape } from "./inline";
 import { linksAsLabels } from "./references";
 import { isInCode, isOutsideCode, mapLinesOutsideCode, propertyLines } from "./notes";
@@ -6,7 +6,8 @@ import { parseDoc } from "./parsedDoc";
 import { isListLine, listLinesOf } from "./writingRules";
 import { SCHEMA, migratedDoc } from "./migrations";
 import { fencedForm, liftFencedNotes } from "./codeNodes";
-import { isCodeNode, propertiesNotInLineForm, readTypedLine, typedTitle } from "./nodeTypes";
+import { isCodeNode, isFileItem, isFileLine, propertiesNotInLineForm, readTypedLine, typedTitle } from "./nodeTypes";
+import { attachmentsAsFileItems } from "./oldAttachments";
 
 export function exportJson(doc: Doc): string {
   return JSON.stringify({ format: "outliner-lab", version: 1, schema: SCHEMA, doc }, null, 2);
@@ -17,7 +18,7 @@ export function exportOpml(doc: Doc, top: ItemId): string {
     const item = readable(doc, doc.items[id]);
     const pad = "  ".repeat(depth);
     const attributes = [
-      `text="${attribute(titleWithTags(item))}"`,
+      `text="${attribute(titleInOpml(item))}"`,
       noteWithProperties(item) ? `_note="${attribute(noteWithProperties(item))}"` : "",
       item.completed ? `_complete="true"` : "",
     ]
@@ -34,9 +35,13 @@ export function exportOpml(doc: Doc, top: ItemId): string {
   );
 }
 
+function titleInOpml(item: Item): string {
+  return isFileItem(item) ? typedTitle(titleWithTags(item), item) : titleWithTags(item);
+}
+
 /** Properties written back as `:key: value` lines above the note, for files read outside the app. */
 function noteWithProperties(item: Item): string {
-  return [...propertyLines(item.properties), item.note].filter(Boolean).join("\n");
+  return [...propertyLines(isFileItem(item) ? propertiesNotInLineForm(item) : item.properties), item.note].filter(Boolean).join("\n");
 }
 
 /** XML normalises raw line breaks in attribute values to spaces, so they are written as references. */
@@ -83,10 +88,15 @@ export function importText(text: string): Doc {
     const parsed = JSON.parse(trimmed);
     const schema = typeof parsed.schema === "number" ? parsed.schema : 0;
     if (schema > SCHEMA) throw new Error("the file was exported by a newer version of the app; reload it to import the file");
-    return migratedDoc(parseDoc(JSON.stringify(parsed.doc ?? parsed)), schema);
+    return withFilesToCopy(migratedDoc(parseDoc(JSON.stringify(parsed.doc ?? parsed)), schema));
   }
   if (trimmed.startsWith("<")) return importOpml(trimmed);
   return parseIndentedText(text);
+}
+
+/** An export holds no bytes: each file asks for those of the item it was exported from. */
+function withFilesToCopy(doc: Doc): Doc {
+  return { items: Object.fromEntries(Object.entries(doc.items).map(([id, item]) => [id, isFileItem(item) && !item.fileFrom ? { ...item, fileFrom: { item: id } } : item])) };
 }
 
 function importOpml(xml: string): Doc {
@@ -97,8 +107,10 @@ function importOpml(xml: string): Doc {
   let doc = emptyDoc();
   const walk = (element: Element, parent: ItemId) => {
     for (const outline of Array.from(element.children).filter((child) => child.tagName === "outline")) {
-      const created = appendChild(doc, parent, outline.getAttribute("text") ?? "");
-      doc = created.doc;
+      const title = outline.getAttribute("text") ?? "";
+      const file = isFileLine(title) ? readTypedLine(title) : null;
+      const created = appendChild(doc, parent, file?.text ?? title);
+      doc = file ? setFlags(created.doc, created.id, { properties: file.properties, fileFrom: file.fileFrom }) : created.doc;
       const note = outline.getAttribute("_note");
       if (note) doc = setNote(doc, created.id, note);
       if (outline.getAttribute("_complete") === "true") doc = setFlags(doc, created.id, { completed: true });
@@ -106,7 +118,7 @@ function importOpml(xml: string): Doc {
     }
   };
   walk(body, ROOT);
-  return liftFencedNotes(liftTags(liftNoteProperties(doc)));
+  return attachmentsAsFileItems(liftFencedNotes(liftTags(liftNoteProperties(doc))));
 }
 
 const BULLET = /^([-*+]|\d+[.)])\s+/;
@@ -147,30 +159,34 @@ export function parseIndentedText(text: string): Doc {
       const created = append(stack[stack.length - 1].item, typed?.text ?? title);
       created.completed = Boolean(struck);
       if (typed) created.properties = typed.properties;
+      if (typed?.fileFrom) created.fileFrom = typed.fileFrom;
       stack.push({ indent, item: created, bulleted });
     }
   });
-  return liftFencedNotes(liftTags(liftNoteProperties(parsed)));
+  return attachmentsAsFileItems(liftFencedNotes(liftTags(liftNoteProperties(parsed))));
 }
 
-/** Copies every top-level item of `incoming`, with fresh ids, into `parent` starting at `index`. */
+/** Copies every top-level item of `incoming`, with fresh ids, into `parent` starting at `index`; a link between two of them follows its copy. */
 export function graft(doc: Doc, incoming: Doc, parent: ItemId, index: number): { doc: Doc; ids: ItemId[] } {
   let result = doc;
+  const copies = new Map<ItemId, ItemId>();
   const copy = (sourceId: ItemId, targetParent: ItemId, at: number): ItemId => {
     const source = incoming.items[sourceId];
     const created = insertChild(result, targetParent, at, source.text);
     result = created.doc;
+    if (!doc.items[sourceId]) copies.set(sourceId, created.id);
     source.children.forEach((child, i) => copy(child, created.id, i));
     result = setFlags(result, created.id, {
       note: source.note,
       properties: source.properties,
       completed: source.completed,
       collapsed: source.collapsed && isFoldable(source),
+      ...(source.fileFrom && { fileFrom: source.fileFrom }),
     });
     return created.id;
   };
   const ids = incoming.items[ROOT].children.map((child, i) => copy(child, parent, index + i));
-  return { doc: result, ids };
+  return { doc: withLinksRenamed(result, copies), ids };
 }
 
 export function download(filename: string, mime: string, content: string): void {

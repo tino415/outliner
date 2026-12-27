@@ -1,11 +1,14 @@
 import { Doc, Item, ItemId, buildDoc, childrenInOrder, liftTags } from "../src/model";
 import { liftFencedNotes } from "../src/codeNodes";
 import { isSealed, propertyKey, sealedKeyOf } from "../src/notes";
+import { isFileItem } from "../src/nodeTypes";
 import { pathOf } from "../src/search";
-import { attachmentTitle } from "../src/attachmentTitle";
+import { fileOf } from "../src/fileItems";
 import { Cell } from "../src/properties";
 
-export type Sizes = Map<string, number>;
+/** The bytes of each file the server holds, or null when it was not asked or did not answer. */
+export type Sizes = Map<ItemId, number> | null;
+export const NOT_ASKED: Sizes = null;
 
 export interface Tree {
   id: ItemId;
@@ -42,8 +45,7 @@ export function sizeField(doc: Doc, id: ItemId, sizes: Sizes): { size?: number }
 }
 
 export function sizeOf(doc: Doc, id: ItemId, sizes: Sizes): number | undefined {
-  const attachment = attachmentTitle(doc.items[id].text);
-  return attachment ? sizes.get(attachment.hash) : undefined;
+  return fileOf(doc.items[id]) ? sizes?.get(id) : undefined;
 }
 
 export function treesFromJson(text: string): Doc {
@@ -73,6 +75,7 @@ function appendTree(parent: Item, append: Append, given: unknown, at: string): v
   created.note = fields.note;
   created.completed = fields.completed;
   created.properties = fields.properties;
+  if (isFileItem(created) && fields.id) created.fileFrom = { item: fields.id };
   fields.children.forEach((child, i) => appendTree(created, append, child, `${at}.children[${i}]`));
 }
 
@@ -84,6 +87,7 @@ function writtenFields(given: unknown, at: string) {
     throw new Error(`"${unknown}" is not a field add can write (at ${at}); it writes ${WRITTEN_FIELDS.slice(0, -1).join(", ")} and ${WRITTEN_FIELDS.at(-1)}`);
   }
   return {
+    id: isString(given.id) ? given.id : "",
     text: checked(given, "text", "", isString, "a string", at),
     note: checked(given, "note", "", isString, "a string", at),
     completed: checked(given, "completed", false, isBoolean, "true or false", at),
