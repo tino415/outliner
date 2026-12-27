@@ -99,6 +99,8 @@ with what it does; a setting's values come with a line each, then About
 on hover, and typing `:logging: ` in a note offers its values the same way. Typing a line
 `:calories: 350 kcal` into a note still works: it becomes a property when
 the note is left. Exports write properties as such lines, as org mode does.
+A note longer than three lines is cut in a list. Opening its item shows it
+whole under the title, except on a page shown as a tree or a map.
 A note is prose: list lines and headings typed in it become child items when
 the note is left, and a title stops at 200 characters, with a counter from 180
 (doc/adr/0069).

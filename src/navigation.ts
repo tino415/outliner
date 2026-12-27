@@ -9,7 +9,7 @@ import { goTo } from "./bookmarking";
 import { Focus, doc, filter, isUnder, state, ui } from "./app";
 import { render, replayAnimation } from "./render";
 import { toast } from "./chrome";
-import { markFirstItemUnderAPointer } from "./selection";
+import { caretBecomesMark, markFirstItemUnderAPointer } from "./selection";
 
 export function zoomFromHash(): ItemId {
   const id = linkedId();
@@ -71,9 +71,19 @@ function showZoom(focus: Focus | null): void {
   render(focus);
   if (changed) {
     replayAnimation(ui.tree, "entering");
-    if (!focus) window.scrollTo({ top: 0 });
-    if (!focus) markFirstItemUnderAPointer();
+    if (!focus) markFirstItemAndStayAtTheTop();
+    else if (focus.id === state.zoom && caretBecomesMark()) startAtTheTop();
   }
+}
+
+/** Marking scrolls to the first item, which a long note puts below the window. */
+export function markFirstItemAndStayAtTheTop(): void {
+  markFirstItemUnderAPointer();
+  startAtTheTop();
+}
+
+function startAtTheTop(): void {
+  window.scrollTo({ top: 0 });
 }
 
 export function setQuery(query: string): void {

@@ -10,7 +10,7 @@ import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
 import { sidewaysDrops, sidewaysShown } from "./sideways";
 import { mapDrops, mapShown } from "./mapView";
 import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
-import { leaveLinkToMissingItem, zoomFromHash, zoomTo } from "./navigation";
+import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
 import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice } from "./syncing";
@@ -27,7 +27,7 @@ import { today } from "./dates";
 import { liveMirrorTarget } from "./mirrors";
 import { boardDrops } from "./board";
 import { keepBookmarksItem, refusedAsKept } from "./bookmarking";
-import { markFirstItemUnderAPointer, startSelection } from "./selection";
+import { startSelection } from "./selection";
 import { withMovesLogged } from "./logbook";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -120,7 +120,7 @@ export function start(): void {
   setReadOnlyHere((id) => (mayNotChangeClients(thisDevice()) && id !== SETTINGS_ITEM && isReadByTheServer(doc(), id) ? READ_ONLY_CLIENTS : null));
   void warnWhenNearlyFull(storedFileBytes, () => toast("Browser storage is over 80% full. Export a backup from the menu and free some space.", undefined, { stays: true }));
   render(null);
-  markFirstItemUnderAPointer();
+  markFirstItemAndStayAtTheTop();
   saveDocSoon(doc());
   navigator.storage?.persist?.().catch(() => undefined);
   migrateAfterSync(migrateThisDevice);

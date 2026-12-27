@@ -721,6 +721,10 @@ kbd {
   overflow: hidden;
 }
 
+.page:not(.with-sideways, .with-map, .with-search-summary) .title-note {
+  -webkit-line-clamp: unset;
+}
+
 .md {
   display: none;
 }
