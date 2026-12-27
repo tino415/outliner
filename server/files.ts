@@ -63,6 +63,7 @@ export class ItemFiles {
   }
 
   keepAgain(item: ItemId): void {
+    this.dropLongDeleted();
     this.db.prepare("update item_files set deleted = null where item = ?").run(item);
   }
 
@@ -75,10 +76,11 @@ export class ItemFiles {
   }
 
   keepAgainInside(item: ItemId): void {
+    this.dropLongDeleted();
     this.db.prepare("update item_files set deleted = null where item > ? and item < ?").run(...insideOf(item));
   }
 
-  /** Files were kept by their SHA-256; each goes to the items that hold it, and the rest go (doc/adr/0133). */
+  /** Each file of a table keyed by SHA-256 goes to the items that hold it, and the table goes with the rest (doc/adr/0133). */
   takeOverFilesByHash(copies: FileCopy[]): void {
     if (!this.db.prepare("select 1 from sqlite_master where type = 'table' and name = 'files'").get()) return;
     const take = this.db.prepare("insert into item_files (item, type, bytes, hash) select ?, type, bytes, hash from files where hash = ? on conflict (item) do nothing");

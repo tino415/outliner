@@ -104,6 +104,14 @@ test.describe("a comment on an attached file", { tag: "@phone" }, () => {
     await expect(page.locator(".viewer-text mark")).toHaveText("retried three times");
   });
 
+  test("on a file opened in a mirror goes under the file itself", async ({ page, isMobile }) => {
+    await openWithFiles(page, `report\n  ${fileRow("plan.md")}\nagain | :mirror: i0`, { "plan.md": PLAN });
+    await choose(page.locator(".item.mirror .att-label", { hasText: "plan.md" }), isMobile);
+    await expect(shownView(page)).toBeVisible();
+    await comment(page, "retried three times", "Why three?", isMobile);
+    await expect.poll(() => storedComments(page)).toMatchObject([{ text: "Why three?", parent: ATTACHMENT_ITEM }]);
+  });
+
   test("a tap on a highlight shows its comment, and Resolve completes it and drops the highlight", async ({ page, isMobile }) => {
     await openFile(page, "plan.md", PLAN, isMobile);
     await comment(page, "retried three times", "Why three?", isMobile);

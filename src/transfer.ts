@@ -166,7 +166,7 @@ export function parseIndentedText(text: string): Doc {
   return attachmentsAsFileItems(liftFencedNotes(liftTags(liftNoteProperties(parsed))));
 }
 
-/** Copies every top-level item of `incoming`, with fresh ids, into `parent` starting at `index`; a link between two of them follows its copy. */
+/** Copies every top-level item of `incoming`, with fresh ids, into `parent` starting at `index`; a link between two of them follows its copy, also when it names the file item a line was written from. */
 export function graft(doc: Doc, incoming: Doc, parent: ItemId, index: number): { doc: Doc; ids: ItemId[] } {
   let result = doc;
   const copies = new Map<ItemId, ItemId>();
@@ -175,6 +175,7 @@ export function graft(doc: Doc, incoming: Doc, parent: ItemId, index: number): {
     const created = insertChild(result, targetParent, at, source.text);
     result = created.doc;
     if (!doc.items[sourceId]) copies.set(sourceId, created.id);
+    if (source.fileFrom && "item" in source.fileFrom) copies.set(source.fileFrom.item, created.id);
     source.children.forEach((child, i) => copy(child, created.id, i));
     result = setFlags(result, created.id, {
       note: source.note,

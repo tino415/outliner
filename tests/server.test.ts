@@ -358,6 +358,14 @@ describe("the files of items", () => {
     expect(await listed()).toEqual([{ item: "copy", size: bytes.length, type: "image/png" }]);
   });
 
+  it("has no bytes for an item that comes back on day 31, though no one asked for a file in between", async () => {
+    await put("shot");
+    await sync({ since: 0, changes: [write("shot", "deleted", true, "2")] });
+    time = 31 * DAY;
+    await sync({ since: 0, changes: [write("shot", "deleted", false, "3")] });
+    expect((await get("shot")).status).toBe(404);
+  });
+
   it("keeps the bytes of an item whose type changes", async () => {
     await put("shot");
     await sync({ since: 0, changes: [write("shot", "prop:type", null, "2")] });
@@ -403,6 +411,13 @@ describe("the files of items", () => {
       expect((await get("journal~shot")).status).toBe(404);
       expect((await get("journal~kept")).status).toBe(200);
       expect((await drop("journal~unknown")).status).toBe(404);
+    });
+
+    it("are not there again when the private item comes back on day 31", async () => {
+      await sync({ since: 0, changes: [write("journal", "deleted", true, "2")] });
+      time = 31 * DAY;
+      await sync({ since: 0, changes: [write("journal", "deleted", false, "3")] });
+      expect((await get("journal~shot")).status).toBe(404);
     });
 
     it("go 30 days after the item was made public", async () => {

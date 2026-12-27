@@ -114,11 +114,10 @@ async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => b
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
   const file = await blobFor(item);
   if (isCancelled()) return;
-  const itemId = attachment.closest<HTMLElement>(".item")?.dataset.id ?? null;
-  if (file && isPageName(name)) return showPage(file, url, name, itemId, isCancelled).catch(() => download(url, name));
+  if (file && isPageName(name)) return showPage(file, url, name, item, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
   if (isCancelled()) return;
-  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, itemId) : showText(text, url, name, itemId);
+  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, item) : showText(text, url, name, item);
   download(url, name || "file");
 }
 
@@ -240,7 +239,7 @@ function showViewer(url: string, name: string): void {
 
 const LARGEST_DATA_URL_PAGE = 1_400_000;
 
-async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemId | null, isCancelled: () => boolean): Promise<void> {
+async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemId, isCancelled: () => boolean): Promise<void> {
   const page = new Blob([PAGE_PREFIX, file], { type: "text/html;charset=utf-8" });
   const dataUrl = file.size > LARGEST_DATA_URL_PAGE ? null : await dataUrlOf(page);
   if (closeViewer || isCancelled()) return;
@@ -269,7 +268,7 @@ async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemI
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
-  if (itemId) stopAnnotating = bindAnnotating(viewer, itemId, annotatedPage(frame), closeAndGoBack);
+  stopAnnotating = bindAnnotating(viewer, itemId, annotatedPage(frame), closeAndGoBack);
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
@@ -311,7 +310,7 @@ const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy<
 
 const COPIED_SHOWS_FOR_MS = 2000;
 
-function showText(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
+function showText(text: string, fileUrl: string, name: string, itemId: ItemId): void {
   if (closeViewer) return;
   const viewer = viewerWithBar(name, READ_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const source = sourceViewOf(text);
@@ -320,7 +319,7 @@ function showText(text: string, fileUrl: string, name: string, itemId: ItemId | 
   source.focus();
 }
 
-function showMarkdown(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
+function showMarkdown(text: string, fileUrl: string, name: string, itemId: ItemId): void {
   if (closeViewer) return;
   const html = renderedOrNull(text);
   if (html === null) return showText(text, fileUrl, name, itemId);
@@ -350,7 +349,7 @@ function sourceViewOf(text: string): HTMLElement {
 }
 
 interface Annotated {
-  itemId: ItemId | null;
+  itemId: ItemId;
   views: HTMLElement[];
 }
 
@@ -364,7 +363,7 @@ function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
-  if (annotated.itemId) stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotatedViews(annotated.views), closeAndGoBack);
+  stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotatedViews(annotated.views), closeAndGoBack);
 
   const read = viewer.querySelector<HTMLElement>(".viewer-read")!;
   read.hidden = !canReadAloud();

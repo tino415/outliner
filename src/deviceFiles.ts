@@ -1,5 +1,6 @@
 import type { Doc, FileCopy, FileSource, ItemId } from "./model";
 import { isSealed } from "./notes";
+import { newDeviceId } from "./sync/clock";
 import { Endpoint, SyncError } from "./sync/client";
 import { copyFileOnServer, downloadFile, uploadFile } from "./sync/files";
 
@@ -18,7 +19,7 @@ interface FileHere {
   waiting: boolean;
 }
 
-/** As files were kept before each belonged to an item. */
+/** A file kept under its SHA-256, waiting for the migration to name its item. */
 interface FileByHash {
   hash: string;
   type: string;
@@ -34,7 +35,7 @@ interface CopyWaiting {
 export interface Surroundings {
   endpoint: () => Endpoint | null;
   uploadEndpoint: () => Endpoint | null;
-  /** Whether the server holds the item as it is here. */
+  /** Whether the server holds the item as it is here, a file. */
   isSent: (item: ItemId) => boolean;
   /** The bytes of a file came, went up or turned out to be missing. */
   onChange: () => void;
@@ -47,6 +48,8 @@ let around: Surroundings | null = null;
 
 export function bindDeviceFiles(surroundings: Surroundings): void {
   around = surroundings;
+  otherTabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("outliner-lab:files");
+  otherTabs?.addEventListener("message", () => void learnWhatIsHere());
   void queued(async () => {});
 }
 
@@ -59,6 +62,7 @@ interface Known {
 }
 
 let known: Known | null = null;
+let otherTabs: BroadcastChannel | null = null;
 
 export function isWaitingToUpload(item: ItemId): boolean {
   return known?.waiting.has(item) ?? false;
@@ -71,6 +75,11 @@ export function isBeingCopied(item: ItemId): boolean {
 /** Whether this device has looked and holds no bytes of the item. */
 export function isMissingHere(item: ItemId): boolean {
   return known !== null && !known.here.has(item);
+}
+
+async function learnAndTellOtherTabs(): Promise<void> {
+  otherTabs?.postMessage("changed");
+  await learnWhatIsHere();
 }
 
 async function learnWhatIsHere(): Promise<void> {
@@ -99,15 +108,18 @@ function queued(work: () => Promise<void>): Promise<void> {
   queue = queue
     .then(work)
     .catch((error) => console.warn("files on this device", error))
-    .then(() => (--inQueue === 0 ? learnWhatIsHere() : undefined))
+    .then(() => (--inQueue === 0 ? learnAndTellOtherTabs() : undefined))
     .catch((error) => console.warn("files on this device", error));
   return queue;
 }
 
-export function keepFile(item: ItemId, blob: Blob, type: string): Promise<void> {
+/** Answers whether the file is stored, and not only held by this page. */
+export async function keepFile(item: ItemId, blob: Blob, type: string): Promise<boolean> {
   const file = { item, type, blob, waiting: true };
+  let stored = false;
   unwritten.set(item, file);
-  return queued(async () => void (await write(file)));
+  await queued(async () => void (stored = await write(file)));
+  return stored;
 }
 
 async function write(file: FileHere): Promise<boolean> {
@@ -126,13 +138,38 @@ async function write(file: FileHere): Promise<boolean> {
 /** New items get the bytes of the files they copy: from this device when it holds them, else from the server. */
 export function queueFileCopies(wanted: FileCopy[]): Promise<void> {
   if (wanted.length === 0) return queue;
+  const note = COPIES_ASKED + newDeviceId();
+  noteDown(note, wanted);
+  return makeCopies(note, wanted);
+}
+
+function makeCopies(note: string, wanted: FileCopy[]): Promise<void> {
   return queued(async () => {
     for (const { to, from } of wanted) {
       const source = await bytesHere(from);
       const written = source !== undefined && (await write({ item: to, type: source.type, blob: source.blob, waiting: true }));
       if (!written) await copies.put({ item: to, from: (await sourceOfWaitingCopy(from)) ?? from });
     }
+    localStorage.removeItem(note);
   });
+}
+
+/** A browser may drop the IndexedDB writes of a page that closes (doc/adr/0087), so the copies asked for stay noted in localStorage until they are made. */
+const COPIES_ASKED = "outliner-lab:file-copies:";
+
+function noteDown(note: string, wanted: FileCopy[]): void {
+  try {
+    localStorage.setItem(note, JSON.stringify(wanted));
+  } catch (error) {
+    console.warn("the copies to make do not fit in localStorage", error);
+  }
+}
+
+/** Makes the copies a page that closed had only noted. */
+export function makeNotedCopies(): void {
+  for (const note of Object.keys(localStorage).filter((key) => key.startsWith(COPIES_ASKED))) {
+    void makeCopies(note, JSON.parse(localStorage.getItem(note)!) as FileCopy[]);
+  }
 }
 
 async function bytesHere(from: FileSource): Promise<FileHere | FileByHash | undefined> {
@@ -143,12 +180,12 @@ async function sourceOfWaitingCopy(from: FileSource): Promise<FileSource | undef
   return "item" in from ? (await copies.get(from.item))?.from : undefined;
 }
 
-/** The files this device kept by hash go under the items the server's migration makes of their links. */
+/** The files kept by hash go under the items the server's migration makes of their links. The server cannot see into a private item, so a file in one goes up again. */
 export function moveFilesByHash(moves: FileCopy[]): Promise<void> {
   return queued(async () => {
     for (const { to, from } of moves) {
       const kept = "hash" in from ? await byHash.get(from.hash) : undefined;
-      if (kept && !(await fileHere(to))) await write({ item: to, type: kept.type, blob: kept.blob, waiting: !kept.uploaded });
+      if (kept && !(await fileHere(to))) await write({ item: to, type: kept.type, blob: kept.blob, waiting: !kept.uploaded || to.includes("~") });
     }
   });
 }
@@ -253,10 +290,12 @@ const IN_USE = "outliner-files-in-use";
 
 /** At a start no undo can bring an item back, so the files of items that are gone go too, unless another tab may still hold them. */
 export function dropFilesOfGoneItems(doc: Doc): void {
-  if (!navigator.locks) return;
-  void navigator.locks
-    .request(IN_USE, { ifAvailable: true }, (lock) => (lock ? queued(() => dropAllBut(doc)) : undefined))
-    .finally(() => void navigator.locks.request(IN_USE, { mode: "shared" }, () => new Promise(() => {})));
+  void navigator.locks?.request(IN_USE, { ifAvailable: true }, (lock) => (lock ? queued(() => dropAllBut(doc)) : undefined)).finally(keepFilesForThisTab);
+}
+
+/** While this tab is open no other drops a file. */
+export function keepFilesForThisTab(): void {
+  void navigator.locks?.request(IN_USE, { mode: "shared" }, () => new Promise(() => {}));
 }
 
 async function dropAllBut(doc: Doc): Promise<void> {
@@ -301,11 +340,11 @@ function databaseOf(name: string, stores: Record<string, string>): () => Promise
 
 function storeOf<T>(database: () => Promise<IDBDatabase>, name: string) {
   const run = async <R>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<R>): Promise<R> => {
-    const store = (await database()).transaction(name, mode).objectStore(name);
+    const transaction = (await database()).transaction(name, mode);
     return new Promise((resolve, reject) => {
-      const request = ask(store);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const request = ask(transaction.objectStore(name));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error ?? request.error);
     });
   };
   return {

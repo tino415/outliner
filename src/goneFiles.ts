@@ -7,10 +7,11 @@ import { Replica } from "./sync/replica";
 
 let told: { server: string; gone: string } | null = null;
 
-export async function tellGoneFiles(endpoint: Endpoint, replica: Replica): Promise<void> {
-  const gone = goneInsidePrivate(replica).join(" ");
+/** An item with changes the server has not taken stands there as it was, so its file stays too. */
+export async function tellGoneFiles(endpoint: Endpoint, replica: Replica, isUnsent: (item: ItemId) => boolean): Promise<void> {
+  const gone = goneInsidePrivate(replica).filter((item) => !isUnsent(item)).join(" ");
   if (told?.server === endpoint.server && told.gone === gone) return;
-  for (const { item, deleted } of (await listFiles(endpoint)).filter((file) => isInside(file.item) && replica[file.item])) {
+  for (const { item, deleted } of (await listFiles(endpoint)).filter((file) => isInside(file.item) && replica[file.item] && !isUnsent(file.item))) {
     if (isGone(replica, item) && !deleted) await deletePrivateFile(endpoint, item);
     if (!isGone(replica, item) && deleted) await copyFileOnServer(endpoint, item, { item });
   }

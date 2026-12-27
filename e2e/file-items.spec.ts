@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../cli/run";
-import { clickEnd, editor, expectOutline, freshOutline, openMenu, reloadOnceStored, row, storedValue } from "./helpers";
+import { fileRow } from "./attached-files";
+import { clickEnd, editor, expectOutline, freshOutline, openMenu, reloadOnceStored, row, storeValue, storedValue } from "./helpers";
 import { RunningServer, startSyncServer } from "./sync-server";
 
 const REPORT = Buffer.from("push failed\nretried three times\n");
@@ -30,6 +31,11 @@ async function device(browser: Browser, outline: string): Promise<Page> {
 
 async function syncedDevice(browser: Browser, outline: string): Promise<Page> {
   const page = await device(browser, outline);
+  await connect(page);
+  return page;
+}
+
+async function connect(page: Page): Promise<void> {
   await openMenu(page);
   await page.getByRole("button", { name: "Sync…" }).click();
   await page.locator("#sync-server").fill(server.url);
@@ -37,7 +43,6 @@ async function syncedDevice(browser: Browser, outline: string): Promise<Page> {
   await page.getByRole("button", { name: "Connect" }).click();
   await expect(page.locator("#sync-dialog")).toBeHidden();
   await synced(page);
-  return page;
 }
 
 async function synced(page: Page): Promise<void> {
@@ -205,21 +210,7 @@ test("an exported outline brings its files back, and a file the server never had
 test("an export made before files were items brings its files back", async ({ browser }) => {
   const page = await device(browser, "report");
   const hash = createHash("sha256").update(REPORT).digest("hex");
-  await page.evaluate(
-    async ({ hash, text }) => {
-      const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("outliner-lab-files", 1);
-        request.onupgradeneeded = () => request.result.createObjectStore("files", { keyPath: "hash" });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const store = database.transaction("files", "readwrite").objectStore("files");
-      store.put({ hash, type: "text/plain", blob: new Blob([text]), uploaded: false });
-      await new Promise((resolve) => (store.transaction.oncomplete = resolve));
-      database.close();
-    },
-    { hash, text: REPORT.toString() },
-  );
+  await keepByHash(page, hash, false);
   const item = (id: string, text: string, parent: string | null, children: string[], note = "") => ({ id, text, note, parent, children, collapsed: false, completed: false, updated: 0, properties: {} });
   const doc = { items: { root: item("root", "Outline", null, ["shot", "old"]), shot: item("shot", `[title.txt](att:${hash})`, "root", []), old: item("old", "old report", "root", [], `see [log.txt](att:${hash})`) } };
   await page.locator("#import-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "outliner-lab", version: 1, schema: 4, doc })) });
@@ -267,8 +258,195 @@ test("a file attached without sync outlives a reload and opens from this device"
   await expect(row(page, "log.txt").locator(".att-size")).toHaveCount(0);
 });
 
+/** Puts the report into the store that keeps files by their SHA-256. */
+async function keepByHash(page: Page, hash: string, uploaded: boolean): Promise<void> {
+  await putInStore(page, { database: "outliner-lab-files", stores: { files: "hash" } }, { hash, uploaded });
+}
+
+async function keepUnderItem(page: Page, item: string): Promise<void> {
+  await putInStore(page, { database: "outliner-lab-item-files", stores: { files: "item", copies: "item" } }, { item, waiting: true });
+}
+
+async function putInStore(page: Page, place: { database: string; stores: Record<string, string> }, value: object): Promise<void> {
+  await page.evaluate(
+    async ({ place, value, text }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(place.database, 1);
+        request.onupgradeneeded = () => Object.entries(place.stores).forEach(([store, keyPath]) => request.result.createObjectStore(store, { keyPath }));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const store = database.transaction("files", "readwrite").objectStore("files");
+      store.put({ ...value, type: "text/plain", blob: new Blob([text]) });
+      await new Promise((resolve) => (store.transaction.oncomplete = resolve));
+      database.close();
+    },
+    { place, value, text: REPORT.toString() },
+  );
+}
+
+async function itemsKeptHere(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("outliner-lab-item-files", 1);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const kept = await new Promise<IDBValidKey[]>((resolve) => {
+      const request = database.transaction("files").objectStore("files").getAllKeys();
+      request.onsuccess = () => resolve(request.result);
+    });
+    database.close();
+    return kept as string[];
+  });
+}
+
 async function storedDocOnceIt(page: Page, holds: string): Promise<{ doc: { items: Record<string, { text: string }> } }> {
   const stored = () => storedValue<{ items: Record<string, { text: string }> }>(page, "doc");
   await expect.poll(async () => Object.values((await stored())?.items ?? {}).some(({ text }) => text === holds)).toBe(true);
   return { doc: (await stored())! };
 }
+
+test("a row beside a file is not joined with it, and a blank one gives way", async ({ page }) => {
+  await freshOutline(page, `before\n${fileRow("log.txt")}\nafter`);
+  await files(page).locator(".text").focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#toast")).toContainText("A file is not joined with another item");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Delete");
+  await clickEnd(page, "before");
+  await page.keyboard.press("Delete");
+  await expectOutline(page, "before\nlog.txt\nafter");
+
+  await page.keyboard.press("Enter");
+  await expectOutline(page, "before\n\nlog.txt\nafter");
+  await page.keyboard.press("Delete");
+  await expectOutline(page, "before\nlog.txt\nafter");
+  await expect(files(page)).toHaveAttribute("data-id", "i1");
+
+  await clickEnd(page, "before");
+  await page.keyboard.press("Enter");
+  await files(page).locator(".text").focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expectOutline(page, "before\nlog.txt\nafter");
+  await expect(files(page)).toHaveAttribute("data-id", "i1");
+});
+
+test("a file is not made a quote or a query", async ({ page }) => {
+  await freshOutline(page, fileRow("log.txt"));
+  await files(page).locator(".bullet").click({ button: "right" });
+  await expect(page.locator("#item-menu")).toBeVisible();
+  await expect(page.locator('[data-item-action="quote"]')).toBeHidden();
+  await expect(page.locator('[data-item-action="query"]')).toBeHidden();
+});
+
+test("a file the browser has no room for says so, and is not said to be attached", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (this.transaction.db.name === "outliner-lab-item-files") request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+  });
+  await freshOutline(page, "report");
+  await attach(page, "report");
+  await expect(page.locator("#toast")).toContainText("Could not save log.txt: browser storage is full");
+  await files(page).locator(".att-label").click();
+  await expect(page.locator(".viewer-text")).toContainText("retried three times");
+});
+
+test("a copy a closing page had only noted is made at the next start", async ({ page }) => {
+  await freshOutline(page, fileRow("log.txt"));
+  await keepUnderItem(page, "renamed");
+  await page.evaluate(() => localStorage.setItem("outliner-lab:file-copies:closed", JSON.stringify([{ to: "i0", from: { item: "renamed" } }])));
+  await page.reload();
+  await files(page).locator(".att-label").click();
+  await expect(page.locator(".viewer-text")).toContainText("retried three times");
+  await expect.poll(() => itemsKeptHere(page)).toEqual(["i0"]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("file-copies")))).toEqual([]);
+});
+
+test("the files of an outline that cannot be read are left alone", async ({ page }) => {
+  await freshOutline(page, "report");
+  await attach(page, "report");
+  await reloadOnceStored(page, "log.txt");
+  const file = await idOf(page);
+  await storeValue(page, "doc", { items: 5 }, { announce: false });
+  await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("unsaved")).forEach((key) => localStorage.removeItem(key)));
+  await page.reload();
+  await expect(files(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await itemsKeptHere(page)).toEqual([file]);
+});
+
+test("every tab says how far a file has come", async ({ browser }) => {
+  const page = await syncedDevice(browser, "report");
+  const other = await page.context().newPage();
+  await other.goto("./");
+  await synced(other);
+  await page.context().setOffline(true);
+  await attach(page, "report");
+  for (const tab of [page, other]) await expect(state(tab)).toHaveText("waiting to upload");
+  await page.context().setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  for (const tab of [page, other]) await expect(state(tab)).toHaveText("32 B");
+});
+
+test("bytes wait while their item is of another type, and are not sent to be refused", async ({ browser }) => {
+  const page = await syncedDevice(browser, "report");
+  let sent = 0;
+  let open = false;
+  await page.route("**/files/*", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    sent++;
+    return open ? route.fallback() : route.fulfill({ status: 503, body: "{}" });
+  });
+  await attach(page, "report");
+  const file = await idOf(page);
+  await expect.poll(() => sent).toBeGreaterThan(0);
+  await expect.poll(async () => (await cli("set", file, "type", "quote")).code).toBe(0);
+  await expect(files(page)).toHaveCount(0);
+  open = true;
+  sent = 0;
+  for (let round = 0; round < 3; round++) {
+    const answered = page.waitForResponse((response) => response.url().endsWith("/sync"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await answered;
+  }
+  expect(sent).toBe(0);
+  await cli("set", file, "type", "file");
+  await expect(state(page)).toHaveText("32 B");
+  expect(await bytesOnServer(file)).toEqual(REPORT);
+});
+
+test("a file kept by hash inside a private item goes up from the device that has it, after another device made its item", async ({ browser }) => {
+  const hash = createHash("sha256").update(REPORT).digest("hex");
+  const one = await syncedDevice(browser, "Journal\n  entry");
+  await makePrivate(one, "Journal");
+  await clickEnd(one, "entry");
+  await one.keyboard.press("Enter");
+  await one.keyboard.insertText(`[log.txt](att:${hash})`);
+  await expect.poll(async () => Object.values((await storedValue(one, "sync"))?.replica ?? {}).some((fields: any) => fields.text?.value.includes("att:"))).toBe(true);
+  await synced(one);
+  const two = await device(browser, "x");
+  await two.evaluate((keys) => localStorage.setItem("outliner-lab:keys:v1", keys), (await one.evaluate(() => localStorage.getItem("outliner-lab:keys:v1")))!);
+  await connect(two);
+  await expect(two.locator(".tree")).toContainText("log.txt");
+
+  const beforeTheRelease = async (page: Page) => {
+    const { schema: _schema, ...sync } = await storedValue(page, "sync");
+    await storeValue(page, "sync", { ...sync, schema: 4 }, { announce: false });
+  };
+  await keepByHash(one, hash, true);
+  await beforeTheRelease(one);
+  await one.goto("about:blank");
+  await beforeTheRelease(two);
+  await two.reload();
+  await expect(state(two)).toHaveText("no file");
+  await synced(two);
+  await one.goto("./");
+  await expect(state(one)).toHaveText("32 B");
+  expect(await onServer(encodeURIComponent(await idOf(one)))).toEqual(REPORT);
+});

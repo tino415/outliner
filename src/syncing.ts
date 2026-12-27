@@ -14,6 +14,7 @@ import { toast } from "./chrome";
 import { uploadPendingFiles } from "./deviceFiles";
 import { askForFileSizesAgain, learnedNewFileSizes } from "./fileSizes";
 import { tellGoneFiles } from "./goneFiles";
+import { isFileItem } from "./nodeTypes";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
@@ -289,18 +290,23 @@ async function tookServersValues(state: Saved, { items = [], reason }: SyncError
   return true;
 }
 
-/** Whether the server holds the item as it is here, and so takes its file. */
+/** Whether the server holds the item as it is here, a file, and so takes its bytes. */
 export function isSent(item: ItemId): boolean {
   if (!saved) return false;
   const fields = saved.replica[item];
-  return fields !== undefined && fields.deleted?.value !== true && !saved.pending.some((change) => change.item === item);
+  const type = fields?.["prop:type"]?.value;
+  return typeof type === "string" && isFileItem({ properties: { type } }) && fields.deleted?.value !== true && !isUnsent(saved, item);
+}
+
+function isUnsent(state: Saved, item: ItemId): boolean {
+  return state.pending.some((change) => change.item === item);
 }
 
 async function settleFiles(current: Saved): Promise<void> {
   if (await uploadPendingFiles()) askForFileSizesAgain();
   if (saved !== current) return;
   await showFileSizes(current).catch(() => undefined);
-  await tellGoneFiles(current, current.replica).catch((error) => console.warn("files of deleted items", error));
+  await tellGoneFiles(current, current.replica, (item) => isUnsent(current, item)).catch((error) => console.warn("files of deleted items", error));
 }
 
 async function showFileSizes(endpoint: Endpoint): Promise<void> {

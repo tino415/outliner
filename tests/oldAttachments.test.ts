@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Doc, Item, ItemId, setItemProperty, takeFileCopies } from "../src/model";
 import { setNoteAsTyped as setNote } from "./typed";
-import { appendChild, emptyDoc } from "../src/model";
+import { appendChild, emptyDoc, withSettingsItems } from "../src/model";
+import { defaultShortcutRows, hasDefaultShortcutNote } from "../src/keyTree";
 import { attachmentsAsFileItems } from "../src/oldAttachments";
 
 const hash = "a".repeat(64);
@@ -59,6 +60,14 @@ describe("attachmentsAsFileItems", () => {
   it("keeps the title of a sealed item and names the file it holds", () => {
     const { doc, id } = withItem(`![x.png](att:${hash})`, "🔒private:1:home:QUJDRA==");
     expect(written(attachmentsAsFileItems(doc).items[id])).toEqual({ ...written(doc.items[id]), fileFrom: { hash } });
+  });
+
+  it("moves a link out of the note of a shortcut the app comes with, whose title is fixed", () => {
+    const shortcut = [...defaultShortcutRows().keys()].find((id) => !hasDefaultShortcutNote(id))!;
+    const settings = withSettingsItems(emptyDoc());
+    const items = attachmentsAsFileItems(setNote(settings, shortcut, `![keys.png](att:${hash})`)).items;
+    expect(items[shortcut].note).toBe("");
+    expect(written(items[childOf(shortcut, hash)])).toMatchObject({ text: "keys.png", fileFrom: { hash } });
   });
 
   it("gives a file inside a private item an id inside it", () => {

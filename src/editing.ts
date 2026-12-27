@@ -57,7 +57,7 @@ import { pickLink } from "./linkPicker";
 import { openSlashCommands } from "./slashCommands";
 import { isKindName, kindOf, kindPrefixLength, kindsIn, withKind } from "./kinds";
 import { itemLabel, plainText, renderCode, renderNote, renderTextOf, shortLabel } from "./inline";
-import { typeOf } from "./nodeTypes";
+import { isFileItem, typeOf } from "./nodeTypes";
 import { queryOf } from "./query";
 import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, moveCodeBlocksToChildren, typedFenceLanguage, withCode, withLanguage, withoutCodeType } from "./codeNodes";
 import { shownNote } from "./noteEditor";
@@ -292,16 +292,24 @@ export function attachFilesTo(id: ItemId, files: File[], linkAt?: NoteSpot): voi
   const first = newChildIndex(doc(), id);
   let next = setCollapsed(doc(), id, false);
   const references: string[] = [];
+  const kept: Promise<boolean>[] = [];
   files.forEach((file, index) => {
     const type = file.type || typeFromName(file.name);
     const name = nameOfFile(file.name, type);
     const added = insertChild(next, id, first + index, name);
     next = setItemProperty(added.doc, added.id, "type", "file");
-    void keepFile(added.id, file, type);
+    kept.push(keepFile(added.id, file, type));
     references.push(referenceTo(added.id, name));
   });
   const noted = linkAt && next.items[linkAt.id] && !isReadOnly(linkAt.id, "note") ? linkAtSpot(next, linkAt, references.join(" ")) : null;
+  const before = doc();
   commitAndRender(noted?.doc ?? next, noted ? noted.caret : caretNow());
+  if (doc() !== before) void sayAttached(files, kept);
+}
+
+/** A file that could not be stored has a notice of its own. */
+async function sayAttached(files: File[], kept: Promise<boolean>[]): Promise<void> {
+  if ((await Promise.all(kept)).includes(false)) return;
   toast(files.length === 1 ? `Attached ${nameOfFile(files[0].name, files[0].type)}` : `Attached ${files.length} files`);
 }
 
@@ -692,6 +700,7 @@ export const actions = {
     }
     if (!previous || previous === ui.title || !joinStaysInColumn(c.id, previous.dataset.id!)) return;
     if (refusedAsKept([c.id, previous.dataset.id!])) return;
+    if (joinedBesideFile(c.id, previous.dataset.id!)) return;
     if (refusedAsPrivate(c.id, previous.dataset.id!)) return;
     const merged = mergeInto(doc(), c.id, previous.dataset.id!);
     const dropped = propertiesLeftBy(c.id);
@@ -704,6 +713,7 @@ export const actions = {
     const next = neighbourEditor(c.editor, 1);
     if (!next || !joinStaysInColumn(next.dataset.id!, c.id)) return;
     if (refusedAsKept([next.dataset.id!, c.id])) return;
+    if (joinedBesideFile(next.dataset.id!, c.id)) return;
     if (refusedAsPrivate(next.dataset.id!, c.id)) return;
     const merged = mergeInto(doc(), next.dataset.id!, c.id);
     const dropped = propertiesLeftBy(next.dataset.id!);
@@ -1223,9 +1233,19 @@ function startsAQuote(event: InputEvent, c: EditorContext, value: string): boole
   return event.data === " " && !c.inNote && value === "> " && canTakeType(c.id) && !doc().items[c.id].properties.type;
 }
 
-/** A mirror shows the text of its target, so a type of its own would not show. */
+/** A mirror shows the text of its target, so a type of its own would not show, and a file with another type is no file. */
 export function canTakeType(id: ItemId): boolean {
-  return id !== ROOT && !isMirror(doc(), id);
+  return id !== ROOT && !isMirror(doc(), id) && !isFileItem(doc().items[id]);
+}
+
+/** Joining would lose a file or put other words into its name, so of two neighbours only a blank one gives way; answers false when neither is a file. */
+function joinedBesideFile(from: ItemId, into: ItemId): boolean {
+  const pair = [from, into];
+  if (!pair.some((id) => isFileItem(doc().items[id]))) return false;
+  const blank = pair.find((id) => isBlank(doc().items[id]));
+  if (blank === undefined) toast("A file is not joined with another item");
+  else commitAndRender(remove(doc(), blank), blank === into ? startOf(from) : { id: into, offset: END });
+  return true;
 }
 
 function turnIntoQuote(id: ItemId): void {

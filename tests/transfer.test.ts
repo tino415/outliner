@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROOT, setFlags } from "../src/model";
+import { emptyDoc, ROOT, setFlags } from "../src/model";
 import { exportJson, exportMarkdown, exportOpml, graft, importText, noteListsToChildren, parseIndentedText, subtreesAsText } from "../src/transfer";
 import { SCHEMA } from "../src/migrations";
 import { renderInline, renderItemText, renderNote, tagsWritten } from "../src/inline";
@@ -336,6 +336,13 @@ describe("a file item as text", () => {
     const hash = "a".repeat(64);
     const old = JSON.stringify({ format: "outliner-lab", version: 1, schema: 4, doc: parseIndentedText(`report\n  ![glitch.png](att:${hash})`) });
     expect(itemsOf(importText(old)).find((item) => item.properties.type === "file")).toMatchObject({ text: "glitch.png", fileFrom: { hash } });
+  });
+
+  it("pasted with the item whose note names it is named by that note under its new id", () => {
+    const { doc, ids } = graft(emptyDoc(), parseIndentedText("- Report\n  see [[id:cut][glitch.png]]\n  - [glitch.png](file:cut)"), ROOT, 0);
+    const [file] = doc.items[ids[0]].children;
+    expect(doc.items[file].fileFrom).toEqual({ item: "cut" });
+    expect(doc.items[ids[0]].note).toBe(`see [[id:${file}][glitch.png]]`);
   });
 
   function withFileNamed(name: string) {

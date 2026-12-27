@@ -105,7 +105,7 @@ const file: NodeType = {
   line: { read: readFileLine, write: writeFileLine },
 };
 
-const FILE_LINE = /^\[((?:(?!\]\(file:).)*)\]\(file:([^()\s]+)\)((?:\s+#\S+)*)$/;
+const FILE_LINE = /^\[((?:(?!\]\(file:).)*)\]\(file:([\w~-]+)\)((?:\s+#\S+)*)$/;
 
 function readFileLine(line: string): TypedLine | null {
   const read = FILE_LINE.exec(line.trim());

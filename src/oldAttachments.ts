@@ -5,9 +5,9 @@ import { referenceTo } from "./references";
 import { nameOfFile } from "./fileItems";
 
 /*
- * Before files were items (doc/adr/0133) an attachment was a Markdown link to
- * `att:` and the SHA-256 of a stored file. This is the one place that reads
- * them: migration 5 and the import of an export made before it.
+ * An outline below schema 5 holds a file as a Markdown link to `att:` and the
+ * SHA-256 of its bytes. This is the one place that reads such links: migration
+ * 5 and the import of an export at an older schema (doc/adr/0133).
  */
 
 const LINK = /(!?)\[([^\]\n]*)\]\(att:([0-9a-f]{64})\)/;
@@ -31,7 +31,7 @@ export function attachmentsAsFileItems(doc: Doc): Doc {
 }
 
 function mayHoldLinks(item: Item): boolean {
-  return item.id !== ROOT && item.properties.mirror === undefined && !isReadOnly(item.id, "title") && !isReadOnly(item.id, "note") && !isReadOnly(item.id, "children");
+  return item.id !== ROOT && item.properties.mirror === undefined && !isReadOnly(item.id, "note") && !isReadOnly(item.id, "children");
 }
 
 /** A device with the key names a sealed item's file; until then its bytes are kept under the item. */

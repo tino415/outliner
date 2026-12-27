@@ -41,6 +41,11 @@ delete arrives and drops them 30 days later. An undo in that time brings the ite
 back with its file. The type matters only for the upload: an item that stops
 being a file keeps its bytes until it is deleted.
 
+**No edit takes an item's file away.** Backspace and Delete join no row with a
+file, and between a file and a blank row the blank one goes. Quote and Query are
+not offered on a file, and `outline edit` refuses a line that names another
+item's file.
+
 **A copy of a file item has a file of its own.** A duplicate, a paste, a
 captured template, an import and an item moved into or out of a private one get
 a copy of the bytes, from the device when it holds them and from the server

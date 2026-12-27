@@ -1,5 +1,5 @@
 import { bindAttachments } from "./attachments";
-import { dropFilesOfGoneItems, moveFilesByHash, queueFileCopies, storedFileBytes } from "./deviceFiles";
+import { dropFilesOfGoneItems, keepFilesForThisTab, makeNotedCopies, moveFilesByHash, queueFileCopies, storedFileBytes } from "./deviceFiles";
 import { attachmentsAsFileItems } from "./oldAttachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
 import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, takeFileCopies, withSettingsItems, withPrivateIds, setReadOnlyHere } from "./model";
@@ -67,8 +67,10 @@ export interface ItemSelection {
   picked?: ItemId[];
 }
 
+const storedOutline = syncedDoc() ?? storedDoc();
+
 export const state = {
-  history: new History(syncedDoc() ?? storedDoc() ?? welcomeDoc()),
+  history: new History(storedOutline ?? welcomeDoc()),
   prefs: loadPrefs(),
   zoom: ROOT as ItemId,
   query: "",
@@ -137,12 +139,14 @@ export function start(): void {
   pairFromAddress();
 }
 
-/** Puts the files this device kept before they had items of their own under the items that hold them now (doc/adr/0133), and lets go of those no item holds. */
+/** Puts the files kept by hash under the items that hold them (doc/adr/0133), and lets go of those no item holds. An outline that could not be read says nothing of what it holds. */
 function settleStoredFiles(): void {
   const { doc: stored, copies } = takeFileCopies(doc());
   if (copies.length > 0) state.history.reset(stored);
+  makeNotedCopies();
   void queueFileCopies(copies);
   if (isDocBehind()) void moveFilesByHash(takeFileCopies(attachmentsAsFileItems(stored)).copies);
+  if (isDocBehind() || !storedOutline) keepFilesForThisTab();
   else dropFilesOfGoneItems(stored);
 }
 

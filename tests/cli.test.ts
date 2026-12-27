@@ -223,6 +223,39 @@ describe("outline CLI", () => {
       }
     });
 
+    it("keeps its bytes when its line is edited, and takes no other file's", async () => {
+      writeFileSync(join(folder, "other.txt"), "other words");
+      const other = await outline(`attach Todo ${join(folder, "other.txt")}`);
+      await outline(`edit ${child} "[renamed.html](file:${child})"`);
+      await expect(outline(`edit ${child} "[other.txt](file:${other})"`)).rejects.toThrow(`${child} holds a file already`);
+      expect(await outline(`show ${child}`)).toBe(`- [renamed.html](file:${child})  14 KB`);
+    });
+
+    it("that could not be copied is named, after the others were", async () => {
+      const real = globalThis.fetch;
+      let refusals = 0;
+      const refusing = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
+        init?.method === "POST" && String(url).includes("/files/") && refusals++ === 0 ? Promise.resolve(new Response(JSON.stringify({ error: "busy" }), { status: 503 })) : real(url, init),
+      );
+      const line = `- [mockup.html](file:${child})`;
+      await expect(outline("add - --under Todo", `${line}\n${line}\n${line}`)).rejects.toThrow("but its file was not copied: the server did not copy the file: 503 busy");
+      refusing.mockRestore();
+      expect(files()).toHaveLength(3);
+    });
+
+    it("is copied once the server has time for it again", async () => {
+      const real = globalThis.fetch;
+      let refusals = 0;
+      const slowing = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) =>
+        init?.method === "POST" && String(url).includes("/files/") && refusals++ === 0
+          ? Promise.resolve(new Response(JSON.stringify({ error: "slow down", retryAfter: 0.01 }), { status: 429 }))
+          : real(url, init),
+      );
+      const copy = await outline("add - --under Todo", `- [mockup.html](file:${child})`);
+      slowing.mockRestore();
+      expect(files().sort()).toEqual([child, /\[(\w+)\]/.exec(copy)?.[1] ?? copy].sort());
+    });
+
     it("under a capture template comes with each capture, as a file of its own", async () => {
       await outline('add "Bug" --note ":capture: Bugs"');
       await outline(`move ${child} --under Bug`);

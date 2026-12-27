@@ -29,7 +29,7 @@ import {
   setText,
   takeFileCopies,
 } from "../src/model";
-import { TypedLine, isCodeNode, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
+import { TypedLine, isCodeNode, isFileItem, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
 import { fencedForm, withoutCodeType } from "../src/codeNodes";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
 import { NO_FILE, fileOf, nameOfFile, sizeText, typeFromName } from "../src/fileItems";
@@ -582,7 +582,10 @@ function withTypedLine(doc: Doc, id: ItemId, typed: TypedLine | null): Doc {
   const type = typed && typeOf(typed);
   if (!typed || !type) return doc;
   const named = ["type", ...type.ownKeys].reduce((next, key) => setItemProperty(next, id, key, typed.properties[key] ?? ""), doc);
-  return typed.fileFrom ? setFlags(named, id, { fileFrom: typed.fileFrom }) : named;
+  const source = typed.fileFrom;
+  if (!source || ("item" in source && source.item === id)) return named;
+  if (isFileItem(doc.items[id])) throw new Error(`${id} holds a file already, which stays as it was attached; add the line as an item of its own and remove ${id}`);
+  return setFlags(named, id, { fileFrom: source });
 }
 
 function requireTitle(title: string): void {
@@ -621,6 +624,9 @@ function requireText(args: string[], command: string): string {
 
 // ---- the outline on the server --------------------------------------------------------
 
+/** The server counts requests by the minute and bytes by the day; only the first is worth waiting for. */
+const LONGEST_WAIT_SECONDS = 60;
+
 /** What this client reaches of the outline, fetched from the server; `save` sends what changed and nothing else. */
 class Outline {
   private constructor(
@@ -652,10 +658,19 @@ class Outline {
   }
 
   private async copyFiles(copies: FileCopy[], doc: Doc): Promise<void> {
-    for (const { to, from } of copies) {
-      await copyFileOnServer(this.endpoint, to, from).catch((error: Error) => {
-        throw new Error(`${describe(doc, to)} is saved as ${to}, but its file was not copied: ${error.message}`);
-      });
+    const refused: string[] = [];
+    for (const copy of copies) await this.copyFile(copy).catch((error: Error) => refused.push(`${describe(doc, copy.to)} is saved as ${copy.to}, but its file was not copied: ${error.message}`));
+    if (refused.length > 0) throw new Error(refused.join("\n"));
+  }
+
+  private async copyFile(copy: FileCopy): Promise<void> {
+    try {
+      await copyFileOnServer(this.endpoint, copy.to, copy.from);
+    } catch (error) {
+      const wait = error instanceof SyncError ? error.retryAfter : undefined;
+      if (wait === undefined || wait > LONGEST_WAIT_SECONDS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      await this.copyFile(copy);
     }
   }
 

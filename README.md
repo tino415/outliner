@@ -427,7 +427,8 @@ The file belongs to its item: delete the item and the file goes with it, undo
 brings both back, and a copy of the item has a copy of the file. Files are kept
 in the browser and uploaded once the sync server holds their item. After its
 name a row shows the file's size, as the server reports it (doc/adr/0091),
-`waiting to upload`, or `no file` when its bytes are nowhere. From a shell:
+`waiting to upload`, or `no file` when its bytes are nowhere. Backspace and
+Delete do not join a file with the row beside it. From a shell:
 
 ```sh
 outline attach "Outliner/TODO/Some bug" screenshot.png   # prints the child's id
