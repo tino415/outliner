@@ -22,6 +22,11 @@ interface Written {
 /** Every field of every item ever seen, each with the clock of the change that last wrote it. */
 export type Replica = Record<ItemId, Partial<Record<Field, Written>>>;
 
+/** A replica that can hold an item of any id, `__proto__` too. */
+export function emptyReplica(): Replica {
+  return Object.create(null) as Replica;
+}
+
 /** Applies changes whose clocks beat what the replica has; returns the ones that won. */
 export function merge(replica: Replica, changes: Change[]): Change[] {
   const accepted: Change[] = [];
@@ -167,7 +172,7 @@ export function materialize(replica: Replica, previous?: Doc): Doc {
 }
 
 /** Parent of every live item, after cycles from crossing moves are broken. */
-function effectiveParents(replica: Replica): Map<ItemId, ItemId> {
+export function effectiveParents(replica: Replica): Map<ItemId, ItemId> {
   const parents = new Map<ItemId, ItemId>();
   for (const id of Object.keys(replica)) {
     const parent = read(replica, id, "parent");

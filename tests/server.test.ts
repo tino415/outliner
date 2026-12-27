@@ -33,7 +33,8 @@ function sync(body: unknown, headers: Record<string, string> = { Authorization: 
   return fetch(`${base}/sync`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ schema: SCHEMA, ...(body as object) }) });
 }
 
-const change = (item: string, value: string, clock: string): Change => ({ item, field: "text", value, clock });
+const at = (time: string) => `${time.padStart(11, "0")}-00000-test`;
+const change = (item: string, value: string, time: string): Change => ({ item, field: "text", value, clock: at(time) });
 
 describe("sync server", () => {
   it("stores changes and hands back everything after a sequence number", async () => {
@@ -49,7 +50,7 @@ describe("sync server", () => {
   });
 
   it("answers 200 to a push that renames Bookmarks, drops that field and keeps the rest", async () => {
-    const pushed = await sync({ since: 0, changes: [change("bookmarks", "Pages", "1"), change("bookmarks", "Bookmarks", "2"), change("other", "kept", "1"), { item: "bookmarks", field: "completed", value: true, clock: "3" }] });
+    const pushed = await sync({ since: 0, changes: [change("bookmarks", "Pages", "1"), change("bookmarks", "Bookmarks", "2"), change("other", "kept", "1"), { item: "bookmarks", field: "completed", value: true, clock: at("3") }] });
     expect(pushed.status).toBe(200);
     const stored = (await pushed.json()).changes as Change[];
     expect(stored.map((c) => [c.item, c.field, c.value])).toEqual([
@@ -61,7 +62,7 @@ describe("sync server", () => {
   it("drops a push that renames Settings or Capture templates, or completes them, and keeps the rest", async () => {
     const pushed = await sync({
       since: 0,
-      changes: [change("settings", "Prefs", "1"), change("capture-templates", "Templates", "1"), { item: "capture-templates", field: "completed", value: true, clock: "2" }, change("other", "kept", "1")],
+      changes: [change("settings", "Prefs", "1"), change("capture-templates", "Templates", "1"), { item: "capture-templates", field: "completed", value: true, clock: at("2") }, change("other", "kept", "1")],
     });
     expect(pushed.status).toBe(200);
     const stored = (await pushed.json()).changes as Change[];
@@ -94,18 +95,18 @@ describe("sync server", () => {
   });
 
   it("rejects malformed changes and stores none of them", async () => {
-    const response = await sync({ since: 0, changes: [change("a", "fine", "1"), { item: "b", field: "owner", value: "x", clock: "1" }] });
+    const response = await sync({ since: 0, changes: [change("a", "fine", "1"), { item: "b", field: "owner", value: "x", clock: at("1") }] });
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("unknown field owner");
     expect(store.latestSeq()).toBe(0);
   });
 
   it("stores a property as a field of its own, a removed one as null", async () => {
-    const set = { item: "a", field: "prop:effort", value: "1h", clock: "1" };
-    const removed = { item: "a", field: "prop:kcal", value: null, clock: "1" };
+    const set = { item: "a", field: "prop:effort", value: "1h", clock: at("1") };
+    const removed = { item: "a", field: "prop:kcal", value: null, clock: at("1") };
     const answer = await (await sync({ since: 0, changes: [set, removed] })).json();
     expect(answer.changes).toEqual([set, removed]);
-    const response = await sync({ since: 0, changes: [{ item: "a", field: "prop:bad key", value: "x", clock: "2" }] });
+    const response = await sync({ since: 0, changes: [{ item: "a", field: "prop:bad key", value: "x", clock: at("2") }] });
     expect(response.status).toBe(400);
   });
 
@@ -158,7 +159,7 @@ describe("the outline's schema", () => {
 describe("migrating at start", () => {
   let directory: string;
   let file: string;
-  const titled = (item: string, text: string, clock: string): Change[] => [change(item, text, clock), { item, field: "parent", value: "root", clock }, { item, field: "position", value: "a", clock }];
+  const titled = (item: string, text: string, clock: string): Change[] => [change(item, text, clock), { item, field: "parent", value: "root", clock: at(clock) }, { item, field: "position", value: "a", clock: at(clock) }];
   const atSchemaZero = (changes: Change[]) => {
     const old = new Store(file, []);
     old.write(changes);

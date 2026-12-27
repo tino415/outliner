@@ -1190,3 +1190,110 @@ describe("a client of its own for the CLI", () => {
     expect(await outline("show clients")).toContain("Agents on dev");
   });
 });
+
+describe("the CLI as a client its row limits", () => {
+  let limited: Record<string, string>;
+  let row: string;
+  let garden: string;
+  let trip: string;
+
+  beforeEach(async () => {
+    await outline("add - --under /", "- Projects\n  - Garden\n    - Roses\n  - Trip\n    - Rome\n- Diary");
+    row = await outline('add "Agents on dev" --under clients');
+    [garden, trip] = [await idOf("Garden"), await idOf("Trip")];
+    limited = { ...env, OUTLINE_TOKEN: store.clients.newToken(row, { id: "shared", name: "", manages: true }) };
+  });
+
+  const idOf = async (text: string) => (await outline(`find "${text}"`)).split("  ")[0];
+  const rule = (kind: string, item: string) => outline(`add "${kind}: [[id:${item}][it]]" --under ${row}`);
+  const asLimited = (command: string) => run(splitArgs(command), limited);
+  const whoami = async () => (await asLimited("whoami")).output;
+
+  it("says what it reaches and whether it writes", async () => {
+    const only = await rule("Only", garden);
+    expect(await whoami()).toBe("Agents on dev: only Projects/Garden; reads and writes");
+    await rule("Only", trip);
+    expect(await whoami()).toBe("Agents on dev: only Projects/Garden, Projects/Trip; reads and writes");
+    await outline(`edit ${only} "Except: [[id:${await idOf("Rome")}][Rome]]"`);
+    expect(await whoami()).toBe("Agents on dev: only Projects/Trip, 1 subtree left out; reads and writes");
+  });
+
+  it("says what is left out, that nothing is reached and that it only reads", async () => {
+    const except = await rule("Except", garden);
+    await outline(`set ${row} access read`);
+    expect(await whoami()).toBe("Agents on dev: everything but 1 subtree; reads only");
+    await outline(`edit ${except} "Only: [[Garden]]"`);
+    expect(await whoami()).toBe("Agents on dev: nothing; reads only");
+    await outline(`rm ${except}`);
+    expect(await whoami()).toBe("Agents on dev: the whole outline, reads only");
+  });
+
+  it("shows only what it reaches, under its path, and sends no change by reading", async () => {
+    await rule("Only", garden);
+    const seq = store.latestSeq();
+    expect(await asLimited("show")).toEqual({ output: "- Projects\n  - Garden\n    - Roses", code: 0 });
+    expect(await asLimited("find Diary")).toMatchObject({ output: "" });
+    expect(store.latestSeq()).toBe(seq);
+    expect(await asLimited('add "Tulips" --under Projects/Garden')).toMatchObject({ code: 0 });
+    expect(await outline("show Projects/Garden")).toContain("Tulips");
+    expect(store.changesAfter(seq).every((change) => change.item !== "settings" && !change.item.startsWith("clients"))).toBe(true);
+  });
+
+  it("names the items of a change that is refused", async () => {
+    await rule("Only", garden);
+    const seq = store.latestSeq();
+    expect(await asLimited('edit Projects "Mine"')).toEqual({ output: 'outline: refused, outside what "Agents on dev" reaches: Mine', code: 1 });
+    expect(await asLimited('add "Loose"')).toEqual({ output: 'outline: refused, outside what "Agents on dev" reaches: /, Loose', code: 1 });
+    expect(store.latestSeq()).toBe(seq);
+  });
+
+  it("only reads when its row says so, also an outline that lacks its Settings", async () => {
+    await outline(`set ${row} access read`);
+    const [settings] = store.changesAfter(0).filter((change) => change.item === "settings" && change.field === "text");
+    store.write([{ ...settings, value: "Renamed", clock: `${(Date.now() + 1000).toString(36).padStart(11, "0")}-00000-other` }]);
+    const seq = store.latestSeq();
+    expect(await asLimited("show Projects/Garden")).toEqual({ output: "- Garden\n  - Roses", code: 0 });
+    expect(await asLimited('add "More"')).toEqual({ output: 'outline: refused, "Agents on dev" only reads', code: 1 });
+    expect(store.latestSeq()).toBe(seq);
+  });
+
+  it("unlinks a file it may not delete, and is told in words that it may not send one", async () => {
+    const only = await rule("Only", garden);
+    const path = join(mkdtempSync(join(tmpdir(), "outline-limited-")), "roses.txt");
+    writeFileSync(path, "red");
+    const child = (await asLimited(`attach Projects/Garden ${path}`)).output;
+    const hash = store.files()[0].hash;
+    expect(await asLimited(`detach Projects/Garden ${hash}`)).toEqual({ output: `unlinked ${hash}; the file stays on the server, since a client with a limit deletes none`, code: 0 });
+    expect(await outline("show Projects/Garden --ids")).not.toContain(child);
+    expect(store.files()).toHaveLength(1);
+    await outline(`rm ${only}`);
+    await outline(`set ${row} access read`);
+    expect(await asLimited(`attach Projects/Garden ${path}`)).toEqual({ output: 'outline: refused, "Agents on dev" only reads', code: 1 });
+    rmSync(dirname(path), { recursive: true });
+  });
+
+  it("drops from what it watches an item that moved out of reach, and takes in all there is when the limit is lifted", async () => {
+    const only = await rule("Only", garden);
+    const roses = await idOf("Roses");
+    const lines: string[] = [];
+    const stop = new AbortController();
+    const watching = run(["watch", "--every", "0.05"], limited, "", { print: (line) => lines.push(line), signal: stop.signal });
+    const aRound = () => new Promise((resolve) => setTimeout(resolve, 200));
+    await aRound();
+
+    await outline(`move ${roses} --under Diary`);
+    await outline(`edit ${roses} "Red roses"`);
+    await aRound();
+    expect(lines).toEqual([]);
+    await outline(`move ${roses} --under ${garden}`);
+    await vi.waitFor(() => expect(lines).toEqual([`added ${roses}  Red roses  under Garden`]), { timeout: 3000 });
+
+    await outline(`rm ${only}`);
+    await vi.waitFor(() => expect(lines).toContain(`added ${trip}  Trip  under Projects`), { timeout: 3000 });
+    const rome = await idOf("Rome");
+    await outline(`edit ${rome} "Roma"`);
+    await vi.waitFor(() => expect(lines.at(-1)).toContain(`changed ${rome}  Roma`), { timeout: 3000 });
+    stop.abort();
+    expect(await watching).toEqual({ output: "", code: 0 });
+  });
+});

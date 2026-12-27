@@ -72,7 +72,7 @@ describe("properties of an item", () => {
     expect(typed.items[id]).toMatchObject({ note: long, properties: {} });
     expect(setItemProperty(base, id, "İd", "1").items[id].properties).toEqual({});
     const fields = Object.keys(setItemProperty(base, id, "a".repeat(64), "1").items[id].properties).map((key) => `prop:${key}`);
-    expect(() => parseSyncRequest({ since: 0, changes: fields.map((field) => ({ item: id, field, value: "1", clock: "1" })) })).not.toThrow();
+    expect(() => parseSyncRequest({ since: 0, changes: fields.map((field) => ({ item: id, field, value: "1", clock: "00000000001-00000-test" })) })).not.toThrow();
   });
 
   it("drops keys the sync server would refuse from an outline read from JSON, and lower-cases the rest", () => {

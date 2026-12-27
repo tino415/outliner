@@ -620,6 +620,20 @@ the client was last used, and Pair again gives it a new token. Deleting the
 item disconnects the client on its next request. Only a client whose item has
 the property `manages` set to `yes` can change what is under Clients.
 
+A client reaches the whole outline until its item says otherwise
+(doc/adr/0132):
+
+- A child `Only:` with a link to an item limits the client to that item and what
+  is under it. Several of them add up.
+- A child `Except:` with a link leaves that item and what is under it out.
+- The property `access` set to `read` stops the client from writing.
+
+Insert the link with the link picker (`[[`). A link typed as a title does not
+count, and the line under the rule says so. A limited client also sees the names
+of the items above what it reaches, gets only the files its items link, and
+cannot manage clients. The app itself does not work as a limited client yet: such
+a device stops syncing and keeps its edits.
+
 The token from `.env.sync` is the shared token. It keeps working until you tap
 Retire in the line under Clients. Give every device an item first, and check
 that each item marked "made with the shared token" is yours. If no managing
@@ -755,6 +769,10 @@ the CLI under Settings / Clients, tap Pairing code, and trade the code:
 outline pair K7QM2-9XWPD --server https://server.example.ts.net:10001
 outline whoami
 ```
+
+`whoami` prints the client's name and what it reaches, such as
+`Agents: only Projects/Garden; reads and writes`. A change outside that is
+refused as a whole, and the CLI names the items.
 
 `pair` writes `OUTLINE_SERVER` and `OUTLINE_TOKEN` as `KEY=value` lines to
 `$XDG_CONFIG_HOME/outline/config` (`~/.config/outline/config` by default), a

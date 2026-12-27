@@ -28,6 +28,15 @@ export function onlyReference(value: string): Reference | null {
   return match ? { target: match[1], label: match[2] ?? match[1] } : null;
 }
 
+/** The items the links by id in a text name; a link by title names none, since another item can take that title. */
+export function itemsLinkedIn(text: string): ItemId[] {
+  return [...text.matchAll(REFERENCE)].filter(([, target]) => target.startsWith("id:")).map(([, target]) => target.slice(3));
+}
+
+export function linksByTitle(text: string): boolean {
+  return [...text.matchAll(REFERENCE)].some(([, target]) => !target.startsWith("id:"));
+}
+
 const WHOLE_REFERENCE = new RegExp(`^${REFERENCE.source}$`);
 
 export function resolveReference(doc: Doc, target: string): ItemId | null {

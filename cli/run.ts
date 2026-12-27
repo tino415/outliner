@@ -42,8 +42,9 @@ import { Template, capture, captureTemplates, defaultsOf } from "../src/capture"
 import { Cell, columnCells, declaredColumns, inferredColumns } from "../src/properties";
 import { isSealed, propertyKey, propertyLines, sealedKeyOf } from "../src/notes";
 import { Clock, newDeviceId } from "../src/sync/clock";
-import { Endpoint, exchange, isOlderThanOutline, pair, thisClient } from "../src/sync/client";
-import { readPairingCode } from "../src/sync/protocol";
+import { Endpoint, SyncError, exchange, isOlderThanOutline, pair, thisClient } from "../src/sync/client";
+import { OUTSIDE_REACH, READS_ONLY, ThisClient, readPairingCode } from "../src/sync/protocol";
+import { countOfSubtrees } from "../src/sync/reach";
 import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { MAX_TITLE_LENGTH, noteProblem, titleProblem } from "../src/writingRules";
@@ -230,7 +231,23 @@ async function pairThisMachine(written: string | undefined, server: string, shel
 
 async function whoami(endpoint: Endpoint): Promise<Outcome> {
   const client = await thisClient(endpoint);
-  return client ? { output: `${client.name}: the whole outline, reads and writes`, code: 0 } : fail("the server is older than this CLI and does not say who a token belongs to");
+  if (!client) return fail("the server is older than this CLI and does not say who a token belongs to");
+  const what = await reachInWords(endpoint, client);
+  return { output: `${client.name}: ${what}${client.reach ? ";" : ","} ${client.access === "read" ? "reads only" : "reads and writes"}`, code: 0 };
+}
+
+async function reachInWords(endpoint: Endpoint, { reach }: ThisClient): Promise<string> {
+  if (!reach) return "the whole outline";
+  const { only, leftOut } = reach;
+  if (only === "everything") return leftOut === 0 ? "the whole outline" : `everything but ${countOfSubtrees(leftOut)}`;
+  if (only.length === 0) return "nothing";
+  const { doc } = await Outline.fetch(endpoint);
+  const paths = only.map((id) => (doc.items[id] ? pathNamed(doc, id) : id));
+  return `only ${paths.join(", ")}${leftOut === 0 ? "" : `, ${countOfSubtrees(leftOut)} left out`}`;
+}
+
+function pathNamed(doc: Doc, id: ItemId): string {
+  return id === ROOT ? "/" : [...ancestors(doc, id).filter((above) => above !== ROOT), id].map((each) => doc.items[each].text).join("/");
 }
 
 function settingsOutcome(key: string | undefined, asJson: boolean): Outcome {
@@ -358,7 +375,7 @@ async function perform(command: string, args: string[], options: Options, outlin
       const bytes = readLocalFile(path);
       const hash = await sha256Hex(bytes);
       const type = typeFromName(path);
-      await uploadFile(outline.endpoint, hash, type, bytes);
+      await uploadFile(outline.endpoint, hash, type, bytes).catch(inWordsOf(outline.endpoint, outline.doc.items));
       const parent = editable(resolve(outline.doc, item), "children");
       const child = insertChild(outline.doc, parent, newChildIndex(outline.doc, parent), attachmentLink(basename(path), hash, type));
       await outline.save(child.doc);
@@ -423,8 +440,10 @@ async function detach(outline: Outline, args: string[]): Promise<string> {
   if (linkedFrom.length) return linkedFrom.map((id) => `kept ${hash}, still linked from ${id} ${describe(current.doc, id)}`).join("\n");
   const deleted = await deleteFile(outline.endpoint, hash).catch((error: Error) => {
     if (!item) throw error;
+    if (error instanceof SyncError && error.reason === OUTSIDE_REACH) return "kept";
     throw new Error(`unlinked ${hash} from the note, but ${error.message}; outline detach ${hash} deletes the file later`);
   });
+  if (deleted === "kept") return `unlinked ${hash}; the file stays on the server, since a client with a limit deletes none`;
   if (!deleted && !item) throw new Error(`no file ${hash} on the server`);
   const report = deleted ? `deleted ${hash}` : `no file ${hash} on the server`;
   return unchecked ? `${report}\n${unchecked} private items were not checked for a link to it` : report;
@@ -652,7 +671,7 @@ function requireText(args: string[], command: string): string {
 
 // ---- the outline on the server --------------------------------------------------------
 
-/** The whole outline fetched from the server; `save` sends what changed and nothing else. */
+/** What this client reaches of the outline, fetched from the server; `save` sends what changed and nothing else. */
 class Outline {
   private constructor(
     readonly endpoint: Endpoint,
@@ -662,22 +681,46 @@ class Outline {
   ) {}
 
   static async fetch(endpoint: Endpoint): Promise<Outline> {
-    const { changes } = await exchange(endpoint, { since: 0, changes: [] });
+    const { changes, limited } = await exchange(endpoint, { since: 0, changes: [] });
     const replica: Replica = {};
     merge(replica, changes);
     const clock = new Clock(`cli-${newDeviceId()}`);
     for (const change of changes) clock.observe(change.clock);
     const fetched = materialize(replica);
+    if (limited) return new Outline(endpoint, replica, clock, fetched);
     const withList = withoutHelp(withSettingsItems(fetched));
-    await new Outline(endpoint, replica, clock, fetched).save(withList);
+    await new Outline(endpoint, replica, clock, fetched).send(withList).catch(unlessItOnlyReads);
     return new Outline(endpoint, replica, clock, withList);
   }
 
   async save(next: Doc): Promise<void> {
+    await this.send(next).catch(inWordsOf(this.endpoint, { ...this.doc.items, ...next.items }));
+  }
+
+  private async send(next: Doc): Promise<void> {
     const logged = withMovesLogged(this.doc, liftWhatChanged(this.doc, next), new Date());
     const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(logged), this.replica, () => this.clock.tick());
     if (changes.length > 0) await exchange(this.endpoint, { since: Number.MAX_SAFE_INTEGER, changes });
   }
+}
+
+function unlessItOnlyReads(error: Error): void {
+  if (!(error instanceof SyncError) || error.reason !== READS_ONLY) throw error;
+}
+
+function inWordsOf(endpoint: Endpoint, items: Doc["items"]): (error: Error) => Promise<never> {
+  return async (error) => {
+    throw (await reachRefusal(endpoint, items, error)) ?? error;
+  };
+}
+
+/** The refusal of a change past what this client may do, in words that name the client and the items. */
+async function reachRefusal(endpoint: Endpoint, items: Doc["items"], error: Error): Promise<Error | null> {
+  if (!(error instanceof SyncError) || (error.reason !== OUTSIDE_REACH && error.reason !== READS_ONLY)) return null;
+  const name = (await thisClient(endpoint).catch(() => null))?.name ?? "this client";
+  if (error.reason === READS_ONLY) return new Error(`refused, "${name}" only reads`);
+  const refused = (error.items ?? []).map((id) => (id === ROOT ? "/" : items[id]?.text || id));
+  return new Error(`refused, outside what "${name}" reaches: ${refused.join(", ")}`);
 }
 
 // ---- items by id or path --------------------------------------------------------------

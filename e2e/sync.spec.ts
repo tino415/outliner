@@ -364,6 +364,22 @@ test("a private item reaches the server sealed and opens only where its key is",
   expect((await run(["export", "--json"], env)).output).not.toContain("edited on two");
 });
 
+test("edits made while the device's clock ran days ahead are sent once it is right", async ({ browser }) => {
+  const one = await device(browser, "garden");
+  await connect(one);
+  await synced(one);
+  await one.clock.install({ time: Date.now() + 3 * 24 * 60 * 60 * 1000 });
+  await one.reload();
+  await clickEnd(one, "garden");
+  await one.keyboard.type(" and shed");
+  await expect(one.locator("#sync-status")).toHaveAttribute("title", /bad clock/);
+  await one.clock.setSystemTime(Date.now());
+  await one.reload();
+  await expect(one.locator("#sync-status")).toHaveAttribute("data-status", "synced");
+  await expect(editor(one, "garden and shed")).toBeVisible();
+  expect((await run(["show"], { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token })).output).toContain("garden and shed");
+});
+
 test("a wrong token is reported and nothing is lost", async ({ browser }) => {
   const one = await device(browser, "keep me");
   await openMenu(one);

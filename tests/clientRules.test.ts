@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAST_CLIENT_STAYS, NOT_PRIVATE, READ_ONLY_CLIENTS, KnownClients, ago, deviceName, onlyNewClients, pairingLink, readPairingLink, refusalOfStep, withClients } from "../src/clientRules";
+import { LAST_CLIENT_STAYS, LEFT_OUT_ITEM_GONE, LIMITED_MANAGER, NOT_PRIVATE, NO_RULE, READ_ONLY_CLIENTS, RULE_BY_TITLE, RULE_ITEM_GONE, RULE_ITEM_PRIVATE, RULE_OF_MANY, KnownClients, ago, deviceName, limitsOf, noticeOfRefusal, onlyNewClients, pairingLink, problemInClientRow, readPairingLink, refusalOfStep, withClients } from "../src/clientRules";
 import { CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, emptyDoc, insertChild, moveTo, newItem, remove, setCollapsed, setItemProperty, setNote, setText, withItemsAdded, withSettingsItems, withoutKeptAbouts } from "../src/model";
 import { ListedClient } from "../src/sync/protocol";
 import { History } from "../src/store";
@@ -76,6 +76,77 @@ describe("a step any device is refused", () => {
     expect(refusalOfStep(doc, setItemProperty(doc, phone, "manages", ""), retired)).toBe(LAST_CLIENT_STAYS);
     expect(refusalOfStep(doc, remove(doc, agents), retired)).toBeNull();
     expect(refusalOfStep(doc, remove(doc, phone), managing(true, listed(phone, true)))).toBeNull();
+  });
+
+  it("limits the last paired client that manages", () => {
+    const retired = managing(false, listed(phone, true));
+    expect(refusalOfStep(doc, setItemProperty(doc, phone, "access", "read"), retired)).toBe(LAST_CLIENT_STAYS);
+    expect(refusalOfStep(doc, insertChild(doc, phone, 0, `Except: [[id:${garden}][Garden]]`).doc, retired)).toBe(LAST_CLIENT_STAYS);
+    expect(refusalOfStep(doc, insertChild(doc, phone, 0, "a remark").doc, retired)).toBeNull();
+  });
+});
+
+describe("the rules under a client row", () => {
+  const { doc, phone, agents, garden } = start();
+  const withRules = (row: ItemId, ...texts: string[]) => texts.reduce((step, text, i) => insertChild(step, row, i, text).doc, doc);
+  const reasons = (step: Doc, row: ItemId) => step.items[row].children.map((id) => problemInClientRow(step, id));
+  const link = (id: ItemId) => `[[id:${id}][it]]`;
+
+  it("say what is wrong with one that limits nothing", () => {
+    const ruled = withRules(agents, `Only: ${link(garden)}`, `only: ${link("gone")}`, "Only: [[Garden]]", "Except:", "a remark", "");
+    expect(reasons(ruled, agents)).toEqual(["", RULE_ITEM_GONE, RULE_BY_TITLE, NO_RULE, NO_RULE, ""]);
+    expect([RULE_ITEM_GONE, RULE_BY_TITLE, NO_RULE]).toEqual([
+      "The linked item is gone, so this rule reaches nothing",
+      "A rule needs a link from the link picker; a link by title is not one",
+      "Not a rule: start it with Only: or Except: and link an item",
+    ]);
+    expect(problemInClientRow(ruled, garden)).toBe("");
+  });
+
+  it("say so when they leave out less than they seem to", () => {
+    const beds = insertChild(doc, garden, 0, "Beds");
+    const sealed = setItemProperty(beds.doc, garden, "private", "home");
+    const reasonFor = (step: Doc, text: string) => reasons(insertChild(step, agents, 0, text).doc, agents);
+    expect(reasonFor(doc, `Except: ${link("gone")}`)).toEqual([LEFT_OUT_ITEM_GONE]);
+    expect(reasonFor(beds.doc, `Except: ${link(garden)} ${link(beds.id)}`)).toEqual([RULE_OF_MANY]);
+    expect(reasonFor(beds.doc, `Except: ${link(garden)} ${link(garden)}`)).toEqual([""]);
+    expect(reasonFor(sealed, `Only: ${link(garden)}`)).toEqual([""]);
+    expect(reasonFor(sealed, `Only: ${link(beds.id)}`)).toEqual([RULE_ITEM_PRIVATE]);
+    expect(limitsOf(insertChild(sealed, agents, 0, `Only: ${link(beds.id)}`).doc, agents)).toEqual(["reaches nothing"]);
+  });
+
+  it("are refused on the row of the device in use while it manages", () => {
+    const onPhone: KnownClients = { own: { id: phone, name: "Phone", manages: true }, list: null };
+    for (const limited of [setItemProperty(doc, phone, "access", "Read"), withRules(phone, "Only:")]) {
+      expect(refusalOfStep(doc, limited, onPhone)).toBe(LIMITED_MANAGER);
+      expect(refusalOfStep(doc, limited, { ...onPhone, own: { id: agents, name: "Agents", manages: true } })).toBeNull();
+    }
+    expect(refusalOfStep(doc, withRules(phone, "a remark"), onPhone)).toBeNull();
+  });
+
+  it("clash with manages on the row itself", () => {
+    expect(LIMITED_MANAGER).toBe("A client that manages clients reaches everything; take manages or the limit away");
+    expect(problemInClientRow(withRules(phone, `Only: ${link(garden)}`), phone)).toBe(LIMITED_MANAGER);
+    expect(problemInClientRow(setItemProperty(doc, phone, "access", "read"), phone)).toBe(LIMITED_MANAGER);
+    expect(problemInClientRow(doc, phone)).toBe("");
+    expect(problemInClientRow(withRules(agents, `Only: ${link(garden)}`), agents)).toBe("");
+  });
+
+  it("are counted on the row", () => {
+    const beds = insertChild(doc, garden, 0, "Beds");
+    const limits = (...texts: string[]) => limitsOf(texts.reduce((step, text, i) => insertChild(step, agents, i, text).doc, beds.doc), agents);
+    expect(limits()).toEqual([]);
+    expect(limits(`Only: ${link(garden)}`)).toEqual(["reaches 1 subtree"]);
+    expect(limits(`Only: ${link(garden)}`, `Except: ${link(beds.id)}`)).toEqual(["reaches 1 subtree, 1 left out"]);
+    expect(limits(`Except: ${link(garden)}`)).toEqual(["reaches everything but 1 subtree"]);
+    expect(limits(`Only: ${link("gone")}`)).toEqual(["reaches nothing"]);
+    expect(limitsOf(setItemProperty(doc, agents, "access", "read"), agents)).toEqual(["reads only"]);
+    const readingAllButOne = setItemProperty(insertChild(doc, agents, 0, `Except: ${link(garden)}`).doc, agents, "access", "read");
+    expect(limitsOf(readingAllButOne, agents)).toEqual(["reaches everything but 1 subtree", "reads only"]);
+  });
+
+  it("have a notice for what the server refuses", () => {
+    expect([noticeOfRefusal("outside reach"), noticeOfRefusal("read only")]).toEqual(["Outside what this device reaches", "This device only reads"]);
   });
 });
 

@@ -1,9 +1,12 @@
 import { DatabaseSync, StatementSync } from "node:sqlite";
-import { Change, Field, FieldValue, Replica, merge } from "../src/sync/replica";
+import { Change, Field, FieldValue, Replica, emptyReplica, merge } from "../src/sync/replica";
+import { timeOf } from "../src/sync/clock";
 import { ItemId, contradictsKept } from "../src/model";
-import { ThisClient } from "../src/sync/protocol";
+import { OUTSIDE_REACH, READS_ONLY, SyncResponse, ThisClient } from "../src/sync/protocol";
+import { isLimited } from "../src/sync/reach";
 import { MIGRATIONS, Migration, migrationChanges } from "../src/migrations";
-import { Batch, Clients, SHARED } from "./clients";
+import { Batch, Clients, Refusal, SHARED } from "./clients";
+import { Reached, Snapshot } from "./reached";
 
 /**
  * The current value of every field, with the clock that wrote it and a
@@ -28,6 +31,8 @@ export class Store {
   readonly clients: Clients;
   private db: DatabaseSync;
   private readValue: StatementSync;
+  private readPlaced: StatementSync;
+  private view: { seq: number; outline: Snapshot; reached: Map<ItemId, Reached> } | null = null;
   private outlineSchema: number;
 
   constructor(path: string, migrations: readonly Migration[] = MIGRATIONS) {
@@ -42,6 +47,7 @@ export class Store {
         primary key (item, field)
       );
       create index if not exists fields_by_seq on fields (seq);
+      create index if not exists parents on fields (value) where field = 'parent';
       create table if not exists files (
         hash text primary key,
         type text not null,
@@ -61,7 +67,8 @@ export class Store {
       );
     `);
     this.readValue = this.db.prepare("select value from fields where item = ? and field = ?");
-    this.clients = new Clients(this.db, { read: (item, field) => this.valueOf(item, field) });
+    this.readPlaced = this.db.prepare("select item from fields where field = 'parent' and value = ?");
+    this.clients = new Clients(this.db, { read: (item, field) => this.valueOf(item, field), childrenOf: (item) => this.childrenOf(item) });
     this.outlineSchema = this.storedSchema();
     try {
       this.migrate(migrations);
@@ -96,6 +103,12 @@ export class Store {
     return this.db.prepare("delete from files where hash = ?").run(hash).changes > 0;
   }
 
+  /** The wall time of the latest clock of all, which a change may always reach. */
+  latestTime(): number {
+    const { clock } = this.db.prepare("select max(clock) as clock from fields").get() as { clock: string | null };
+    return clock === null ? 0 : timeOf(clock);
+  }
+
   latestSeq(): number {
     const row = this.db.prepare("select coalesce(max(seq), 0) as seq from fields").get() as { seq: number };
     return row.seq;
@@ -103,12 +116,35 @@ export class Store {
 
   /** Keeps each change whose clock beats the stored one, or none when the sender may not write one of them; returns how many were kept. */
   write(changes: Change[], sender: ThisClient = SHARED): number {
+    if (changes.length > 0 && !this.clients.rightsOf(sender).writes) throw new Refusal(403, READS_ONLY);
+    const reached = this.reachedBy(sender);
     return this.inTransaction(() => {
       const replaced = this.keep(changes);
+      const refused = reached?.refusedIn(changes.map((change) => change.item), new Snapshot(this.replica())) ?? [];
+      if (refused.length > 0) throw new Refusal(403, OUTSIDE_REACH, refused);
       this.clients.check(this.batchOf(replaced), sender);
       this.clients.forgetFormerClients();
       return replaced.length;
     });
+  }
+
+  /** What is newer than `since`, or for a limited client all it reaches once anything is. */
+  answerTo(client: ThisClient, since: number): SyncResponse {
+    const answer = { seq: this.latestSeq(), schema: this.schema() };
+    if (since >= answer.seq) return { ...answer, changes: [] };
+    const reached = this.reachedBy(client);
+    return reached ? { ...answer, changes: reached.changes(), limited: true } : { ...answer, changes: this.changesAfter(since) };
+  }
+
+  /** The part of the outline a limited client reaches, or null for a client that reaches all of it. */
+  reachedBy(client: ThisClient): Reached | null {
+    const { reach } = this.clients.rightsOf(client);
+    if (!isLimited(reach)) return null;
+    const seq = this.latestSeq();
+    if (this.view?.seq !== seq) this.view = { seq, outline: new Snapshot(this.replica()), reached: new Map() };
+    const { outline, reached } = this.view;
+    if (!reached.has(client.id)) reached.set(client.id, new Reached(outline, reach));
+    return reached.get(client.id)!;
   }
 
   changesAfter(seq: number): Change[] {
@@ -144,7 +180,7 @@ export class Store {
   }
 
   private replica(): Replica {
-    const replica: Replica = {};
+    const replica = emptyReplica();
     merge(replica, this.changesAfter(0));
     return replica;
   }
@@ -154,6 +190,11 @@ export class Store {
     return row && JSON.parse(row.value);
   }
 
+  private childrenOf(parent: ItemId): ItemId[] {
+    const placed = this.readPlaced.all(JSON.stringify(parent)) as { item: ItemId }[];
+    return placed.map(({ item }) => item).filter((item) => this.valueOf(item, "deleted") !== true);
+  }
+
   private batchOf(replaced: Replaced[]): Batch {
     const changed = new Map<ItemId, Set<Field>>();
     const old = new Map<string, FieldValue | undefined>();
@@ -161,8 +202,11 @@ export class Store {
       changed.set(item, (changed.get(item) ?? new Set()).add(field));
       if (!old.has(`${item}\u0000${field}`)) old.set(`${item}\u0000${field}`, value);
     }
-    const after = { read: (item: ItemId, field: Field) => this.valueOf(item, field) };
-    const before = { read: (item: ItemId, field: Field) => (old.has(`${item}\u0000${field}`) ? old.get(`${item}\u0000${field}`) : after.read(item, field)) };
+    const after = { read: (item: ItemId, field: Field) => this.valueOf(item, field), childrenOf: (item: ItemId) => this.childrenOf(item) };
+    const readBefore = (item: ItemId, field: Field) => (old.has(`${item}\u0000${field}`) ? old.get(`${item}\u0000${field}`) : after.read(item, field));
+    const childrenBefore = (parent: ItemId) =>
+      [...new Set([...after.childrenOf(parent), ...changed.keys()])].filter((item) => readBefore(item, "parent") === parent && readBefore(item, "deleted") !== true);
+    const before = { read: readBefore, childrenOf: childrenBefore };
     return { changed, before, after };
   }
 

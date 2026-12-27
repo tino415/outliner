@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BOOKMARKS,
   CAPTURE_TEMPLATES,
+  CLIENTS,
   Doc,
   HELP,
   ItemId,
@@ -42,12 +43,12 @@ function withHelp(): Doc {
 
 describe("the table of settings", () => {
   it("has a row for every key the app reads", () => {
-    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "manages", "type", "query", "group", "due", "scheduled", "siblings"];
+    const read = ["columns", "view", "logging", "completed", "new", "capture", "key", "ask", "at", "private", "mirror", "insert", "link-base", "plugin", "approved", "command", "manages", "access", "type", "query", "group", "due", "scheduled", "siblings"];
     expect(read.filter((key) => rowsOf(key).length === 0)).toEqual([]);
   });
 
   it("reserves its keys but the ones written as any property, and no key without a row", () => {
-    expect([...SETTINGS].sort()).toEqual(["approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "manages", "mirror", "new", "plugin", "private", "siblings", "view"]);
+    expect([...SETTINGS].sort()).toEqual(["access", "approved", "ask", "at", "capture", "columns", "command", "completed", "insert", "key", "link-base", "logging", "manages", "mirror", "new", "plugin", "private", "siblings", "view"]);
     expect([...SETTINGS].filter((key) => !SETTING_ROWS.some((row) => row.key === key))).toEqual([]);
   });
 
@@ -61,6 +62,14 @@ describe("the table of settings", () => {
       { value: "moves", meaning: "log every move into one of its children" },
       { value: "nil", meaning: "skip moves into this one" },
     ]);
+  });
+});
+
+describe("access on a client's row", () => {
+  it("says what it means and takes read alone", () => {
+    const client = add(withHelp(), CLIENTS, "Agents", { access: "read" });
+    expect(meaningAt(client.doc, client.id, "access")).toBe("What the client may do with what it reaches; without it, read and write");
+    expect(fixedValuesAt(client.doc, client.id, "access")).toEqual([{ value: "read", meaning: "the client reads and never writes" }]);
   });
 });
 

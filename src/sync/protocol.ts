@@ -1,4 +1,6 @@
 import { Change, Field, PropertyField } from "./replica";
+import { isStamped } from "./clock";
+import { NamedReach } from "./reach";
 import { propertyKey } from "../notes";
 
 /** What a client sends: its unsent changes, the last sequence number it has seen and the schema of its build, 0 when missing (doc/adr/0094). */
@@ -6,6 +8,8 @@ export interface SyncRequest {
   since: number;
   changes: Change[];
   schema?: number;
+  /** Set by a build that takes a limited answer for all there is; without it a refusal outside reach names no items. */
+  knowsLimits?: true;
 }
 
 /** What the server answers: every field written after `since`, the sequence number to ask from next time and the outline's schema. */
@@ -13,6 +17,8 @@ export interface SyncResponse {
   seq: number;
   changes: Change[];
   schema: number;
+  /** Set when the sender reaches only a part: `changes` is then all it reaches and replaces what it held (doc/adr/0132). */
+  limited?: true;
 }
 
 export const APP_OLDER_THAN_OUTLINE = "This app is older than the outline. Reload it to sync again.";
@@ -24,6 +30,15 @@ export interface ThisClient {
   id: string;
   name: string;
   manages: boolean;
+  /** Set when the client never writes. */
+  access?: "read";
+  /** Set when the client's row limits what it reaches. */
+  reach?: NamedReach;
+}
+
+/** Whether a client reaches less than the whole outline or may not write to it. */
+export function isRestricted(client: ThisClient | undefined): boolean {
+  return client?.access !== undefined || client?.reach !== undefined;
 }
 
 export interface ListedClient {
@@ -47,10 +62,14 @@ export interface PairingCode {
   expires: number;
 }
 
-/** Why the server refused a batch, or a call about clients (doc/adr/0129). */
+/** Why the server refused a batch, a file or a call about clients (doc/adr/0129, 0132). */
 export const MANAGES_CLIENTS = "manages clients";
 export const STAYS = "stays";
 export const LAST_MANAGING_CLIENT = "last managing client";
+export const OUTSIDE_REACH = "outside reach";
+export const READS_ONLY = "read only";
+/** The end of the message that refuses a malformed clock or one too far ahead. */
+export const BAD_CLOCK = "bad clock";
 export const SLOW_DOWN = "slow down";
 
 /** The ten characters of a pairing code, read without its dash, in any case, O as 0 and I and L as 1; null for anything else. */
@@ -92,7 +111,7 @@ export function parseSyncRequest(body: unknown): SyncRequest {
 function changeProblem(change: Partial<Change>): string | null {
   if (typeof change !== "object" || change === null) return "not an object";
   if (typeof change.item !== "string" || change.item.length === 0 || change.item.length > 64) return "bad item id";
-  if (typeof change.clock !== "string" || change.clock.length > 100) return "bad clock";
+  if (typeof change.clock !== "string" || change.clock.length > 100 || !isStamped(change.clock)) return BAD_CLOCK;
   const kind = isPropertyField(change.field) ? "string or null" : FIELDS[change.field as Exclude<Field, PropertyField>];
   if (!kind) return `unknown field ${String(change.field)}`;
   const value = change.value;

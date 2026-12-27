@@ -1,7 +1,7 @@
 import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, newItem, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
-import { Clock, newDeviceId } from "./sync/clock";
+import { Clock, MOST_AHEAD_MS, newDeviceId, timeOf } from "./sync/clock";
 import { Endpoint, SyncError, exchange, isOlderThanOutline, newToken, pair, thisClient } from "./sync/client";
-import { MANAGES_CLIENTS, MAX_TEXT, ThisClient, isPropertyField, readPairingCode } from "./sync/protocol";
+import { BAD_CLOCK, MANAGES_CLIENTS, MAX_TEXT, OUTSIDE_REACH, READS_ONLY, ThisClient, isPropertyField, isRestricted, readPairingCode } from "./sync/protocol";
 import { Change, Field, Replica, allChanges, diff, materialize, merge } from "./sync/replica";
 import { $, addToEveryStep, commitAndRender, doc, onChangeHere, state } from "./app";
 import { mayNotChangeClients, deviceName, holdsPairingLink, noticeOfRefusal, onlyNewClients, readPairingLink, withClients } from "./clientRules";
@@ -49,7 +49,7 @@ interface Saved extends Endpoint {
   ownRow?: ItemId;
 }
 
-type Status = "off" | "synced" | "pending" | "offline" | "slow" | "refused" | "rejected" | "outdated";
+type Status = "off" | "synced" | "pending" | "offline" | "slow" | "refused" | "rejected" | "outdated" | "restricted";
 
 const TAB = newDeviceId();
 
@@ -91,6 +91,11 @@ export function copyUnsentChanges(): void {
 
 export function syncEndpoint(): Endpoint | null {
   return saved && { server: saved.server, token: saved.token };
+}
+
+/** Where files go from this device, which sends nothing while its row limits it. */
+export function uploadEndpoint(): Endpoint | null {
+  return isRestricted(saved?.client) ? null : syncEndpoint();
 }
 
 export function thisDevice(): ThisClient | undefined {
@@ -173,6 +178,7 @@ export function syncNow(): Promise<void> {
 let quietUntil = 0;
 
 function statusWhileQueued(): Status {
+  if (isRestricted(saved?.client)) return "restricted";
   return Date.now() < quietUntil ? "slow" : "pending";
 }
 
@@ -193,13 +199,15 @@ export async function sentToServer(item: ItemId): Promise<void> {
 
 async function roundTrip(): Promise<void> {
   const current = saved!;
-  const taken = current.pending.filter(fitsOnServer);
   try {
+    if (!(await maySync(current)) || saved !== current) return;
+    const taken = current.pending.filter(fitsOnServer);
     const outgoing = await sealOutgoing(taken, current.replica, keys(), () => clock!.tick(), knownPrivate(current));
     rememberPrivate(current, outgoing.sealed);
     const sent = outgoing.changes.filter(fitsOnServer);
     const response = await exchange(current, { since: current.seq, changes: sent });
     if (saved !== current) return;
+    if (response.limited) return await stopSyncing(current);
     const sealedTooLong = sent.length < outgoing.changes.length;
     const done = taken.filter((change) => (sealedTooLong ? sent.includes(change) : !outgoing.held.includes(change)));
     current.pending = current.pending.filter((change) => !done.some((each) => sameChange(each, change)));
@@ -226,8 +234,38 @@ async function roundTrip(): Promise<void> {
     } else if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
     else if (error.status === 401) setStatus("refused");
     else if (error.retryAfter !== undefined) stayQuiet(error.retryAfter);
+    else if (error.reason === OUTSIDE_REACH || error.reason === READS_ONLY) await stopSyncing(current);
+    else if (error.reason.endsWith(BAD_CLOCK) && broughtClocksBack(current)) again = true;
     else if (!(await tookServersValues(current, error))) setStatus("rejected", error.message);
   }
+}
+
+/** This build shows the whole outline and writes to it, so a device whose row limits it asks only whether it still does. */
+async function maySync(current: Saved): Promise<boolean> {
+  if (!isRestricted(current.client)) return true;
+  const client = await thisClient(current);
+  if (client && saved === current) knowThisDeviceAs(current, client);
+  return !isRestricted(current.client);
+}
+
+async function stopSyncing(current: Saved): Promise<void> {
+  setStatus("restricted");
+  const client = await thisClient(current).catch(() => null);
+  if (client && saved === current) knowThisDeviceAs(current, client);
+}
+
+/** Edits queued while this device's clock ran ahead get new stamps once it is right; false when none is too far ahead. */
+function broughtClocksBack(state: Saved): boolean {
+  const latest = Date.now() + MOST_AHEAD_MS;
+  const tooFarAhead = allChanges(state.replica).filter((change) => timeOf(change.clock) > latest && state.pending.some((each) => sameChange(each, change)));
+  if (tooFarAhead.length === 0) return false;
+  for (const { item, field } of tooFarAhead) delete state.replica[item][field];
+  clock = clockFor(state);
+  const stampedAgain = tooFarAhead.map((change) => ({ ...change, clock: clock!.tick() }));
+  merge(state.replica, stampedAgain);
+  state.pending = [...state.pending.filter((change) => timeOf(change.clock) <= latest), ...stampedAgain];
+  write();
+  return true;
 }
 
 /** A refusal that names items gives them up here: the server's values come back, and the rest of the queue goes on. */
@@ -236,7 +274,7 @@ async function tookServersValues(state: Saved, { items = [], reason }: SyncError
   if (!state.pending.some((change) => refused(change.item))) return false;
   const all = await exchange(state, { since: 0, changes: [] }).catch(() => null);
   if (saved !== state) return true;
-  if (!all) return false;
+  if (!all || all.limited) return false;
   state.pending = state.pending.filter((change) => !refused(change.item));
   state.privateItems = state.privateItems?.filter((item) => !refused(item));
   for (const item of Object.keys(state.replica)) if (refused(item)) delete state.replica[item];
@@ -425,6 +463,7 @@ async function askWhoThisIs(current: Saved, accepted: Change[] = []): Promise<vo
 
 function knowThisDeviceAs(current: Saved, client: ThisClient): void {
   const before = current.client;
+  if (isRestricted(client)) setStatus("restricted");
   if (before && JSON.stringify(before) === JSON.stringify(client)) return;
   current.client = client;
   write();
@@ -485,6 +524,8 @@ async function connect(endpoint: Endpoint): Promise<Connected> {
   askedWhoFor = null;
   nextTryForOwnToken = 0;
   const response = await exchange(endpoint, { since: 0, changes: [] });
+  const client = await thisClient(endpoint).catch(() => null);
+  if (response.limited || isRestricted(client ?? undefined)) throw new Error(STATUS_TEXT.restricted);
   const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA };
   const newClock = clockFor(fresh);
   for (const change of response.changes) newClock.observe(change.clock);
@@ -629,6 +670,7 @@ const STATUS_TEXT: Record<Status, string> = {
   slow: SLOW_TEXT,
   refused: "The server refused this device's token. Pair it again with a code from a connected device.",
   rejected: "The server rejected some changes; they are kept here",
+  restricted: "This version of the app needs a client that reaches everything and writes",
   outdated: "This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.",
 };
 
