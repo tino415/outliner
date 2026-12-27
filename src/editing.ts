@@ -1,4 +1,5 @@
 import { isUnderShortcuts } from "./keyTree";
+import { isUnderClients } from "./clientRules";
 import { queryViewShown } from "./queryView";
 import {
   Doc,
@@ -158,7 +159,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedLists(editor.dataset.id!);
     if (editor) liftTypedTags(editor.dataset.id!);
     if (editor) liftTypedCode(editor.dataset.id!);
-    if (editor && (isUnderShortcuts(doc(), editor.dataset.id!) || isCheckRow(doc(), editor.dataset.id!))) renderAfterThisEvent();
+    if (editor && [isUnderShortcuts, isCheckRow, isUnderClients].some((showsItsReason) => showsItsReason(doc(), editor.dataset.id!))) renderUnlessAPickerOpens();
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
@@ -492,6 +493,13 @@ function openDrawnCode(editor: HTMLElement): void {
 
 function renderAfterThisEvent(): void {
   queueMicrotask(() => render(null));
+}
+
+/** What is picked goes into the editor that was left, so its row stays as it is until then. */
+function renderUnlessAPickerOpens(): void {
+  queueMicrotask(() => {
+    if (!document.querySelector("dialog[open]")) render(null);
+  });
 }
 
 function isReadOnlyEditor(editor: HTMLElement): boolean {

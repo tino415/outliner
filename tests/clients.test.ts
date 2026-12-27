@@ -56,7 +56,11 @@ async function restart(options: Partial<ServerOptions> = {}): Promise<void> {
 }
 
 function change(id: string, field: Field, value: FieldValue): Change {
-  return { item: id, field, value, clock: String(++stamps).padStart(8, "0") };
+  return { item: id, field, value, clock: stampAt(++stamps) };
+}
+
+function stampAt(time: number): string {
+  return `${time.toString(36).padStart(11, "0")}-00000-test`;
 }
 
 function item(id: string, parent: string, text: string): Change[] {
@@ -296,12 +300,12 @@ describe("what stays, whoever sends the change", () => {
     const sealed = (clock: string) => ({ ...change("settings", "note", SEALED), clock });
     await stop();
     const old = new DatabaseSync(database);
-    old.prepare("insert or replace into fields (item, field, value, clock, seq) values ('settings', 'note', ?, '00000000', 9999)").run(JSON.stringify(SEALED));
+    old.prepare("insert or replace into fields (item, field, value, clock, seq) values ('settings', 'note', ?, '00000000000-00000-old', 9999)").run(JSON.stringify(SEALED));
     old.close();
     await start();
-    expect((await sync(SHARED, sealed("90000000"), change("garden", "text", "Orchard"))).status).toBe(200);
+    expect((await sync(SHARED, sealed(stampAt(9000)), change("garden", "text", "Orchard"))).status).toBe(200);
     expect(stored("garden", "text")).toBe("Orchard");
-    expect(await refusal(await sync(SHARED, { ...sealed("90000001"), item: "clients" }))).toMatchObject({ status: 409, items: ["clients"] });
+    expect(await refusal(await sync(SHARED, { ...sealed(stampAt(9001)), item: "clients" }))).toMatchObject({ status: 409, items: ["clients"] });
   });
 
   it("reads the note of a code node as code, which names no key", async () => {

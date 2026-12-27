@@ -145,7 +145,15 @@ const KEPT_ITEMS: KeptItem[] = [
         },
         {
           text: "Properties you can use",
-          children: [{ text: "manages: yes lets the client change what is under Clients" }],
+          children: [{ text: "manages: yes lets the client change what is under Clients" }, { text: "access: read stops the client from writing" }],
+        },
+        {
+          text: "What a client reaches",
+          children: [
+            { text: "A child that starts with Only: and links an item limits the client to that item and what is under it" },
+            { text: "A child that starts with Except: and links an item leaves it out" },
+            { text: "Without such children the client reaches the whole outline" },
+          ],
         },
       ],
     },

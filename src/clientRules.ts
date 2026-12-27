@@ -1,5 +1,8 @@
-import { CLIENTS, Doc, Item, ItemId, SETTINGS_ITEM, isAboutItem, privateKeyOf, withItemsAdded, withKeptParts, withSettingsItems } from "./model";
-import { ClientList, LAST_MANAGING_CLIENT, MANAGES_CLIENTS, STAYS, ThisClient, readPairingCode } from "./sync/protocol";
+import { CLIENTS, Doc, Item, ItemId, SETTINGS_ITEM, isAboutItem, privateKeyOf, privateRootAbove, withItemsAdded, withKeptParts, withSettingsItems } from "./model";
+import { ClientList, LAST_MANAGING_CLIENT, MANAGES_CLIENTS, OUTSIDE_REACH, READS_ONLY, STAYS, ThisClient, readPairingCode } from "./sync/protocol";
+import { itemsLinkedIn, linksByTitle } from "./references";
+import { isLogbookItem } from "./logbook";
+import { EVERYTHING, NamedReach, countOfSubtrees, keepsFromManaging, named, reachOf, reaches, readsOnly, ruleIn } from "./sync/reach";
 
 /*
  * What a device may do under Settings / Clients (doc/adr/0129), read from what
@@ -15,6 +18,8 @@ export const staysPaired = (name: string) => `${name || "Untitled"} is paired; d
 const NOTICE_OF_REFUSAL: Record<string, string> = {
   [MANAGES_CLIENTS]: READ_ONLY_CLIENTS,
   [LAST_MANAGING_CLIENT]: LAST_CLIENT_STAYS,
+  [OUTSIDE_REACH]: "Outside what this device reaches",
+  [READS_ONLY]: "This device only reads",
   [STAYS]: "Settings, Clients and paired clients stay in place",
 };
 
@@ -45,9 +50,14 @@ export function refusalOfStep(before: Doc, after: Doc, { own, list }: KnownClien
   const paired = [...(list?.clients ?? []).filter((client) => client.paired).map((client) => client.id), ...(own ? [own.id] : [])];
   const moved = paired.find((id) => after.items[id] && before.items[id]?.parent === CLIENTS && after.items[id].parent !== CLIENTS);
   if (moved) return staysPaired(before.items[moved].text);
-  const managing = (doc: Doc) => paired.filter((id) => doc.items[id]?.parent === CLIENTS && doc.items[id].properties.manages === "yes");
+  const managing = (doc: Doc) => paired.filter((id) => manages(doc, id));
+  if (own && manages(before, own.id) && after.items[own.id]?.properties.manages === "yes" && !manages(after, own.id)) return LIMITED_MANAGER;
   if (list && !list.shared.works && managing(before).length > 0 && managing(after).length === 0) return LAST_CLIENT_STAYS;
   return null;
+}
+
+function manages(doc: Doc, id: ItemId): boolean {
+  return doc.items[id]?.parent === CLIENTS && doc.items[id].properties.manages === "yes" && !keepsFromManaging(doc.items[id].properties.access, textsUnder(doc, id));
 }
 
 function changesClients(before: Doc, after: Doc): boolean {
@@ -87,6 +97,57 @@ function isPrivateHere(doc: Doc, id: ItemId): boolean {
 /** The server reads the rights of the clients from these, so they stay readable for it. */
 export function isReadByTheServer(doc: Doc, id: ItemId): boolean {
   return id === SETTINGS_ITEM || id === CLIENTS || isUnderClients(doc, id);
+}
+
+// ---- what a client reaches ---------------------------------------------------------------------
+
+export const RULE_ITEM_GONE = "The linked item is gone, so this rule reaches nothing";
+export const LEFT_OUT_ITEM_GONE = "The linked item is gone, so this rule leaves nothing out; delete it to lift the limit";
+export const RULE_ITEM_PRIVATE = "The linked item is inside a private one, which the server cannot read";
+export const RULE_OF_MANY = "A rule takes its first link only; give each item a rule of its own";
+export const NO_RULE = "Not a rule: start it with Only: or Except: and link an item";
+export const RULE_BY_TITLE = "A rule needs a link from the link picker; a link by title is not one";
+export const LIMITED_MANAGER = "A client that manages clients reaches everything; take manages or the limit away";
+
+/** What is wrong with a row under Clients or with a rule under one; an empty string when nothing is. */
+export function problemInClientRow(doc: Doc, id: ItemId): string {
+  if (isAboutItem(id)) return "";
+  const { parent, properties, text } = doc.items[id];
+  if (parent === CLIENTS) return properties.manages === "yes" && !manages(doc, id) ? LIMITED_MANAGER : "";
+  if (parent === null || doc.items[parent].parent !== CLIENTS || isAboutItem(parent)) return "";
+  return text.trim() === "" || isLogbookItem(doc.items[id]) ? "" : problemInRule(doc, text);
+}
+
+function problemInRule(doc: Doc, text: string): string {
+  const rule = ruleIn(text);
+  if (!rule) return NO_RULE;
+  if (rule.item === null) return linksByTitle(text) ? RULE_BY_TITLE : NO_RULE;
+  if (isInsidePrivate(doc, rule.item)) return RULE_ITEM_PRIVATE;
+  if (!reaches(EVERYTHING, parentIn(doc), rule.item)) return rule.kind === "only" ? RULE_ITEM_GONE : LEFT_OUT_ITEM_GONE;
+  return new Set(itemsLinkedIn(text)).size > 1 ? RULE_OF_MANY : "";
+}
+
+/** What the row's rules come to in words, such as "reaches 2 subtrees" and "reads only"; nothing for a client without a limit. */
+export function limitsOf(doc: Doc, row: ItemId): string[] {
+  const reach = named(reachOf(textsUnder(doc, row)), parentIn(doc), clientRows(doc));
+  return [reachInWords(reach), readsOnly(doc.items[row].properties.access) ? "reads only" : ""].filter(Boolean);
+}
+
+function reachInWords({ only, leftOut }: NamedReach): string {
+  if (only === "everything") return leftOut === 0 ? "" : `reaches everything but ${countOfSubtrees(leftOut)}`;
+  if (only.length === 0) return "reaches nothing";
+  return `reaches ${countOfSubtrees(only.length)}${leftOut === 0 ? "" : `, ${leftOut} left out`}`;
+}
+
+function textsUnder(doc: Doc, id: ItemId): string[] {
+  return doc.items[id].children.map((child) => doc.items[child].text);
+}
+
+/** The tree as the server has it, where nothing inside a private item is an item. */
+const parentIn = (doc: Doc) => (id: ItemId) => (isInsidePrivate(doc, id) ? undefined : (doc.items[id]?.parent ?? undefined));
+
+function isInsidePrivate(doc: Doc, id: ItemId): boolean {
+  return privateRootAbove(doc, id) !== null;
 }
 
 // ---- rows other tabs and devices add ---------------------------------------------------------

@@ -1,6 +1,8 @@
 import { IncomingMessage, Server, ServerResponse, createServer } from "node:http";
 import { createHash } from "node:crypto";
-import { APP_NEWER_THAN_OUTLINE, APP_OLDER_THAN_OUTLINE, MANAGES_CLIENTS, SLOW_DOWN, ThisClient, parseSyncRequest } from "../src/sync/protocol";
+import { APP_NEWER_THAN_OUTLINE, APP_OLDER_THAN_OUTLINE, MANAGES_CLIENTS, OUTSIDE_REACH, READS_ONLY, SLOW_DOWN, BAD_CLOCK, SyncRequest, ThisClient, parseSyncRequest } from "../src/sync/protocol";
+import { MOST_AHEAD_MS, timeOf } from "../src/sync/clock";
+import { Change } from "../src/sync/replica";
 import { Budget, WindowSize } from "./budget";
 import { Refusal } from "./clients";
 import { Store } from "./store";
@@ -35,6 +37,7 @@ const BUDGETS: Budgets = {
 const MAX_PAIRING_BODY = 1024;
 const MAX_BODY = 10 * 1024 * 1024;
 export const MAX_FILE = 10 * 1024 * 1024;
+const NO_SUCH_FILE = "no such file";
 const FILE_LIST = "/files";
 const FILE_PATH = /^\/files\/([0-9a-f]{64})$/;
 
@@ -72,15 +75,17 @@ export function createSyncServer({ store, token, origins, appDir, now = Date.now
     const wait = requests.spend(client.id);
     if (wait !== null) return slowDown(response, wait);
 
-    if (request.method === "POST" && path === "/sync") return sync(request, response, store, client);
-    if (request.method === "GET" && path === "/client") return send(response, 200, client);
+    if (request.method === "POST" && path === "/sync") return sync(request, response, store, client, now() + MOST_AHEAD_MS);
+    if (request.method === "GET" && path === "/client") return send(response, 200, withRights(store, client));
     if (path === "/clients" || path.startsWith("/clients/")) return manageClients(request, response, store, client, path);
 
-    if (request.method === "GET" && path === FILE_LIST) return send(response, 200, { files: store.files() });
+    if (request.method === "GET" && path === FILE_LIST) return send(response, 200, { files: store.files().filter(({ hash }) => mayReadFile(store, client, hash)) });
 
     const fileHash = FILE_PATH.exec(path)?.[1];
+    const fileRefusal = fileHash && whyFileRefused(request.method, store, client);
+    if (fileRefusal) return send(response, 403, { error: fileRefusal });
     if (fileHash && request.method === "PUT") return saveFile(request, response, store, fileHash, (bytes) => uploadedBytes.spend(client.id, bytes));
-    if (fileHash && request.method === "GET") return sendFile(response, store, fileHash);
+    if (fileHash && request.method === "GET") return mayReadFile(store, client, fileHash) ? sendFile(response, store, fileHash) : send(response, 404, { error: NO_SUCH_FILE });
     if (fileHash && request.method === "DELETE") return removeFile(response, store, fileHash);
     return send(response, 404, { error: "not found" });
   }
@@ -91,24 +96,45 @@ function pathOf(request: IncomingMessage): string | null {
   return URL.canParse(address, "http://localhost") ? new URL(address, "http://localhost").pathname : null;
 }
 
-async function sync(request: IncomingMessage, response: ServerResponse, store: Store, client: ThisClient): Promise<void> {
+async function sync(request: IncomingMessage, response: ServerResponse, store: Store, client: ThisClient, latestTime: number): Promise<void> {
+  let sync: SyncRequest | undefined;
   try {
-    const sync = parseSyncRequest(JSON.parse((await readBody(request, MAX_BODY)).toString("utf8")));
+    sync = parseSyncRequest(JSON.parse((await readBody(request, MAX_BODY)).toString("utf8")));
     const schema = store.schema();
     const asked = sync.schema ?? 0;
     if (asked !== schema) return send(response, 409, { error: asked < schema ? APP_OLDER_THAN_OUTLINE : APP_NEWER_THAN_OUTLINE, schema });
+    requireClocksUpTo(latestTime, sync.changes, store);
     store.write(sync.changes, client);
-    return send(response, 200, { seq: store.latestSeq(), changes: store.changesAfter(sync.since), schema });
+    return send(response, 200, store.answerTo(client, sync.since));
   } catch (error) {
-    if (error instanceof Refusal) return refuse(response, error);
+    if (error instanceof Refusal) return refuse(response, error.message === OUTSIDE_REACH && !sync?.knowsLimits ? withoutItems(error) : error);
     return send(response, 400, { error: (error as Error).message });
   }
+}
+
+/** A build that knows no limits would delete the items named here and ask for them again, and not get them. */
+function withoutItems(refusal: Refusal): Refusal {
+  return new Refusal(refusal.status, refusal.message);
+}
+
+/** The highest clock wins a field for good, so none may lie further ahead than one the outline already holds. */
+function requireClocksUpTo(latestTime: number, changes: Change[], store: Store): void {
+  const ahead = changes.findIndex((change) => timeOf(change.clock) > latestTime);
+  if (ahead === -1) return;
+  const latestHeld = store.latestTime();
+  const refused = changes.findIndex((change) => timeOf(change.clock) > Math.max(latestTime, latestHeld));
+  if (refused !== -1) throw new Error(`change ${refused}: ${BAD_CLOCK}`);
+}
+
+function withRights(store: Store, client: ThisClient): ThisClient {
+  const reach = store.reachedBy(client)?.named();
+  return { ...client, ...(store.clients.rightsOf(client).writes ? {} : { access: "read" }), ...(reach ? { reach } : {}) };
 }
 
 async function pair(request: IncomingMessage, response: ServerResponse, store: Store, failedPairings: Budget): Promise<void> {
   const body = await readBody(request, MAX_PAIRING_BODY).then((bytes) => JSON.parse(bytes.toString("utf8")) as { code?: unknown } | null).catch(() => null);
   const traded = typeof body?.code === "string" ? store.clients.trade(body.code) : null;
-  if (traded) return send(response, 200, traded);
+  if (traded) return send(response, 200, { ...traded, client: withRights(store, traded.client) });
   const wait = failedPairings.spend("everyone");
   return wait === null ? send(response, 401, { error: "unknown or used code" }) : slowDown(response, wait);
 }
@@ -148,8 +174,20 @@ function slowDown(response: ServerResponse, waitMs: number): void {
   send(response, 429, { error: SLOW_DOWN, retryAfter });
 }
 
+/** A file belongs to the items that link it (doc/adr/0132). */
+function mayReadFile(store: Store, client: ThisClient, hash: string): boolean {
+  return store.reachedBy(client)?.linksFile(hash) ?? true;
+}
+
+/** A limited client may add a file and never delete one: it cannot see what else links it. */
+function whyFileRefused(method: string | undefined, store: Store, client: ThisClient): string | null {
+  if (method !== "PUT" && method !== "DELETE") return null;
+  if (!store.clients.rightsOf(client).writes) return READS_ONLY;
+  return method === "DELETE" && store.reachedBy(client) ? OUTSIDE_REACH : null;
+}
+
 function removeFile(response: ServerResponse, store: Store, hash: string): void {
-  if (!store.deleteFile(hash)) return send(response, 404, { error: "no such file" });
+  if (!store.deleteFile(hash)) return send(response, 404, { error: NO_SUCH_FILE });
   return send(response, 204);
 }
 
@@ -170,7 +208,7 @@ async function saveFile(request: IncomingMessage, response: ServerResponse, stor
 
 function sendFile(response: ServerResponse, store: Store, hash: string): void {
   const file = store.file(hash);
-  if (!file) return send(response, 404, { error: "no such file" });
+  if (!file) return send(response, 404, { error: NO_SUCH_FILE });
   response.writeHead(200, {
     "Content-Type": file.type,
     "Cache-Control": "private, max-age=31536000, immutable",

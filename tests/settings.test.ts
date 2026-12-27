@@ -141,7 +141,14 @@ describe("Clients", () => {
   it("is made third under Settings, with no columns and About Clients first", () => {
     const doc = withSettingsItems(plainOutline().doc);
     expect(doc.items[CLIENTS]).toMatchObject({ text: "Clients", parent: SETTINGS_ITEM, children: [CLIENTS_ABOUT], properties: {} });
-    expect(doc.items[CLIENTS_ABOUT].children.map((id) => doc.items[id].text)).toEqual(["What a client is", "Connecting one", "Properties you can use"]);
+    expect(doc.items[CLIENTS_ABOUT].children.map((id) => doc.items[id].text)).toEqual(["What a client is", "Connecting one", "Properties you can use", "What a client reaches"]);
+    const [, , properties, reach] = doc.items[CLIENTS_ABOUT].children;
+    expect(doc.items[properties].children.map((id) => doc.items[id].text)).toEqual(["manages: yes lets the client change what is under Clients", "access: read stops the client from writing"]);
+    expect(doc.items[reach].children.map((id) => doc.items[id].text)).toEqual([
+      "A child that starts with Only: and links an item limits the client to that item and what is under it",
+      "A child that starts with Except: and links an item leaves it out",
+      "Without such children the client reaches the whole outline",
+    ]);
     expect(readOnlyNotice(`${CLIENTS_ABOUT}-1`)).toBe("About Clients is read-only");
   });
 });

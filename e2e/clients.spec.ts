@@ -1,10 +1,12 @@
 import { Browser, Locator, Page, expect, test } from "@playwright/test";
 import { clickEnd, editor, freshOutline, openMenu, pasteImage, row, storeValue, storedValue } from "./helpers";
+import { SCHEMA } from "../src/migrations";
 import { RunningServer, startSyncServer } from "./sync-server";
 
 const READ_ONLY = "Only a client that manages clients changes Clients";
 const LAST_STAYS = "The last client that manages clients stays";
 const NOT_PRIVATE = "Settings and Clients cannot be private; the sync server reads them";
+const RESTRICTED = "This version of the app needs a client that reaches everything and writes";
 const SLOW = "The server asked this device to slow down; changes are kept here";
 const OWN_ROW = /^\w+ on \w+$/;
 
@@ -113,6 +115,68 @@ test.describe("clients", { tag: "@phone" }, () => {
     await expect(one.locator("#sync-dialog")).toBeHidden();
     expect(one.url()).not.toContain("pair");
     expect((await storedValue(one, "sync")).token).toBe(before);
+  });
+
+  test("rules written under a client's row show what it reaches, and why one limits nothing", async ({ browser }) => {
+    const one = await managingDevice(browser, "garden\n  beds\n  roses\ntrip");
+    await addClient(one, "Agents");
+    await expect(line(one, "Agents")).toHaveText("Not pairedPairing codeToken");
+    await clickEnd(one, "Agents");
+    await one.keyboard.press("Enter");
+    await one.keyboard.press("Tab");
+    await one.keyboard.type("Only: [[gard");
+    await one.keyboard.press("Enter");
+    await expect(line(one, "Agents")).toContainText("Not paired · reaches 1 subtree");
+    await one.keyboard.press("Enter");
+    await one.keyboard.type("Except: [[ros");
+    await one.keyboard.press("Enter");
+    await expect(line(one, "Agents")).toContainText("Not paired · reaches 1 subtree, 1 left out");
+    await one.keyboard.press("Enter");
+    await one.keyboard.type("Reads the garden");
+    await one.keyboard.press("ArrowUp");
+    await expect(reason(one, "Reads the garden")).toHaveText("Not a rule: start it with Only: or Except: and link an item");
+    await synced(one);
+    await changeClient((await itemReading(one, "Agents")).id, "prop:manages", "yes");
+    await pullNow(one);
+    await expect(reason(one, "Agents")).toHaveText("A client that manages clients reaches everything; take manages or the limit away");
+  });
+
+  test("a device whose client is limited stops syncing, keeps its edits and goes on once the limit is lifted", async ({ browser }) => {
+    const one = await managingDevice(browser);
+    const two = await pairedDevice(browser, one);
+    const tablet = (await storedValue(two, "sync")).client.id;
+    for (const [field, value, limit, before] of [["prop:access", "read", "reads only", "garden"], ["rule", "Only: [[id:nowhere][it]]", "reaches nothing", "garden, prop:access"]]) {
+      await changeClient(tablet, field, value);
+      await pullNow(one);
+      await expect(line(one, "Tablet")).toHaveText(`Used just now · ${limit}Pair again`);
+      await pullNow(two);
+      await expectRestricted(two);
+      await clickEnd(two, before);
+      await two.keyboard.type(`, ${field}`);
+      await pullNow(two);
+      await expectRestricted(two);
+      expect((await storedValue(two, "sync")).pending).not.toEqual([]);
+
+      await changeClient(tablet, field, null);
+      await pullNow(two);
+      await synced(two);
+      await expect.poll(async () => (await storedValue(two, "sync")).pending).toEqual([]);
+    }
+    await one.goto("./#/");
+    await pullNow(one);
+    await expect(editor(one, "garden, prop:access, rule")).toBeVisible();
+  });
+
+  test("a device cannot connect as a client that is limited", async ({ browser }) => {
+    const one = await managingDevice(browser);
+    await addClient(one, "Tablet");
+    const code = await pairingCode(one, "Tablet");
+    await changeClient((await itemReading(one, "Tablet")).id, "prop:access", "read");
+    const two = await device(browser, "something else");
+    await fillSyncDialog(two, code);
+    await expect(two.locator("#sync-dialog")).toContainText(RESTRICTED);
+    await expect(editor(two, "something else")).toHaveCount(1);
+    expect(await storedValue(two, "sync")).toBeFalsy();
   });
 });
 
@@ -369,12 +433,21 @@ async function pairedDevice(browser: Browser, managing: Page): Promise<Page> {
 }
 
 async function connect(page: Page, token: string): Promise<void> {
+  await fillSyncDialog(page, token);
+  await expect(page.locator("#sync-dialog")).toBeHidden();
+}
+
+async function fillSyncDialog(page: Page, token: string): Promise<void> {
   await openMenu(page);
   await page.getByRole("button", { name: "Sync…" }).click();
   await page.locator("#sync-server").fill(server.url);
   await page.locator("#sync-token").fill(token);
   await page.getByRole("button", { name: "Connect" }).click();
-  await expect(page.locator("#sync-dialog")).toBeHidden();
+}
+
+async function expectRestricted(page: Page): Promise<void> {
+  await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "restricted");
+  await expect(page.locator("#sync-status")).toHaveAttribute("title", RESTRICTED);
 }
 
 async function ownToken(page: Page): Promise<void> {
@@ -399,6 +472,19 @@ async function openClients(page: Page): Promise<void> {
 function line(page: Page, client: string | RegExp): Locator {
   const named = typeof client === "string" ? row(page, client) : page.locator(".row").filter({ has: page.locator(":scope > .body > .text", { hasText: client }) });
   return named.locator(".client-state");
+}
+
+function reason(page: Page, item: string): Locator {
+  return row(page, item).locator(":scope > .body > .row-problem");
+}
+
+/** Writes a property of a client's row, or with `rule` the text of a child, the way another device that manages does; null takes it away. */
+async function changeClient(client: string, field: string, value: string | null): Promise<void> {
+  const clock = `${Date.now().toString(36).padStart(11, "0")}-00000-other`;
+  const child = { text: value, parent: client, position: "a", deleted: value === null };
+  const changes = field === "rule" ? Object.entries(child).flatMap(([field, value]) => (value === null ? [] : [{ item: "rule", field, value, clock }])) : [{ item: client, field, value, clock }];
+  const response = await fetch(`${server.url}/sync`, { method: "POST", headers: { Authorization: `Bearer ${server.token}` }, body: JSON.stringify({ since: 0, schema: SCHEMA, changes }) });
+  expect(response.status).toBe(200);
 }
 
 async function press(page: Page, client: string, label: string): Promise<void> {

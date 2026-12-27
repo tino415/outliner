@@ -1,0 +1,397 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Server } from "node:http";
+import { AddressInfo } from "node:net";
+import { createHash } from "node:crypto";
+import { createSyncServer } from "../server/app";
+import { Store } from "../server/store";
+import { SCHEMA } from "../src/migrations";
+import { Change, Field, FieldValue } from "../src/sync/replica";
+import { SyncResponse, ThisClient } from "../src/sync/protocol";
+import { Clock } from "../src/sync/clock";
+import { reachOf, ruleIn } from "../src/sync/reach";
+
+const SHARED = "shared-token-0123456789";
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 1_800_000_000_000;
+
+let time: number;
+let store: Store;
+let server: Server;
+let base: string;
+
+/** root: Projects (Garden (Rose), Trip (Rome (Hotel))), Diary, Settings (Clients) */
+beforeEach(async () => {
+  time = NOW - DAY;
+  store = new Store(":memory:");
+  server = createSyncServer({ store, token: SHARED, origins: ["*"], now: () => NOW });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await send(
+    SHARED,
+    ...item("settings", "root", "Settings"),
+    ...item("clients", "settings", "Clients"),
+    ...item("projects", "root", "Projects"),
+    ...item("garden", "projects", "Garden"),
+    ...item("rose", "garden", "Rose"),
+    ...item("trip", "projects", "Trip"),
+    ...item("rome", "trip", "Rome"),
+    ...item("hotel", "rome", "Hotel"),
+    ...item("diary", "root", "Diary"),
+  );
+});
+
+afterEach(async () => {
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  store.close();
+});
+
+function stampAt(wall: number, after = "test"): string {
+  return `${wall.toString(36).padStart(11, "0")}-00000-${after}`;
+}
+
+function change(id: string, field: Field, value: FieldValue): Change {
+  return { item: id, field, value, clock: stampAt(++time) };
+}
+
+function item(id: string, parent: string, text: string): Change[] {
+  return [change(id, "text", text), change(id, "note", `note of ${id}`), change(id, "deleted", false), change(id, "parent", parent), change(id, "position", "a")];
+}
+
+function call(token: string, method: string, path: string, body?: BodyInit): Promise<Response> {
+  return fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, body });
+}
+
+function sync(token: string, since: number, ...changes: Change[]): Promise<Response> {
+  return call(token, "POST", "/sync", JSON.stringify({ since, schema: SCHEMA, knowsLimits: true, changes }));
+}
+
+const send = (token: string, ...changes: Change[]) => sync(token, store.latestSeq(), ...changes);
+const received = async (token: string, since = 0): Promise<SyncResponse> => (await sync(token, since)).json();
+const whoIs = async (token: string): Promise<ThisClient> => (await call(token, "GET", "/client")).json();
+const linkTo = (id: string) => `[[id:${id}][a title]]`;
+
+let rules = 0;
+
+async function addRule(client: string, text: string): Promise<string> {
+  const id = `rule-${++rules}`;
+  await send(SHARED, ...item(id, client, text));
+  return id;
+}
+
+async function clientWith({ rules = [], ...properties }: { rules?: string[]; manages?: string; access?: string }): Promise<string> {
+  await send(SHARED, ...item("agents", "clients", "Agents"), ...Object.entries(properties).map(([key, value]) => change("agents", `prop:${key}`, value)));
+  for (const rule of rules) await addRule("agents", rule);
+  return (await (await call(SHARED, "POST", "/clients/agents/token")).json()).token;
+}
+
+async function itemsReceived(token: string): Promise<string[]> {
+  return [...new Set((await received(token)).changes.map((each) => each.item))].sort();
+}
+
+async function expectRefused(token: string, items: string[], ...changes: Change[]): Promise<void> {
+  const seq = store.latestSeq();
+  const response = await send(token, ...changes);
+  expect({ status: response.status, ...(await response.json()) }).toEqual({ status: 403, error: "outside reach", items });
+  expect(store.latestSeq()).toBe(seq);
+}
+
+describe("a rule under a client's row", () => {
+  it("starts with Only: or Except: and names the item of its first link by id", () => {
+    expect(ruleIn(`Only: ${linkTo("garden")}`)).toEqual({ kind: "only", item: "garden" });
+    expect(ruleIn(` except: [[Trip]] and ${linkTo("rome")} and ${linkTo("rose")}`)).toEqual({ kind: "except", item: "rome" });
+    expect(ruleIn("Only: [[Garden]]")).toEqual({ kind: "only", item: null });
+    expect(ruleIn(`Also ${linkTo("garden")}`)).toBeNull();
+  });
+
+  it("limits the client to what the usable Only rules link, or to everything without one", () => {
+    expect(reachOf([`Except: ${linkTo("rome")}`, "a remark"])).toEqual({ only: "everything", except: ["rome"] });
+    expect(reachOf([`Only: ${linkTo("garden")}`, "Only: [[Trip]]"])).toEqual({ only: ["garden"], except: [] });
+    expect(reachOf(["Only:"])).toEqual({ only: [], except: [] });
+  });
+});
+
+describe("what a limited client is sent", () => {
+  it("is one subtree, and of the items on the path above it only text, parent and position", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const { changes, limited } = await received(token);
+    const fieldsOf = (id: string) => changes.filter((each) => each.item === id).map((each) => each.field).sort();
+    expect(limited).toBe(true);
+    expect([...new Set(changes.map((each) => each.item))].sort()).toEqual(["garden", "projects", "rose"]);
+    expect(fieldsOf("projects")).toEqual(["parent", "position", "text"]);
+    expect(fieldsOf("garden")).toEqual(["deleted", "note", "parent", "position", "text"]);
+    expect(fieldsOf("rose")).toEqual(["deleted", "note", "parent", "position", "text"]);
+  });
+
+  it("holds no field of a left-out subtree", async () => {
+    const token = await clientWith({ rules: [`Except: ${linkTo("trip")}`] });
+    expect(await itemsReceived(token)).toEqual(["clients", "diary", "garden", "projects", "rose", "settings"]);
+  });
+
+  it("holds nothing of an included subtree inside a left-out one", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`, `Only: ${linkTo("rome")}`, `Except: ${linkTo("trip")}`] });
+    expect(await itemsReceived(token)).toEqual(["garden", "projects", "rose"]);
+  });
+
+  it("holds no item under Clients, also when a rule links one or Settings", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("settings")}`, `Only: ${linkTo("agents")}`] });
+    expect(await itemsReceived(token)).toEqual(["clients", "settings"]);
+  });
+
+  it("stays the same when the item a rule links is moved and renamed", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, change("garden", "parent", "diary"), change("garden", "text", "Yard"));
+    expect(await itemsReceived(token)).toEqual(["diary", "garden", "rose"]);
+  });
+
+  it("is nothing when its one Only rule links a deleted item", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, change("garden", "deleted", true), change("rose", "deleted", true));
+    expect(await received(token)).toMatchObject({ changes: [], limited: true });
+  });
+
+  it("is nothing when its rule links an item by title, also after another item takes that title", async () => {
+    const token = await clientWith({ rules: ["Only: [[Garden]]"] });
+    expect(await itemsReceived(token)).toEqual([]);
+    await send(SHARED, change("diary", "text", "Garden"));
+    expect(await itemsReceived(token)).toEqual([]);
+  });
+
+  it("is all it reaches once anything changed, and nothing while nothing did", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const { seq } = await received(token);
+    expect(await received(token, seq)).toEqual({ seq, changes: [], schema: SCHEMA });
+    await send(SHARED, change("hotel", "parent", "garden"));
+    const after = await received(token, seq);
+    expect(after.limited).toBe(true);
+    expect([...new Set(after.changes.map((each) => each.item))].sort()).toEqual(["garden", "hotel", "projects", "rose"]);
+  });
+
+  it("follows the rules as they are edited", async () => {
+    const token = await clientWith({ rules: [] });
+    expect((await received(token)).limited).toBeUndefined();
+    const rule = await addRule("agents", `Only: ${linkTo("garden")}`);
+    expect(await itemsReceived(token)).toEqual(["garden", "projects", "rose"]);
+    await send(SHARED, change(rule, "deleted", true));
+    expect((await received(token)).limited).toBeUndefined();
+  });
+
+  it("is not disturbed by an item with the id __proto__", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, ...item("__proto__", "root", "Odd"));
+    expect(await itemsReceived(token)).toEqual(["garden", "projects", "rose"]);
+    expect(({} as Record<string, unknown>).text).toBeUndefined();
+  });
+});
+
+describe("what the server says of a client", () => {
+  it("names the subtrees it reaches and how many are left out, never which", async () => {
+    const token = await clientWith({ access: "read", rules: [`Only: ${linkTo("projects")}`, `Only: ${linkTo("gone")}`, `Except: ${linkTo("trip")}`] });
+    expect(await whoIs(token)).toEqual({ id: "agents", name: "Agents", manages: false, access: "read", reach: { only: ["projects"], leftOut: 1 } });
+  });
+
+  it("is the same when a code is traded", async () => {
+    await clientWith({ rules: [`Except: ${linkTo("trip")}`] });
+    const { code } = await (await call(SHARED, "POST", "/clients/agents/code")).json();
+    const { client } = await (await fetch(`${base}/pair`, { method: "POST", body: JSON.stringify({ code }) })).json();
+    expect(client).toEqual({ id: "agents", name: "Agents", manages: false, reach: { only: "everything", leftOut: 1 } });
+  });
+
+  it("is that a row with manages and a limit does not manage, and its change under Clients answers 403", async () => {
+    for (const limit of [{ rules: [`Only: ${linkTo("garden")}`] }, { rules: [`Except: ${linkTo("trip")}`] }, { rules: ["Except: [[Trip]]"] }, { access: "read" }, { access: " Read" }]) {
+      const token = await clientWith({ manages: "yes", ...limit });
+      expect(await whoIs(token)).toMatchObject({ manages: false });
+      expect((await call(token, "GET", "/clients")).status).toBe(403);
+      expect((await send(token, change("agents", "text", "Mine"))).status).toBe(403);
+      await send(SHARED, change("agents", "prop:access", null), ...Array.from({ length: rules }, (_, i) => change(`rule-${i + 1}`, "deleted", true)));
+      expect(await whoIs(token)).toMatchObject({ manages: true });
+    }
+  });
+
+  it("counts a limited row as none that manages when the shared token is to go", async () => {
+    const token = await clientWith({ manages: "yes" });
+    expect((await call(token, "DELETE", "/clients/shared")).status).toBe(204);
+    const response = await send(token, ...item("limit", "agents", `Only: ${linkTo("garden")}`));
+    expect([response.status, await response.json()]).toEqual([409, { error: "last managing client", items: ["agents", "limit"] }]);
+  });
+
+  it("is read again for a change sent before its right to manage was taken away", async () => {
+    await clientWith({ manages: "yes" });
+    const asItWas: ThisClient = { id: "agents", name: "Agents", manages: true };
+    await send(SHARED, change("agents", "prop:manages", null));
+    expect(() => store.write([change("agents", "prop:manages", "yes")], asItWas)).toThrow("manages clients");
+  });
+});
+
+describe("what a limited client writes", () => {
+  it("is kept inside its reach", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const response = await send(token, ...item("tulip", "garden", "Tulip"), ...item("bulb", "tulip", "Bulb"), change("rose", "deleted", true), change("garden", "note", "watered"));
+    expect(response.status).toBe(200);
+    expect(await itemsReceived(token)).toEqual(["bulb", "garden", "projects", "tulip"]);
+  });
+
+  it("is refused as a whole when one item is outside, and nothing is written", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await expectRefused(token, ["diary"], change("rose", "text", "Red rose"), change("diary", "text", "Read"));
+    await expectRefused(token, ["projects"], change("projects", "text", "Mine"));
+    await expectRefused(token, ["new"], ...item("new", "root", "New"));
+    await expectRefused(token, ["new"], ...item("new", "projects", "New"));
+    await expectRefused(token, ["loose"], change("loose", "text", "Without a parent"));
+  });
+
+  it("is refused without naming items to a build that knows no limits, which would delete them", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const response = await call(token, "POST", "/sync", JSON.stringify({ since: 0, schema: SCHEMA, changes: [change("diary", "text", "Read")] }));
+    expect([response.status, await response.json()]).toEqual([403, { error: "outside reach" }]);
+  });
+
+  it("is refused also when an older clock would have kept the change out", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await expectRefused(token, ["diary"], { item: "diary", field: "text", value: "Read", clock: stampAt(1) });
+  });
+
+  it("does not move an item out of reach, nor move or delete what its rule links", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`, `Only: ${linkTo("rome")}`] });
+    await expectRefused(token, ["rose"], change("rose", "parent", "diary"));
+    await expectRefused(token, ["garden"], change("garden", "parent", "diary"));
+    await expectRefused(token, ["garden"], change("garden", "parent", "rome"));
+    await expectRefused(token, ["garden"], change("garden", "position", "z"));
+    await expectRefused(token, ["garden"], change("garden", "deleted", true));
+    expect((await send(token, change("rose", "parent", "rome"))).status).toBe(200);
+  });
+
+  it("does not pull an item from outside into reach", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await expectRefused(token, ["diary"], change("diary", "parent", "garden"));
+  });
+
+  it("does not bring back a deleted item from outside", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, change("diary", "deleted", true));
+    await expectRefused(token, ["diary"], change("diary", "text", "Read"));
+    await expectRefused(token, ["diary"], change("diary", "deleted", false), change("diary", "parent", "garden"));
+  });
+
+  it("does not delete an item that holds a left-out subtree", async () => {
+    const token = await clientWith({ rules: [`Except: ${linkTo("rome")}`] });
+    await expectRefused(token, ["trip"], change("trip", "deleted", true));
+    await expectRefused(token, ["projects", "trip"], change("projects", "deleted", true), change("trip", "deleted", true), change("garden", "deleted", true));
+    expect((await send(token, change("garden", "deleted", true), change("rose", "deleted", true))).status).toBe(200);
+  });
+
+  it("adds and reorders at the top when it reaches everything but a subtree", async () => {
+    const token = await clientWith({ rules: [`Except: ${linkTo("trip")}`] });
+    expect((await send(token, ...item("new", "root", "New"), change("diary", "position", "z"))).status).toBe(200);
+    await expectRefused(token, ["agents"], change("agents", "collapsed", true));
+  });
+
+  it("is refused in any form from a client that only reads, which still receives", async () => {
+    const token = await clientWith({ access: "read" });
+    const seq = store.latestSeq();
+    const response = await send(token, change("rose", "collapsed", true));
+    expect([response.status, await response.json()]).toEqual([403, { error: "read only" }]);
+    expect(store.latestSeq()).toBe(seq);
+    const { changes, limited } = await received(token);
+    expect(limited).toBeUndefined();
+    expect(changes).toEqual(store.changesAfter(0));
+  });
+});
+
+describe("the files of a limited client", () => {
+  const contents = ["in the note", "in the title", "on the path", "in the note of a path item", "outside"];
+  const hashes = contents.map((content) => createHash("sha256").update(content).digest("hex"));
+  const [inNote, inTitle, onPath, inPathNote, outside] = hashes;
+  const link = (hash: string) => `[file](att:${hash})`;
+
+  beforeEach(async () => {
+    for (const [i, content] of contents.entries()) expect((await call(SHARED, "PUT", `/files/${hashes[i]}`, content)).status).toBe(201);
+    await send(
+      SHARED,
+      change("rose", "note", `see ${link(inNote)}`),
+      change("garden", "text", `!${link(inTitle)}`),
+      change("projects", "text", `Projects ${link(onPath)}`),
+      change("projects", "note", link(inPathNote)),
+      change("diary", "note", link(outside)),
+    );
+  });
+
+  it("are the ones its items or a name on its path link; any other answers 404", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const { files } = await (await call(token, "GET", "/files")).json();
+    expect(files.map((file: { hash: string }) => file.hash).sort()).toEqual([inNote, inTitle, onPath].sort());
+    for (const hash of [inNote, inTitle, onPath]) expect((await call(token, "GET", `/files/${hash}`)).status).toBe(200);
+    for (const hash of [inPathNote, outside]) {
+      const response = await call(token, "GET", `/files/${hash}`);
+      expect([response.status, await response.json()]).toEqual([404, { error: "no such file" }]);
+    }
+  });
+
+  it("can be added to and never deleted from", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const added = createHash("sha256").update("new").digest("hex");
+    expect((await call(token, "PUT", `/files/${added}`, "new")).status).toBe(201);
+    for (const hash of [inNote, outside]) {
+      const response = await call(token, "DELETE", `/files/${hash}`);
+      expect([response.status, await response.json()]).toEqual([403, { error: "outside reach" }]);
+    }
+    expect(store.files()).toHaveLength(6);
+  });
+
+  it("are read and not written by a client that only reads", async () => {
+    const token = await clientWith({ access: "read" });
+    expect((await call(token, "GET", `/files/${outside}`)).status).toBe(200);
+    for (const method of ["PUT", "DELETE"]) {
+      const response = await call(token, method, `/files/${outside}`, "outside");
+      expect([response.status, await response.json()]).toEqual([403, { error: "read only" }]);
+    }
+  });
+});
+
+describe("a clock", () => {
+  const at = (clock: string): Change => ({ item: "rose", field: "text", value: "Red rose", clock });
+  const refusal = async (clock: string) => {
+    const response = await send(SHARED, at(clock));
+    return response.status === 200 ? 200 : [response.status, (await response.json()).error];
+  };
+
+  it("more than a day ahead is refused as a bad clock", async () => {
+    expect(await refusal(stampAt(NOW + DAY + 1))).toEqual([400, "change 0: bad clock"]);
+    expect(await refusal(stampAt(NOW + DAY))).toBe(200);
+  });
+
+  it("more than a day ahead is refused also by an empty outline", async () => {
+    const empty = new Store(":memory:");
+    const other = createSyncServer({ store: empty, token: SHARED, origins: ["*"], now: () => NOW });
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const body = JSON.stringify({ since: 0, schema: SCHEMA, changes: [at(stampAt(NOW + DAY + 1))] });
+    const response = await fetch(`http://127.0.0.1:${(other.address() as AddressInfo).port}/sync`, { method: "POST", headers: { Authorization: `Bearer ${SHARED}` }, body });
+    expect([response.status, (await response.json()).error]).toEqual([400, "change 0: bad clock"]);
+    other.closeAllConnections();
+    await new Promise((resolve) => other.close(resolve));
+    empty.close();
+  });
+
+  it("follows one with the highest counter and is still a stamp", async () => {
+    const clock = new Clock("test", () => NOW);
+    const highest = `${stampAt(NOW + DAY).slice(0, 11)}-zzzzz-other`;
+    clock.observe(highest);
+    const next = clock.tick();
+    expect(next > highest).toBe(true);
+    expect(next).toBe(`${stampAt(NOW + DAY + 1).slice(0, 11)}-00000-test`);
+  });
+
+  it("no later than the latest the store holds is accepted", async () => {
+    store.write([{ item: "diary", field: "note", value: "from a wrong clock", clock: stampAt(NOW + 9 * DAY) }]);
+    expect(await refusal(stampAt(NOW + 9 * DAY + 1))).toEqual([400, "change 0: bad clock"]);
+    expect(await refusal(stampAt(NOW + 9 * DAY))).toBe(200);
+  });
+
+  it("that carries a migration's suffix is accepted", async () => {
+    expect(await refusal(`${stampAt(NOW)}.tab+0001`)).toBe(200);
+  });
+
+  it("that starts with no stamp is refused", async () => {
+    for (const clock of ["", "1", "zzzzzzzzzzz", stampAt(NOW).toUpperCase(), ` ${stampAt(NOW)}`]) expect(await refusal(clock)).toEqual([400, "change 0: bad clock"]);
+  });
+});

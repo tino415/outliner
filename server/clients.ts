@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { CLIENTS, ItemId, SETTINGS_ITEM, movesKeptOut } from "../src/model";
 import { keyNameIn } from "../src/sync/privacy";
 import { Field, FieldValue } from "../src/sync/replica";
+import { EVERYTHING, Reach, keepsFromManaging, reachOf, readsOnly } from "../src/sync/reach";
 import { CODE_LIFE_MS, LAST_MANAGING_CLIENT, MANAGES_CLIENTS, STAYS, ClientList, PairingCode, ThisClient, readPairingCode } from "../src/sync/protocol";
 
 /*
@@ -31,7 +32,17 @@ export class Refusal extends Error {
 /** The outline as its stored fields give it, at one moment. */
 export interface Tree {
   read(item: ItemId, field: Field): FieldValue | undefined;
+  /** The live items directly under it. */
+  childrenOf(item: ItemId): ItemId[];
 }
+
+/** What a client may do, as its row says now. */
+export interface Rights {
+  writes: boolean;
+  reach: Reach;
+}
+
+const NO_RIGHTS: Rights = { writes: false, reach: { only: [], except: [] } };
 
 /** A batch of changes in a transaction not yet committed: what it changed, and the tree on both sides of it. */
 export interface Batch {
@@ -81,6 +92,13 @@ export class Clients {
     if (!row || !isClient(this.outline, row.item)) return null;
     if (this.now() - (row.lastUsed ?? 0) >= USE_NOTED_EVERY_MS) this.db.prepare("update client_tokens set last_used = ? where item = ?").run(this.now(), row.item);
     return this.describe(row.item);
+  }
+
+  /** Read anew for each request: a client may be limited or revoked while it still sends its body. */
+  rightsOf(client: ThisClient): Rights {
+    if (client === SHARED) return { writes: true, reach: EVERYTHING };
+    if (!isClient(this.outline, client.id)) return NO_RIGHTS;
+    return { writes: !onlyReads(this.outline, client.id), reach: reachOf(textsUnder(this.outline, client.id)) };
   }
 
   list(): ClientList {
@@ -133,12 +151,12 @@ export class Clients {
     const stays = [...moved, ...madePrivate(batch)];
     if (stays.length > 0) throw new Refusal(409, STAYS, withWhatWasDeletedUnder(stays, batch));
 
-    const touched = sender.manages ? [] : [...batch.changed].filter(([item, fields]) => touchesClients(batch, item, fields)).map(([item]) => item);
+    const touched = sender === SHARED || manages(batch.before, sender.id) ? [] : [...batch.changed].filter(([item, fields]) => touchesClients(batch, item, fields)).map(([item]) => item);
     if (touched.length > 0) throw new Refusal(403, MANAGES_CLIENTS, touched);
 
     const lost = paired.filter((item) => manages(batch.before, item) && !manages(batch.after, item));
     const nobodyManages = !this.sharedWorks() && !paired.some((item) => manages(batch.after, item));
-    if (lost.length > 0 && nobodyManages) throw new Refusal(409, LAST_MANAGING_CLIENT, withWhatWasDeletedUnder(lost, batch));
+    if (lost.length > 0 && nobodyManages) throw new Refusal(409, LAST_MANAGING_CLIENT, withWhatChangedUnder(lost, batch));
   }
 
   /** A token or a code whose item is no longer a client stops working for good, whatever becomes of the item. */
@@ -169,8 +187,7 @@ export class Clients {
   }
 
   private rows(): ItemId[] {
-    const placed = this.db.prepare("select item from fields where field = 'parent' and value = ?").all(JSON.stringify(CLIENTS)) as { item: ItemId }[];
-    return placed.map(({ item }) => item).filter((item) => isClient(this.outline, item));
+    return this.outline.childrenOf(CLIENTS);
   }
 
   private tokens() {
@@ -214,7 +231,15 @@ function isClient(tree: Tree, item: ItemId): boolean {
 }
 
 function manages(tree: Tree, item: ItemId): boolean {
-  return isClient(tree, item) && tree.read(item, "prop:manages") === "yes";
+  return isClient(tree, item) && tree.read(item, "prop:manages") === "yes" && !keepsFromManaging(tree.read(item, "prop:access"), textsUnder(tree, item));
+}
+
+function onlyReads(tree: Tree, item: ItemId): boolean {
+  return readsOnly(tree.read(item, "prop:access"));
+}
+
+function textsUnder(tree: Tree, item: ItemId): string[] {
+  return tree.childrenOf(item).map((child) => String(tree.read(child, "text") ?? ""));
 }
 
 function isUnder(tree: Tree, item: ItemId, above: ItemId): boolean {
@@ -256,4 +281,9 @@ function touchesClients({ before, after }: Batch, item: ItemId, fields: Set<Fiel
 function withWhatWasDeletedUnder(items: ItemId[], { changed, before, after }: Batch): ItemId[] {
   const deleted = [...changed.keys()].filter((item) => after.read(item, "deleted") === true && items.some((above) => isUnder(before, item, above)));
   return [...new Set([...items, ...deleted])];
+}
+
+function withWhatChangedUnder(items: ItemId[], { changed, before, after }: Batch): ItemId[] {
+  const under = [...changed.keys()].filter((item) => items.some((above) => isUnder(before, item, above) || isUnder(after, item, above)));
+  return [...new Set([...items, ...under])];
 }

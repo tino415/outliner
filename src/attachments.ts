@@ -28,9 +28,11 @@ interface StoredFile {
 }
 
 let endpointNow: () => Endpoint | null = () => null;
+let uploadEndpointNow: () => Endpoint | null = () => null;
 
-export function bindAttachments(endpoint: () => Endpoint | null): void {
+export function bindAttachments(endpoint: () => Endpoint | null, uploadEndpoint: () => Endpoint | null): void {
   endpointNow = endpoint;
+  uploadEndpointNow = uploadEndpoint;
   showPreviewsIn(document.body);
   new MutationObserver((records) => {
     for (const record of records) record.addedNodes.forEach((node) => node instanceof Element && showPreviewsIn(node));
@@ -78,7 +80,7 @@ export async function uploadPendingFiles(): Promise<void> {
 }
 
 async function uploadEachPending(): Promise<void> {
-  const endpoint = endpointNow();
+  const endpoint = uploadEndpointNow();
   if (!endpoint || (slowedDown.token === endpoint.token && Date.now() < slowedDown.until)) return;
   for (const file of (await allFiles()).filter((stored) => !stored.uploaded)) {
     await uploadFile(endpoint, file.hash, file.type, file.blob).catch((error) => waitWhenSlowedDown(endpoint, error));

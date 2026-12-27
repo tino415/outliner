@@ -1,7 +1,7 @@
 import { CLIENTS, ItemId } from "./model";
 import { SyncError, listClients, newPairingCode, newToken, retireSharedToken } from "./sync/client";
 import { CODE_LIFE_MS, ClientList, LAST_MANAGING_CLIENT, ListedClient, PairingCode, SLOW_DOWN, ThisClient } from "./sync/protocol";
-import { ago, mayNotChangeClients, isUnderClients, noticeOfRefusal, pairingLink } from "./clientRules";
+import { ago, mayNotChangeClients, isUnderClients, limitsOf, noticeOfRefusal, pairingLink } from "./clientRules";
 import { doc, state } from "./app";
 import { caretNow } from "./editing";
 import { copyText } from "./clipboard";
@@ -53,18 +53,26 @@ function rowLine(id: ItemId): string {
   const own = thisDevice();
   if (!own) return "";
   const listed = askedList()?.clients.find((client) => client.id === id);
-  if (own.id === id) return ownLine(listed);
+  if (own.id === id) return ownLine(id, listed);
   if (!own.manages || !askedList()) return "";
   if (tokens.has(id)) return tokenLine(id, tokens.get(id)!);
   if (codes.has(id)) return codeLine(id, codes.get(id)!.code);
-  if (!listed?.paired) return `Not paired${pairingButtons(id)}`;
-  return `${used("Used", listed)}${pairingAgain.has(id) ? pairingButtons(id) : button("again", id, "Pair again")}`;
+  if (!listed?.paired) return `${stated(["Not paired", ...limitsOf(doc(), id)])}${pairingButtons(id)}`;
+  return `${stated([used("Used", listed), ...limitsOf(doc(), id)])}${pairingAgain.has(id) ? pairingButtons(id) : button("again", id, "Pair again")}`;
 }
 
-function ownLine(listed: ListedClient | undefined): string {
-  if (listed) return `This device · ${used("used", listed)}`;
+function ownLine(id: ItemId, listed: ListedClient | undefined): string {
+  return stated(["This device", ownUse(listed), ...limitsOf(doc(), id)]);
+}
+
+function ownUse(listed: ListedClient | undefined): string {
+  if (listed) return used("used", listed);
   const synced = lastSyncedAt();
-  return synced === null ? "This device" : `This device · used ${ago(synced, Date.now())}`;
+  return synced === null ? "" : `used ${ago(synced, Date.now())}`;
+}
+
+function stated(parts: string[]): string {
+  return parts.filter(Boolean).join(" · ");
 }
 
 function used(word: "Used" | "used", { lastUsed, fromShared }: ListedClient): string {

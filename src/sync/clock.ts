@@ -17,8 +17,11 @@ export class Clock {
     if (wall > this.wall) {
       this.wall = wall;
       this.counter = 0;
-    } else {
+    } else if (this.counter < MAX_COUNTER) {
       this.counter += 1;
+    } else {
+      this.wall += 1;
+      this.counter = 0;
     }
     return stamp(this.wall, this.counter, this.device);
   }
@@ -35,6 +38,10 @@ export class Clock {
 
 const WALL_WIDTH = 11;
 const COUNTER_WIDTH = 5;
+const MAX_COUNTER = 36 ** COUNTER_WIDTH - 1;
+
+/** How far ahead of the server a clock may run. */
+export const MOST_AHEAD_MS = 24 * 60 * 60 * 1000;
 
 function stamp(wall: number, counter: number, device: string): string {
   return `${wall.toString(36).padStart(WALL_WIDTH, "0")}-${counter.toString(36).padStart(COUNTER_WIDTH, "0")}-${device}`;
@@ -45,6 +52,17 @@ function parseStamp(value: string): { wall: number; counter: number } {
     wall: parseInt(value.slice(0, WALL_WIDTH), 36),
     counter: parseInt(value.slice(WALL_WIDTH + 1, WALL_WIDTH + 1 + COUNTER_WIDTH), 36),
   };
+}
+
+const STAMPED = new RegExp(`^[0-9a-z]{${WALL_WIDTH}}-[0-9a-z]{${COUNTER_WIDTH}}-`);
+
+/** Whether a clock starts with a stamp; after it comes a device id, which a migration may have added to. */
+export function isStamped(clock: string): boolean {
+  return STAMPED.test(clock);
+}
+
+export function timeOf(clock: string): number {
+  return parseStamp(clock).wall;
 }
 
 export function newDeviceId(): string {

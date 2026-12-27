@@ -35,8 +35,8 @@ export class SyncError extends Error {
 }
 
 /** One round trip: send changes, receive everything newer than `since`; only an answer for this build's schema is taken. */
-export async function exchange(endpoint: Endpoint, request: Omit<SyncRequest, "schema">): Promise<SyncResponse> {
-  const response = await call(endpoint, "POST", "/sync", { ...request, schema: SCHEMA } satisfies SyncRequest);
+export async function exchange(endpoint: Endpoint, request: Pick<SyncRequest, "since" | "changes">): Promise<SyncResponse> {
+  const response = await call(endpoint, "POST", "/sync", { ...request, schema: SCHEMA, knowsLimits: true } satisfies SyncRequest);
   const answer = (await response.json()) as SyncResponse;
   if (answer.schema !== SCHEMA) throw new SyncError(SERVER_OLDER_THAN_APP, response.status);
   return answer;

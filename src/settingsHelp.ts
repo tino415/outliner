@@ -254,6 +254,14 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     fixed: true,
   },
   {
+    key: "access",
+    place: "client",
+    meaning: "What the client may do with what it reaches; without it, read and write",
+    section: "clients",
+    values: [{ value: "read", meaning: "the client reads and never writes" }],
+    fixed: true,
+  },
+  {
     key: "plugin",
     place: "plugin",
     meaning: "Makes the item a plugin with this name; its code is a js code block in its note or a code child",
@@ -416,7 +424,10 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     slug: "clients",
     title: "Clients",
     does: "The devices, scripts and assistants that sync, each an item under Settings / Clients with a token of its own",
-    writes: [{ text: "Pairing code under a new item connects a device; deleting the item revokes it" }],
+    writes: [
+      { text: "Pairing code under a new item connects a device; deleting the item revokes it" },
+      { text: "A child of a client that starts with `Only:` or `Except:` and links an item says what the client reaches" },
+    ],
   },
   {
     slug: "plugins",

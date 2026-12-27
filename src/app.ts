@@ -13,7 +13,7 @@ import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep } from "./clientRules";
 import { migratedDoc } from "./migrations";
@@ -127,7 +127,7 @@ export function start(): void {
   startSync();
   keepBookmarksItem();
   afterFirstSync(leaveLinkToMissingItem);
-  bindAttachments(syncEndpoint);
+  bindAttachments(syncEndpoint, uploadEndpoint);
   onChangeHere(pluginsMayHaveChanged);
   bindCapture();
   captureFromAddress();
