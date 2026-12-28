@@ -315,6 +315,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "`effort: one of` with a child per value: only those values",
           "`estimate: integer`, `deadline: date`, `start: time`, `note: text`, or `key: one of 1..9`",
           "`unique` in front: no two items under the page share a value",
+          "`children: link`: the page takes only links, each one link to an item or one web address",
         ],
       },
     ],

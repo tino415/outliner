@@ -87,6 +87,7 @@ describe("the About Bookmarks item", () => {
       "  Open the page, tap ⋯ and tap Bookmark this page",
       "Tap or click a bookmark's link to open its page; a web address opens in a new tab",
       "To give a bookmark a shortcut, write a digit from 1 to 9 in its key column",
+      "Only a link is a bookmark: anything else is refused, or shows red when typed here",
     ]);
   });
 
@@ -246,17 +247,34 @@ describe("the bookmarks in the list", () => {
     expect(bookmarkPage(first.doc, ROOT).outcome).toBe("home");
   });
 
-  it("opens the item a link names, the URL a child holds, or the child itself", () => {
+  it("opens the item a link names or the URL a child holds", () => {
     const { doc, ids } = outline();
     const url = withChild(bookmarkPage(doc, ids.Garden).doc, "https://example.com/plan");
-    const own = withChild(url.doc, "Payout plan");
-    const byText = withChild(own.doc, "[[Shed]]");
+    const byText = withChild(url.doc, "[[Shed]]");
     expect(bookmarksIn(byText.doc).map(({ destination }) => destination)).toEqual([
       { zoom: ids.Garden },
       { url: "https://example.com/plan" },
-      { zoom: own.id },
       { zoom: ids.Shed },
     ]);
+  });
+
+  it("leaves out a plain child, an empty child and a mirror", () => {
+    const { doc, ids } = outline();
+    const plain = withChild(doc, "Payout plan");
+    const empty = withChild(plain.doc, "");
+    const mirror = withChild(empty.doc, "");
+    expect(bookmarksIn(setItemProperty(mirror.doc, mirror.id, "mirror", ids.Garden))).toEqual([]);
+  });
+
+  it("leaves out a mirror whose own title is a link", () => {
+    const { doc, ids } = outline();
+    const mirror = withChild(doc, "[[Garden]]");
+    expect(bookmarksIn(setItemProperty(mirror.doc, mirror.id, "mirror", ids.Shed))).toEqual([]);
+  });
+
+  it("opens a web address whole, whatever it ends in", () => {
+    const url = withChild(outline().doc, "https://example.org/wiki/Rust_(language)");
+    expect(bookmarksIn(url.doc).map((bookmark) => bookmark.destination)).toEqual([{ url: "https://example.org/wiki/Rust_(language)" }]);
   });
 
   it("skips a link whose target is gone", () => {
@@ -266,8 +284,8 @@ describe("the bookmarks in the list", () => {
 
   it("gives a child with key 1..9 its digit, and ignores other keys", () => {
     const { doc } = outline();
-    const one = withChild(doc, "Plan");
-    const two = withChild(one.doc, "Other");
+    const one = withChild(doc, "[[Garden]]");
+    const two = withChild(one.doc, "[[Shed]]");
     const keyed = setItemProperty(setItemProperty(two.doc, one.id, "key", "3"), two.id, "key", "12");
     expect(bookmarkForDigit(keyed, 3)?.child).toBe(one.id);
     expect(bookmarksIn(keyed).map(({ digit }) => digit)).toEqual([3, null]);

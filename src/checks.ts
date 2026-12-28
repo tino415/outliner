@@ -1,6 +1,11 @@
-import { Doc, Item, ItemId, ancestors, appendChild, setCollapsed, setText } from "./model";
+import { Doc, Item, ItemId, ROOT, ancestors, appendChild, isKept, keptChildShape, setCollapsed, setText } from "./model";
 import { propertyKey, splitPropertyLines } from "./notes";
 import { formulaIn } from "./properties";
+import { linksAsLabels, onlyReference } from "./references";
+import { onlyAddress } from "./inline";
+import { isMirror } from "./mirrors";
+import { isLogbookItem } from "./logbook";
+import { isSettingsItem } from "./insertLists";
 import { readWrittenDate } from "./dates";
 import { fixedValuesAt } from "./settingPlaces";
 import { SETTING_ROWS } from "./settingsHelp";
@@ -9,6 +14,8 @@ import { SETTING_ROWS } from "./settingsHelp";
  * A `Checks:` child types the properties under its parent (doc/adr/0071):
  * one child per property, written `key: type`, with the allowed values of
  * `one of` as its children. The nearest `Checks:` up the tree decides a key.
+ * A row written `children: link` speaks of the direct children of the parent
+ * instead (doc/adr/0135).
  */
 
 export const CHECKS_TITLE = "Checks:";
@@ -23,6 +30,9 @@ export interface Check {
   /** The item whose `Checks:` holds it; null for a built-in check of a setting (doc/adr/0111). */
   ruled: ItemId | null;
 }
+
+const CHILDREN_KEY = "children";
+export const CHILD_SHAPES: readonly string[] = ["link"];
 
 const SIMPLE_TYPES = ["integer", "date", "time", "text"] as const;
 const WORDS = [...SIMPLE_TYPES, "one of"];
@@ -59,6 +69,7 @@ export function ensureChecks(doc: Doc, page: ItemId): { doc: Doc; id: ItemId } {
 
 interface ReadChecks {
   checks: Check[];
+  childShape: string | null;
   problems: Map<ItemId, string>;
 }
 
@@ -119,25 +130,36 @@ function readChecks(doc: Doc, checksId: ItemId): ReadChecks {
 function readChecksAnew(doc: Doc, checksId: ItemId): ReadChecks {
   const ruled = doc.items[checksId].parent!;
   const checks: Check[] = [];
+  let childShape: string | null = null;
   const problems = new Map<ItemId, string>();
   for (const id of doc.items[checksId].children) {
     const read = readCheck(doc, id, ruled);
     if ("problem" in read) problems.set(id, read.problem);
-    else if (checks.some((each) => each.key === read.check.key)) problems.set(id, `${read.check.key} is already checked above`);
-    else checks.push(read.check);
+    else if ("childShape" in read && childShape === null) childShape = read.childShape;
+    else if ("check" in read && !checks.some((each) => each.key === read.check.key)) checks.push(read.check);
+    else problems.set(id, `${"check" in read ? read.check.key : CHILDREN_KEY} is already checked above`);
     for (const [valueId, problem] of valueProblems(doc, id)) problems.set(valueId, problem);
   }
-  return { checks, problems };
+  return { checks, childShape, problems };
 }
 
-function readCheck(doc: Doc, id: ItemId, ruled: ItemId): { check: Check } | { problem: string } {
+function readCheck(doc: Doc, id: ItemId, ruled: ItemId): { check: Check } | { childShape: string } | { problem: string } {
   const written = WRITTEN_CHECK.exec(doc.items[id].text.trim());
   const key = written && propertyKey(written[1]);
   if (!written || !key) return { problem: "Write a check as key: type, for instance effort: one of" };
   const unique = /^unique\s/i.test(written[2]);
-  const type = typeOf(doc, id, written[2].replace(/^unique\s+/i, "").trim().replace(/\s+/g, " "));
+  const asked = written[2].replace(/^unique\s+/i, "").trim().replace(/\s+/g, " ");
+  if (key === CHILDREN_KEY) return readChildShape(doc, id, unique, asked);
+  const type = typeOf(doc, id, asked);
   if ("problem" in type) return type;
   return { check: { id, key, unique, type: type.type, ruled } };
+}
+
+function readChildShape(doc: Doc, id: ItemId, unique: boolean, written: string): { childShape: string } | { problem: string } {
+  if (unique) return { problem: "A shape takes no unique" };
+  const childShape = CHILD_SHAPES.find((shape) => shape === written.toLowerCase());
+  if (!childShape) return { problem: `Unknown shape ${written}; use ${CHILD_SHAPES.join(", ")}` };
+  return doc.items[id].children.length > 0 ? { problem: `A shape takes no values; remove what is under ${CHILDREN_KEY}` } : { childShape };
 }
 
 function typeOf(doc: Doc, id: ItemId, written: string): { type: CheckType } | { problem: string } {
@@ -241,18 +263,86 @@ export function refusedInNote(doc: Doc, id: ItemId): string[] {
   return [...properties].flatMap(([key, value]) => problemWith(doc, id, key, value) ?? []);
 }
 
+// ---- checking the shape of children ----------------------------------------------------------
+
+/** The shape asked of the direct children of `parent`: its own `children:` row, else the built-in one of a kept item. What the app writes under a Logbook: or a _settings is asked nothing. */
+export function childShapeOf(doc: Doc, parent: ItemId): string | null {
+  if (isLogbookItem(doc.items[parent]) || isSettingsItem(doc.items[parent])) return null;
+  const checksId = checksItemOf(doc, parent);
+  return (checksId && readChecks(doc, checksId).childShape) || keptChildShape(parent);
+}
+
+function isUnderAShape(doc: Doc, id: ItemId): boolean {
+  const parent = doc.items[id]?.parent;
+  return Boolean(parent) && childShapeOf(doc, parent!) !== null;
+}
+
+/** Whether an edit of the item can turn a row red or right: it is asked for a shape, or holds the row that asks. */
+export function bearsOnAShape(doc: Doc, id: ItemId): boolean {
+  return isUnderAShape(doc, id) || Boolean(doc.items[id]?.children.some((child) => speaksOfChildren(WRITTEN_CHECK.exec(doc.items[child].text.trim())?.[1] ?? "")));
+}
+
+/** Why the item breaks the shape its parent asks of its children; "" when it does not. */
+export function problemWithShape(doc: Doc, id: ItemId): string {
+  return breaksItsShape(doc, id) ? takesOnlyLinks(doc, doc.items[id].parent!) : "";
+}
+
+function breaksItsShape(doc: Doc, id: ItemId): boolean {
+  return isUnderAShape(doc, id) && !fitsAShape(doc, id);
+}
+
+function takesOnlyLinks(doc: Doc, parent: ItemId): string {
+  const title = linksAsLabels(doc, doc.items[parent].text).trim() || (parent === ROOT ? "Home" : "Untitled");
+  return `${title} takes only links, each one link to an item or one web address`;
+}
+
+/** Why the step puts a wrong item under a parent or turns a right child wrong, or null. A parent the step brings, as an import or a copy does, comes with its children as they are. */
+export function shapeRefusalOfStep(before: Doc, after: Doc): string | null {
+  for (const item of Object.values(after.items)) {
+    if (item === before.items[item.id] || !item.parent || !before.items[item.parent]) continue;
+    if (breaksItsShape(after, item.id) && !wasThereAndWrong(before, after, item)) return takesOnlyLinks(before, item.parent);
+  }
+  return null;
+}
+
+/** By its id, or by its title once its row is gone: a private item made public renames its children, and a join keeps the row above. */
+function wasThereAndWrong(before: Doc, after: Doc, { id, parent, text }: Item): boolean {
+  const same = (child: ItemId) => child === id || (after.items[child]?.parent !== parent && before.items[child].text === text);
+  return before.items[parent!].children.some((child) => same(child) && !fitsAShape(before, child));
+}
+
+/** Every shape is a link today. What the app itself keeps under a page is never asked. */
+function fitsAShape(doc: Doc, id: ItemId): boolean {
+  const item = doc.items[id];
+  if (isKept(id) || isChecksItem(item) || isLogbookItem(item) || isSettingsItem(item)) return true;
+  return !isMirror(doc, id) && (item.text.trim() === "" || isOneLink(item.text));
+}
+
+function isOneLink(title: string): boolean {
+  return onlyReference(title) !== null || onlyAddress(title) !== null;
+}
+
 // ---- writing a check ---------------------------------------------------------------------
 
-/** A key or a type word offered while a check is written. */
-export function typeWordsOffered(): string[] {
+/** The words offered after `key: ` while a check is written. */
+export function typeWordsOffered(key: string): string[] {
+  if (speaksOfChildren(key)) return [...CHILD_SHAPES];
   return [...WORDS, ...WORDS.map((word) => `unique ${word}`)];
 }
 
+export function keysOffered(inUse: string[]): string[] {
+  return [...inUse.filter((key) => !speaksOfChildren(key)), CHILDREN_KEY];
+}
+
+function speaksOfChildren(key: string): boolean {
+  return key.toLowerCase() === CHILDREN_KEY;
+}
+
 /** What follows `key: ` so far starts some valid type: typing anything else is refused. */
-export function startsAValidType(rest: string): boolean {
+export function startsAValidType(key: string, rest: string): boolean {
   const lower = rest.toLowerCase();
-  if (typeWordsOffered().some((word) => word.startsWith(lower))) return true;
-  return /^(?:unique )?one of (?:-?\d*(?:\.{1,2}-?\d*)?)$/.test(lower);
+  if (typeWordsOffered(key).some((word) => word.startsWith(lower))) return true;
+  return !speaksOfChildren(key) && /^(?:unique )?one of (?:-?\d*(?:\.{1,2}-?\d*)?)$/.test(lower);
 }
 
 /** The key being checked on one row of a `Checks:` item, and where its type begins in the text. */

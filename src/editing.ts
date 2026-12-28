@@ -63,7 +63,7 @@ import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, mo
 import { shownNote } from "./noteEditor";
 import { privateHolderOf, referenceTo, resolveReference } from "./references";
 import { isInCode, isSealed, sealedKeyOf } from "./notes";
-import { isCheckRow, isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
+import { bearsOnAShape, isCheckRow, isChecksItem, problemWith, refusedInNote, startsAValidType, typePartOf } from "./checks";
 import { isMirror, liveMirrorTarget, mirrorHere } from "./mirrors";
 import { InsertList, detailOf, ensureInsertLists, inSettings, insertListsFor, insertPick, listProblem, picksOf } from "./insertLists";
 import { isCaretOnFirstLine, isCaretOnLastLine, caretRect, offsetAtPoint, select, selectionIn } from "./caret";
@@ -71,7 +71,7 @@ import { redrawAfterPause, redrawNow } from "./diagrams";
 import { graft, noteListsToChildren, parseIndentedText } from "./transfer";
 import { MAX_TITLE_LENGTH, TITLE_COUNTER_FROM } from "./writingRules";
 import { bindingFor, bindingForKeys } from "./keys";
-import { Focus, commitAndRender, commitShownEdit, doc, filter, state, ui } from "./app";
+import { Focus, commitAndRender, commitShownEdit, doc, filter, refusalOf, state, ui } from "./app";
 import { refusedAsKept, refusedAsReadOnly } from "./bookmarking";
 import { clearSelection, focusAfterRemoving, markItem, paintSelection, rowsAround, selectWholePage, startSelection } from "./selection";
 import { tagsIn } from "./completion";
@@ -160,7 +160,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedLists(editor.dataset.id!);
     if (editor) liftTypedTags(editor.dataset.id!);
     if (editor) liftTypedCode(editor.dataset.id!);
-    if (editor && [isUnderShortcuts, isCheckRow, isUnderClients].some((showsItsReason) => showsItsReason(doc(), editor.dataset.id!))) renderUnlessAPickerOpens();
+    if (editor && showsReasonsOnceLeft(editor.dataset.id!)) renderUnlessAPickerOpens();
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
@@ -291,16 +291,17 @@ export function attachFilesTo(id: ItemId, files: File[], linkAt?: NoteSpot): voi
   if (isReadOnly(id, "children")) return void toast(readOnlyNotice(id));
   const first = newChildIndex(doc(), id);
   let next = setCollapsed(doc(), id, false);
-  const references: string[] = [];
-  const kept: Promise<boolean>[] = [];
-  files.forEach((file, index) => {
+  const attached = files.map((file, index) => {
     const type = file.type || typeFromName(file.name);
     const name = nameOfFile(file.name, type);
     const added = insertChild(next, id, first + index, name);
     next = setItemProperty(added.doc, added.id, "type", "file");
-    kept.push(keepFile(added.id, file, type));
-    references.push(referenceTo(added.id, name));
+    return { id: added.id, file, type, reference: referenceTo(added.id, name) };
   });
+  const refusal = refusalOf(next);
+  if (refusal) return void toast(refusal);
+  const kept = attached.map((each) => keepFile(each.id, each.file, each.type));
+  const references = attached.map((each) => each.reference);
   const noted = linkAt && next.items[linkAt.id] && !isReadOnly(linkAt.id, "note") ? linkAtSpot(next, linkAt, references.join(" ")) : null;
   const before = doc();
   commitAndRender(noted?.doc ?? next, noted ? noted.caret : caretNow());
@@ -380,7 +381,7 @@ export function liftTagPickedAt(id: ItemId, offset: number): void {
   const lifted = liftTags(doc(), [id]);
   if (lifted === doc()) return;
   const active = editorOf(document.activeElement);
-  if (!active) return commitAndRender(lifted, null);
+  if (!active) return void commitAndRender(lifted, null);
   const inNote = isNoteEditor(active);
   const length = (inNote ? lifted.items[id].note : lifted.items[id].text).length;
   commitAndRender(lifted, { id, offset: Math.min(offset, length), inNote });
@@ -414,7 +415,7 @@ function startsNoValidType(event: InputEvent, editor: HTMLElement): boolean {
   const after = item.text.slice(0, caret.start) + event.data + item.text.slice(caret.end);
   const part = typePartOf(after);
   if (!part || caret.start < part.typeStart - 1) return false;
-  return !startsAValidType(after.slice(part.typeStart).trimStart());
+  return !startsAValidType(part.key, after.slice(part.typeStart).trimStart());
 }
 
 function handledAsKey(event: InputEvent, editor: HTMLElement): boolean {
@@ -513,6 +514,12 @@ function openDrawnCode(editor: HTMLElement): void {
 
 function renderAfterThisEvent(): void {
   queueMicrotask(() => render(null));
+}
+
+/** Cards and query rows show no shape, and drawing them anew would take the focus from the one entered. */
+function showsReasonsOnceLeft(id: ItemId): boolean {
+  if ([isUnderShortcuts, isCheckRow, isUnderClients].some((showsItsReason) => showsItsReason(doc(), id))) return true;
+  return !ui.tree.hidden && bearsOnAShape(doc(), id);
 }
 
 /** What is picked goes into the editor that was left, so its row stays as it is until then. */

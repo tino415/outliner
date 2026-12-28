@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Doc, ItemId, ROOT, appendChild, emptyDoc, liftNoteProperties, setItemProperty, setNote } from "../src/model";
-import { Check, checksFor, ensureChecks, problemInCheckRow, problemWith, problemsInChecks, startsAValidType } from "../src/checks";
+import { Doc, ItemId, ROOT, appendChild, duplicate, emptyDoc, insertChild, liftNoteProperties, makePublic, mergeInto, moveTo, remove, setItemProperty, setNote, setText, split, withPrivateIds } from "../src/model";
+import { Check, childShapeOf, checksFor, ensureChecks, keysOffered, problemInCheckRow, problemWith, problemWithShape, problemsInChecks, shapeRefusalOfStep, startsAValidType, typeWordsOffered } from "../src/checks";
 import { bookmarksIn } from "../src/bookmarks";
 import { BOOKMARKS, withSettingsItems } from "../src/model";
 
@@ -130,11 +130,16 @@ describe("problemInCheckRow", () => {
 
 describe("startsAValidType", () => {
   it("accepts the start of every type, with or without unique", () => {
-    for (const written of ["", "i", "int", "integer", "one", "one of", "unique ", "unique one of 1..9", "one of 1.", "t", "d"]) expect(startsAValidType(written)).toBe(true);
+    for (const written of ["", "i", "int", "integer", "one", "one of", "unique ", "unique one of 1..9", "one of 1.", "t", "d"]) expect(startsAValidType("effort", written)).toBe(true);
   });
 
   it("refuses text that starts no type", () => {
-    for (const written of ["x", "intx", "integr", "one of x", "uniqe"]) expect(startsAValidType(written)).toBe(false);
+    for (const written of ["x", "intx", "integr", "one of x", "uniqe"]) expect(startsAValidType("effort", written)).toBe(false);
+  });
+
+  it("lets only the start of a shape follow children", () => {
+    for (const written of ["", "l", "Link"]) expect(startsAValidType("children", written)).toBe(true);
+    for (const written of ["links", "i", "unique ", "one of 1"]) expect(startsAValidType("Children", written)).toBe(false);
   });
 });
 
@@ -151,5 +156,155 @@ describe("Bookmarks with a Checks: child", () => {
   it("does not take the Checks: child for a bookmark", () => {
     const added = add(withSettingsItems(emptyDoc()), BOOKMARKS, "Checks:");
     expect(bookmarksIn(added.doc)).toEqual([]);
+  });
+});
+
+const ONLY_LINKS = "Reading list takes only links, each one link to an item or one web address";
+
+/** A page "Reading list" that asks for links, holding `children`, beside a plain item "Elsewhere". */
+function readingList(...children: string[]): { doc: Doc; list: ItemId; checksId: ItemId; ids: ItemId[]; elsewhere: ItemId } {
+  const list = add(emptyDoc(), ROOT, "Reading list");
+  const checks = add(list.doc, list.id, "Checks:");
+  let doc = add(checks.doc, checks.id, "children: link").doc;
+  const ids = children.map((text) => {
+    const added = add(doc, list.id, text);
+    doc = added.doc;
+    return added.id;
+  });
+  const elsewhere = add(doc, ROOT, "Elsewhere");
+  return { doc: elsewhere.doc, list: list.id, checksId: checks.id, ids, elsewhere: elsewhere.id };
+}
+
+describe("a children: row under Checks:", () => {
+  const problemsOf = (...checks: [string, ...string[]][]) => {
+    const { doc, checksId } = board(checks);
+    return [...problemsInChecks(doc, checksId).values()];
+  };
+
+  it("is read as the shape of the direct children, not as a check of a property", () => {
+    const { doc, todo, item } = board([["children: link"], ["estimate: integer"]]);
+    expect(childShapeOf(doc, todo)).toBe("link");
+    expect(childShapeOf(doc, item)).toBeNull();
+    expect(writtenKeys(checksFor(doc, item))).toEqual(["estimate"]);
+    const written = board([["Children: Link"]]);
+    expect(childShapeOf(written.doc, written.todo)).toBe("link");
+  });
+
+  it("says what is wrong with it", () => {
+    expect(problemsOf(["children: links"])).toEqual(["Unknown shape links; use link"]);
+    expect(problemsOf(["children: link", "[[Garden]]"])).toEqual(["A shape takes no values; remove what is under children"]);
+    expect(problemsOf(["children: unique link"])).toEqual(["A shape takes no unique"]);
+    expect(problemsOf(["children: link"], ["children: link"])).toEqual(["children is already checked above"]);
+  });
+
+  it("asks nothing while it is wrong", () => {
+    const { doc, todo, item } = board([["children: links"]]);
+    expect(childShapeOf(doc, todo)).toBeNull();
+    expect(problemWithShape(doc, item)).toBe("");
+  });
+
+  it("is offered with its shapes", () => {
+    expect(keysOffered(["effort", "children"])).toEqual(["effort", "children"]);
+    expect(typeWordsOffered("children")).toEqual(["link"]);
+    expect(typeWordsOffered("effort")).not.toContain("link");
+  });
+});
+
+describe("problemWithShape", () => {
+  it("names the parent of a child that is no link", () => {
+    const { doc, ids } = readingList("read this one later", "see [[Garden]]", "[[Garden]] [[Shed]]", "https://example.org and more");
+    expect(ids.map((id) => problemWithShape(doc, id))).toEqual([ONLY_LINKS, ONLY_LINKS, ONLY_LINKS, ONLY_LINKS]);
+  });
+
+  it("passes one link, whether its target exists or not, and one web address", () => {
+    const { doc, ids } = readingList("[[Garden]]", "[[id:gone][Gone]]", " https://example.org/an-article ", "HTTPS://example.org/wiki/Rust_(language)", "");
+    expect(ids.map((id) => problemWithShape(doc, id))).toEqual(["", "", "", "", ""]);
+  });
+
+  it("does not pass a mirror, whatever its own title", () => {
+    const { doc, ids, elsewhere } = readingList("", "[[Garden]]");
+    for (const id of ids) expect(problemWithShape(setItemProperty(doc, id, "mirror", elsewhere), id)).toBe(ONLY_LINKS);
+  });
+
+  it("leaves what is under a child free, and what the app keeps on a page", () => {
+    const { doc, checksId, ids, list } = readingList("[[Garden]]", "Logbook:", "_settings");
+    const below = add(doc, ids[0], "why I kept it");
+    expect([checksId, ...ids.slice(1), below.id].map((id) => problemWithShape(below.doc, id))).toEqual(["", "", "", ""]);
+    expect(problemWithShape(doc, list)).toBe("");
+  });
+
+  it("asks for links under Bookmarks without a row, except of About Bookmarks", () => {
+    const added = add(withSettingsItems(emptyDoc()), BOOKMARKS, "Payout plan");
+    expect(problemWithShape(added.doc, added.id)).toBe("Bookmarks takes only links, each one link to an item or one web address");
+    expect(added.doc.items[BOOKMARKS].children.slice(0, -1).map((id) => problemWithShape(added.doc, id))).toEqual([""]);
+  });
+
+  it("asks nothing under a Logbook: or a _settings, where the app writes lines of its own", () => {
+    for (const title of ["Logbook:", "_settings"]) {
+      const page = add(emptyDoc(), ROOT, title);
+      const checks = add(page.doc, page.id, "Checks:");
+      const line = add(add(checks.doc, checks.id, "children: link").doc, page.id, "Doing");
+      expect(problemWithShape(line.doc, line.id)).toBe("");
+    }
+  });
+
+  it("names a page titled by a link by the link's label", () => {
+    const { doc, list, ids } = readingList("plain");
+    expect(problemWithShape(setText(doc, list, "[[id:k3x9][Garden]] sources"), ids[0])).toBe("Garden sources takes only links, each one link to an item or one web address");
+  });
+
+  it("names the top of the outline Home, and asks nothing of Settings and Help there", () => {
+    const doc = withSettingsItems(emptyDoc());
+    const checks = add(doc, ROOT, "Checks:");
+    const plain = add(add(checks.doc, checks.id, "children: link").doc, ROOT, "plain");
+    const untitledTop = setText(plain.doc, ROOT, "");
+    expect(problemWithShape(untitledTop, plain.id)).toBe("Home takes only links, each one link to an item or one web address");
+    expect(problemWithShape(untitledTop, "settings")).toBe("");
+  });
+});
+
+describe("shapeRefusalOfStep", () => {
+  it("refuses an added child, a moved-in child and a right child turned wrong", () => {
+    const { doc, list, ids, elsewhere } = readingList("[[Garden]]");
+    expect(shapeRefusalOfStep(doc, add(doc, list, "read this one later").doc)).toBe(ONLY_LINKS);
+    expect(shapeRefusalOfStep(doc, moveTo(doc, elsewhere, list, 0))).toBe(ONLY_LINKS);
+    expect(shapeRefusalOfStep(doc, setText(doc, ids[0], "Garden"))).toBe(ONLY_LINKS);
+  });
+
+  it("refuses Enter in the middle of a wrong child, its duplicate, and two links joined", () => {
+    const { doc, ids } = readingList("read this one later", "[[Garden]]", "[[Shed]]");
+    expect(shapeRefusalOfStep(doc, split(doc, ids[0], 4, { showCompleted: true }).doc)).toBe(ONLY_LINKS);
+    expect(shapeRefusalOfStep(doc, duplicate(doc, ids[0]).doc)).toBe(ONLY_LINKS);
+    expect(shapeRefusalOfStep(doc, mergeInto(doc, ids[2], ids[1]).doc)).toBe(ONLY_LINKS);
+  });
+
+  it("passes a link, an empty title and a Checks: child", () => {
+    const { doc, list, elsewhere } = readingList();
+    expect(shapeRefusalOfStep(doc, add(doc, list, "https://example.org").doc)).toBeNull();
+    expect(shapeRefusalOfStep(doc, add(doc, list, "").doc)).toBeNull();
+    expect(shapeRefusalOfStep(doc, add(doc, elsewhere, "plain").doc)).toBeNull();
+    const bookmarks = withSettingsItems(emptyDoc());
+    expect(shapeRefusalOfStep(bookmarks, add(bookmarks, BOOKMARKS, "Checks:").doc)).toBeNull();
+  });
+
+  it("passes a child wrong before and after: retyped, moved away, deleted, or there before the row came", () => {
+    const { doc, ids, checksId, elsewhere } = readingList("read this one later");
+    expect(shapeRefusalOfStep(doc, setText(doc, ids[0], "read it now"))).toBeNull();
+    expect(shapeRefusalOfStep(doc, setItemProperty(doc, ids[0], "tags", "later"))).toBeNull();
+    expect(shapeRefusalOfStep(doc, moveTo(doc, ids[0], elsewhere, 0))).toBeNull();
+    expect(shapeRefusalOfStep(doc, remove(doc, ids[0]))).toBeNull();
+    const joined = insertChild(doc, doc.items[ids[0]].parent!, 1, "");
+    expect(shapeRefusalOfStep(joined.doc, mergeInto(joined.doc, ids[0], joined.id).doc)).toBeNull();
+    const beforeTheRow = remove(doc, doc.items[checksId].children[0]);
+    expect(shapeRefusalOfStep(beforeTheRow, doc)).toBeNull();
+  });
+  it("passes a page that comes with the children it had: copied, or made public", () => {
+    const { doc, list, ids } = readingList("read this one later");
+    expect(shapeRefusalOfStep(doc, duplicate(doc, list).doc)).toBeNull();
+    const wasPrivate = withPrivateIds(setItemProperty(doc, list, "private", "home")).doc;
+    expect(shapeRefusalOfStep(doc, wasPrivate)).toBeNull();
+    const child = wasPrivate.items[list].children.at(-1)!;
+    expect(child).not.toBe(ids[0]);
+    expect(shapeRefusalOfStep(wasPrivate, makePublic(wasPrivate, list))).toBeNull();
   });
 });

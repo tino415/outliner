@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { clickEnd, editor, freshOutline, row, openMenu } from "./helpers";
+import { clickEnd, editor, expectOutline, freshOutline, pasteText, row, openMenu } from "./helpers";
 
 const toast = (page: Page) => page.locator("#toast");
 
@@ -166,4 +166,47 @@ test("Bookmarks with key: unique one of 1..9 refuses a second key 1, naming the 
     await page.keyboard.press("Enter");
   }
   await expect(toast(page)).toContainText('key 1 is already on "[[id:');
+});
+
+test("under a page with children: link, pasted plain items are refused and pasted links are not", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "Firefox ignores clipboardData on a synthetic paste event");
+  const list = "Reading list\n  Checks:\n    children: link\n  [[Garden]]\nGarden";
+  await freshOutline(page, list);
+  await clickEnd(page, "[[Garden]]");
+  await pasteText(page, "- Garden\n- Shed");
+  await expect(toast(page).locator("span")).toHaveText("Reading list takes only links, each one link to an item or one web address");
+  await expectOutline(page, list);
+  await pasteText(page, "- https://example.org\n- [[Shed]]");
+  await expectOutline(page, "Reading list\n  Checks:\n    children: link\n  [[Garden]]\n  https://example.org\n  [[Shed]]\nGarden");
+});
+
+test("once its Checks: child is renamed and left, a page asks nothing of its children", async ({ page }) => {
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  read this one later\nGarden");
+  await expect(row(page, "read this one later").locator(".row-problem")).toHaveCount(1);
+  await clickEnd(page, "Checks:");
+  await page.keyboard.press("Backspace");
+  await clickEnd(page, "Garden");
+  await expect(page.locator(".row-problem")).toHaveCount(0);
+});
+
+test("under a board with children: link, leaving one card for another keeps the caret", async ({ page }) => {
+  await freshOutline(page, "Tasks | :view: board\n  Doing\n    Checks:\n      children: link\n    one\n    two");
+  await page.goto("./#/i0");
+  const cards = page.locator("#board .text").filter({ hasText: /^(one|two)$/ });
+  await cards.first().click();
+  await cards.last().click();
+  await expect(cards.last()).toBeFocused();
+});
+
+test("under Checks: children is offered as a key, and link as its shape", async ({ page }) => {
+  await freshOutline(page, "Reading list\n  Checks:");
+  await clickEnd(page, "Checks:");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("chi");
+  await expect(page.locator(".completion li")).toHaveText(["children:"]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".completion li")).toHaveText(["link"]);
+  await page.keyboard.press("Enter");
+  await expect(row(page, "children: link")).toBeVisible();
 });

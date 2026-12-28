@@ -432,3 +432,21 @@ test("a capture whose text holds a #tag has it as a property at once", async ({ 
   await expect(row(page, "Paint the fence").locator(".props .tag-chip")).toHaveText("#garden");
   await expectOutline(page, "Templates\n  Meal\n  Idea\nFood\n  Monday\nIdeas\n  Paint the fence #garden\n  older idea");
 });
+
+test("plain words captured into Bookmarks keep the dialog and its text, and the toast says why", { tag: "@phone" }, async ({ page, isMobile }) => {
+  await freshOutline(page, "Keep | :capture: Settings/Bookmarks\nGarden");
+  await openCaptureFromMenu(page, isMobile);
+  await page.locator("#capture-text").fill("read this one later");
+  await choose(page.getByRole("button", { name: "Capture", exact: true }), isMobile);
+  const toast = page.locator("#toast");
+  await expect(toast.locator("span")).toHaveText("Bookmarks takes only links, each one link to an item or one web address");
+  await expect(page.locator("#capture-dialog")).toBeVisible();
+  await expect(page.locator("#capture-text")).toHaveValue("read this one later");
+  await expect(row(page, "read this one later")).toHaveCount(0);
+  expect(await toast.evaluate((element) => element.matches(":popover-open"))).toBe(true);
+
+  await page.locator("#capture-text").fill("https://example.org");
+  await choose(page.getByRole("button", { name: "Capture", exact: true }), isMobile);
+  await expect(page.locator("#capture-dialog")).toBeHidden();
+  await expect(toast).toContainText("Captured to “Bookmarks”");
+});

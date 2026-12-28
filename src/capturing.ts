@@ -1,6 +1,6 @@
 import { Captured, INBOX, Template, capture, captureRequest, captureTemplates, goToTarget, linksById, templateOf } from "./capture";
 import { bindCaptureTriggers } from "./captureTriggers";
-import { commitAndRender, doc, whyRefused } from "./app";
+import { commitAndRender, doc, refusalByServer } from "./app";
 import { escape, itemLabel } from "./inline";
 import { toast } from "./chrome";
 import { openPairingLink } from "./syncing";
@@ -196,10 +196,9 @@ function file(): Captured | null {
   const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, linksById(input.value, picked)]));
   const result = capture(doc(), template, linksById(text.value.trim(), picked), properties, new Date());
   const lifted = { ...result, doc: liftWhatChanged(doc(), result.doc) };
-  const refused = isReadOnly(result.target, "children") ? readOnlyNotice(result.target) : whyRefused(lifted.doc);
+  const refused = isReadOnly(result.target, "children") ? readOnlyNotice(result.target) : refusalByServer(lifted.doc);
   refusal.textContent = refused;
-  if (refused) return null;
-  commitAndRender(lifted.doc, null);
+  if (refused || !commitAndRender(lifted.doc, null)) return null;
   dialog.close();
   return lifted;
 }

@@ -410,8 +410,7 @@ function bindFormulaHelp(): void {
 function addFormulaExample(example: FormulaExample): void {
   formulaHelp().close();
   const result = withExampleLinkingItsOwnItems(doc(), example, state.zoom, newChildIndex(doc(), state.zoom));
-  commitAndRender(result.doc, null);
-  zoomTo(result.page);
+  if (commitAndRender(result.doc, null)) zoomTo(result.page);
 }
 
 /** What a page exports: the outline without Help, unless the page is in Help. */
@@ -841,6 +840,7 @@ export function applyAppearance(): void {
 
 let toastTimer: number | undefined;
 
+/** Drawn above an open dialog, unless it has a button: what is outside a modal dialog takes no click. */
 export function toast(message: string, action?: { label: string; run: () => void }, { stays = false } = {}): void {
   window.clearTimeout(toastTimer);
   ui.toast.innerHTML = `<span>${escape(message)}</span>`;
@@ -855,6 +855,8 @@ export function toast(message: string, action?: { label: string; run: () => void
     ui.toast.append(button);
   }
   ui.toast.hidden = false;
+  if (ui.toast.matches(":popover-open")) ui.toast.hidePopover();
+  if (!action && document.querySelector("dialog:modal")) ui.toast.showPopover();
   if (!stays) toastTimer = window.setTimeout(() => (ui.toast.hidden = true), 5000);
 }
 

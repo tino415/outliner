@@ -19,6 +19,7 @@ import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, m
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
 import { migratedDoc } from "./migrations";
+import { shapeRefusalOfStep } from "./checks";
 import { enableRowSwipes, enableSiblingSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
 import { rememberPressTypes } from "./clicks";
@@ -213,10 +214,16 @@ function migrateThisDevice(from: number): boolean {
 
 export type Focus = Caret;
 
-export function commitAndRender(next: Doc, focus: FocusRequest): void {
-  if (next === doc()) return;
-  const renamed = commit(next);
+/** Whether a step is refused when it puts a child of the wrong shape under a parent (doc/adr/0135). */
+type WrongShapes = "refused" | "let in";
+
+/** Whether the step was taken; a refused one has drawn the outline as it was, caret included. */
+export function commitAndRender(next: Doc, focus: FocusRequest, wrongShapes: WrongShapes = "refused"): boolean {
+  if (next === doc()) return true;
+  const renamed = commit(next, { wrongShapes });
+  if (!renamed) return false;
   render(renamed.size === 0 ? focus : focusAfterRenaming(focus, renamed));
+  return true;
 }
 
 function focusAfterRenaming(focus: FocusRequest, renamed: Map<ItemId, ItemId>): FocusRequest {
@@ -226,12 +233,13 @@ function focusAfterRenaming(focus: FocusRequest, renamed: Map<ItemId, ItemId>): 
 
 /**
  * For edits the DOM already shows (typing, wrapping a selection in markers):
- * no render, but the row and the search results have to know.
+ * no render, but the row and the search results have to know. A half-typed
+ * link has the wrong shape, so none is refused.
  */
 export function commitShownEdit(next: Doc, id: ItemId, caretBefore: Caret | null, typingKey: string | null = null): void {
-  const renamed = commit(next, typingKey, caretBefore);
+  const renamed = commit(next, { typingKey, caretBefore, wrongShapes: "let in" });
   rowShowsTypedText(id);
-  if (renamed.size > 0 || isMirroredOnScreen(id) || editsTheNamedPage(id)) render(caretNow());
+  if (renamed?.size || isMirroredOnScreen(id) || editsTheNamedPage(id)) render(caretNow());
   else renderSiblingSteps();
   if (state.query) state.keptInResults.add(id);
 }
@@ -240,26 +248,32 @@ function editsTheNamedPage(id: ItemId): boolean {
   return id === state.zoom && namesThePage(doc(), state.zoom, state.query);
 }
 
-function commit(next: Doc, typingKey: string | null = null, caretBefore = caretNow()): Map<ItemId, ItemId> {
+interface Step {
+  wrongShapes: WrongShapes;
+  typingKey?: string | null;
+  caretBefore?: Caret | null;
+}
+
+function commit(next: Doc, { wrongShapes, typingKey = null, caretBefore = caretNow() }: Step): Map<ItemId, ItemId> | null {
   const logged = typingKey ? next : withMovesLogged(doc(), next, new Date());
-  return commitAs("edit", logged, (named) => state.history.commit(named, caretBefore, typingKey));
+  return commitAs("edit", logged, wrongShapes, (named) => state.history.commit(named, caretBefore, typingKey));
 }
 
 /** A plugin's answer to an event joins the undo step of the change that fired it, if nothing came in between; returns the history's version after it. */
 export function commitFromEventHandler(next: Doc, joining: number): number {
   if (next === doc()) return state.history.version;
-  commitAs("event handler", next, (named) => state.history.commitJoining(named, joining));
+  commitAs("event handler", next, "refused", (named) => state.history.commitJoining(named, joining));
   render(caretNow());
   return state.history.version;
 }
 
-/** Commits `next` with the ids private items need (doc/adr/0029); returns the items that were renamed. A step the server would refuse is not recorded (doc/adr/0129). */
-function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void): Map<ItemId, ItemId> {
+/** Commits `next` with the ids private items need (doc/adr/0029); returns the items that were renamed, or null for a refused step. A step the server would refuse is not recorded (doc/adr/0129), nor one that puts a wrong child under a parent. */
+function commitAs(origin: ChangeOrigin, next: Doc, wrongShapes: WrongShapes, record: (named: Doc) => void): Map<ItemId, ItemId> | null {
   const before = doc();
-  const refusal = refusalHere(before, next);
+  const refusal = wrongShapes === "refused" ? refusalOf(next) : refusalHere(before, next);
   if (refusal) {
     drawRefused(refusal);
-    return new Map();
+    return null;
   }
   const { doc: withCopies, renamed } = withPrivateIds(next, mayTakeIdAgain);
   const { doc: named, copies } = takeFileCopies(withCopies);
@@ -271,8 +285,12 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
   return renamed;
 }
 
-/** Why `next` would not be committed, or null. */
-export function whyRefused(next: Doc): string | null {
+/** Why the step to `next` would be refused, or null when it may be taken. */
+export function refusalOf(next: Doc): string | null {
+  return refusalByServer(next) ?? shapeRefusalOfStep(doc(), next);
+}
+
+export function refusalByServer(next: Doc): string | null {
   return refusalHere(doc(), next);
 }
 

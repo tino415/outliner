@@ -55,6 +55,12 @@ export function onlyUrl(value: string): string | undefined {
   return WHOLE_URL.test(value) ? value : undefined;
 }
 
+/** The address a title is made of, when it is nothing else. No prose follows it, so it may end in a bracket or a dot. */
+export function onlyAddress(title: string): string | null {
+  const written = title.trim();
+  return /^https?:\/\/[^\s/]\S*$/i.test(written) ? written : null;
+}
+
 const WHOLE_URL = new RegExp(`^${URL_PATTERN}$`);
 
 const TOKEN = new RegExp(

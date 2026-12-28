@@ -49,7 +49,7 @@ import { countOfSubtrees } from "../src/sync/reach";
 import { SCHEMA, liftWhatChanged } from "../src/migrations";
 import { Replica, diff, materialize, merge } from "../src/sync/replica";
 import { MAX_TITLE_LENGTH, noteProblem, titleProblem } from "../src/writingRules";
-import { problemWith } from "../src/checks";
+import { problemWith, shapeRefusalOfStep } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { configPath, saveConnection, writableConfig } from "./config";
 import { watch } from "./watch";
@@ -652,6 +652,8 @@ class Outline {
   /** Answers with the outline as it stands after the change. */
   async save(next: Doc): Promise<Outline> {
     const { doc, copies } = takeFileCopies(next);
+    const refusal = shapeRefusalOfStep(this.doc, liftWhatChanged(this.doc, doc));
+    if (refusal) throw new Error(refusal);
     await this.send(doc).catch(inWordsOf(this.endpoint, { ...this.doc.items, ...doc.items }));
     await this.copyFiles(copies, doc);
     return new Outline(this.endpoint, this.replica, this.clock, doc);
