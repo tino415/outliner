@@ -65,6 +65,8 @@ interface KeptItem {
   title: string;
   columns?: string;
   madeWith?: Record<string, string>;
+  /** What each child is asked to be, as a `children:` row under its `Checks:` would say (doc/adr/0135). */
+  childShape?: string;
   about?: { id: ItemId; lines: Lines[] };
 }
 
@@ -81,12 +83,14 @@ const KEPT_ITEMS: KeptItem[] = [
     parent: SETTINGS_ITEM,
     title: "Bookmarks",
     columns: "key",
+    childShape: "link",
     about: {
       id: BOOKMARKS_ABOUT,
       lines: [
         { text: "Add a bookmark", children: [{ text: "Add an item here with a link to a page or a web address" }, { text: "Open the page, tap ⋯ and tap Bookmark this page" }] },
         { text: "Tap or click a bookmark's link to open its page; a web address opens in a new tab" },
         { text: "To give a bookmark a shortcut, write a digit from 1 to 9 in its key column" },
+        { text: "Only a link is a bookmark: anything else is refused, or shows red when typed here" },
       ],
     },
   },
@@ -245,6 +249,10 @@ const HELP_HEADING: KeptItem = { id: HELP, parent: ROOT, title: "Help" };
 
 function keptItem(id: ItemId): KeptItem | undefined {
   return id === HELP ? HELP_HEADING : KEPT_ITEMS.find((kept) => kept.id === id);
+}
+
+export function keptChildShape(id: ItemId): string | null {
+  return keptItem(id)?.childShape ?? null;
 }
 
 function aboutOwner(id: ItemId): KeptItem | undefined {

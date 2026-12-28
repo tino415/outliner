@@ -108,6 +108,14 @@ export async function pasteImage(page: Page) {
   });
 }
 
+export async function pasteText(page: Page, text: string) {
+  await page.evaluate((pasted) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", pasted);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+}
+
 export type StoredKey = "doc" | "sync";
 
 /** What the app keeps in IndexedDB under `key` (src/stateStore.ts), or null. */

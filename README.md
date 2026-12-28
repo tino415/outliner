@@ -112,7 +112,11 @@ nearest `Checks:` up the tree decides a key. A value that breaks its check is
 refused with a toast, in the app, in `outline set` and in `outline capture
 --set`, and shows red when it got there another way. A setting whose values
 are fixed, as `logging`, `view` or a template's `at`, is checked the same way
-where it applies, unless a `Checks:` names its key (doc/adr/0111). A board's Checks button and
+where it applies, unless a `Checks:` names its key (doc/adr/0111). A row
+`children: link` under `Checks:` says what the direct children are: each one
+link to an item or one web address (doc/adr/0135). An action that puts anything
+else there is refused, in the app and by the CLI, and a child typed or synced
+there shows red. Bookmarks has that rule without a row. A board's Checks button and
 Ctrl-K, Edit checks of this page, zoom into the page's `Checks:` child, making
 it when it is missing.
 ⋯ → Columns (Ctrl-J C) shows the page's properties as columns, each

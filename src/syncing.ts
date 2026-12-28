@@ -675,7 +675,7 @@ function disconnect(): void {
 
 function addBack(replaced: Doc): void {
   const title = `From this device, ${new Date().toLocaleDateString()}`;
-  commitAndRender(appendOutline(doc(), withoutHelp(replaced), title).doc, null);
+  commitAndRender(appendOutline(doc(), withoutHelp(replaced), title).doc, null, "let in");
 }
 
 function clockFor(state: Saved): Clock {

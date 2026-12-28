@@ -128,6 +128,29 @@ test("the CLI and the app see each other's changes", async ({ browser }) => {
   expect(shown.output).toMatch(/^- Inbox\n {2}- ~~from the CLI~~\n- Settings\n {2}- Bookmarks\n {4}:columns: key\n {4}- About Bookmarks\n/);
 });
 
+test("a wrong child that arrives by sync shows red, with no toast", async ({ browser }) => {
+  const one = await device(browser, "Reading list\n  read this one later");
+  await connect(one);
+  await synced(one);
+  const two = await device(browser, "something else");
+  await connect(two);
+  await expectOutline(two, "Reading list\n  read this one later");
+  await expect(two.locator("#toast")).toBeHidden({ timeout: 10_000 });
+
+  await clickEnd(one, "Reading list");
+  await one.keyboard.press("Enter");
+  await one.keyboard.type("Checks:");
+  await one.keyboard.press("Enter");
+  await one.keyboard.press("Tab");
+  await one.keyboard.type("children: link");
+  await one.keyboard.press("Escape");
+  await synced(one);
+  await syncNow(two);
+  await expect(row(two, "read this one later").locator(".row-problem")).toHaveText("Reading list takes only links, each one link to an item or one web address");
+  await expect(row(two, "read this one later").locator("xpath=..")).toHaveClass(/check-bad/);
+  await expect(two.locator("#toast")).toBeHidden();
+});
+
 test("a property set from the CLI shows as a chip, and one set in the app reaches the CLI", async ({ browser }) => {
   const one = await device(browser, "Soup");
   await connect(one);

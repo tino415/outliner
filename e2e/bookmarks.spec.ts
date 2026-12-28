@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { freshOutline, row, openMenu } from "./helpers";
+import { caret, choose, expectOutline, freshOutline, row, openMenu } from "./helpers";
 
 const toast = (page: Page) => page.locator("#toast");
 
@@ -78,6 +78,7 @@ test.describe("bookmarks", { tag: "@keys" }, () => {
       "Open the page, tap ⋯ and tap Bookmark this page",
       "Tap or click a bookmark's link to open its page; a web address opens in a new tab",
       "To give a bookmark a shortcut, write a digit from 1 to 9 in its key column",
+      "Only a link is a bookmark: anything else is refused, or shows red when typed here",
     ]);
   });
 
@@ -99,4 +100,53 @@ test.describe("bookmarks", { tag: "@keys" }, () => {
     await page.keyboard.press("j");
     await expect(page.locator("#palette li").first()).toContainText("Shed");
   });
+});
+
+const ONLY_LINKS = "Bookmarks takes only links, each one link to an item or one web address";
+
+test("an item moved into Bookmarks stays where it was, and the toast says why", { tag: "@phone" }, async ({ page, isMobile }) => {
+  await freshOutline(page, "Garden\n  Tomatoes\nShed");
+  if (isMobile) {
+    await row(page, "Tomatoes").locator(".bullet").click({ button: "right" });
+    await page.getByRole("button", { name: "More actions" }).tap();
+    await page.locator('[data-item-action="move"]').tap();
+  } else {
+    await row(page, "Tomatoes").locator(".text").click();
+    await page.keyboard.press("ControlOrMeta+j");
+    await page.keyboard.press("m");
+  }
+  await page.locator("#palette input").fill("Bookmarks");
+  await choose(page.locator("#palette li").first(), isMobile);
+  await expect(toast(page).locator("span")).toHaveText(ONLY_LINKS);
+  await expectOutline(page, "Garden\n  Tomatoes\nShed");
+});
+
+test("a refused join of two bookmarks leaves the caret where it was", async ({ page }) => {
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  [[Garden]]\n  [[Shed]]\nGarden\nShed");
+  await page.locator("#tree .text", { hasText: "[[Shed]]" }).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Backspace");
+  await expect(toast(page).locator("span")).toHaveText("Reading list takes only links, each one link to an item or one web address");
+  expect(await caret(page)).toEqual({ text: "[[Shed]]", offset: 0 });
+});
+
+test("a line typed under Bookmarks shows what is wrong once another row is tapped, and loses it as a link", { tag: "@phone" }, async ({ page, isMobile }) => {
+  await freshOutline(page, "Garden");
+  await page.goto("./#/bookmarks");
+  await choose(page.locator("#add-item"), isMobile);
+  await page.keyboard.type("example.org");
+  await expect(page.locator(".row-problem")).toHaveCount(0);
+  await choose(row(page, "About Bookmarks").locator(".text"), isMobile);
+  await expect(row(page, "example.org").locator(".row-problem")).toHaveText(ONLY_LINKS);
+  await expect(row(page, "example.org").locator("xpath=..")).toHaveClass(/check-bad/);
+  await expect(toast(page)).toBeHidden();
+
+  const typed = row(page, "example.org").locator(".text");
+  await choose(typed, isMobile);
+  await expect(typed).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.type("https://");
+  await choose(row(page, "About Bookmarks").locator(".text"), isMobile);
+  await expect(row(page, "https://example.org")).toBeVisible();
+  await expect(page.locator(".row-problem")).toHaveCount(0);
 });

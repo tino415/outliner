@@ -1,12 +1,13 @@
 import { BOOKMARKS, BOOKMARKS_ABOUT, Doc, ItemId, ROOT, appendChild, isPrivateItem, privateRootAbove, setText } from "./model";
-import { onlyUrl } from "./inline";
-import { referenceTo, resolveReference } from "./references";
+import { onlyAddress } from "./inline";
+import { onlyReference, referenceTo, resolveReference } from "./references";
 import { isChecksItem } from "./checks";
+import { isMirror } from "./mirrors";
 
 /*
  * The list of bookmarks (doc/adr/0060) is the system item with the id
- * `bookmarks`. Each child is one bookmark: a single link opens the item it
- * names, a single URL opens that address, anything else is its own page.
+ * `bookmarks`. Each child that is a single link or a single URL is one
+ * bookmark, and opens that item or address (doc/adr/0135).
  */
 
 export type Destination = { zoom: ItemId } | { url: string };
@@ -17,8 +18,6 @@ export interface Bookmark {
   digit: number | null;
   destination: Destination;
 }
-
-const WHOLE_LINK = /^\[\[([^[\]\n]+)\](?:\[([^[\]\n]+)\])?\]$/;
 
 export function bookmarksIn(doc: Doc): Bookmark[] {
   return (doc.items[BOOKMARKS]?.children ?? []).filter((child) => child !== BOOKMARKS_ABOUT && !isChecksItem(doc.items[child])).flatMap((child) => {
@@ -32,14 +31,15 @@ export function bookmarkForDigit(doc: Doc, digit: number): Bookmark | undefined 
 }
 
 function destinationOf(doc: Doc, child: ItemId): Destination | null {
+  if (isMirror(doc, child)) return null;
   const text = doc.items[child].text.trim();
-  const link = WHOLE_LINK.exec(text);
+  const link = onlyReference(text);
   if (link) {
-    const target = resolveReference(doc, link[1]);
+    const target = resolveReference(doc, link.target);
     return target ? { zoom: target } : null;
   }
-  const url = onlyUrl(text);
-  return url ? { url } : { zoom: child };
+  const url = onlyAddress(text);
+  return url ? { url } : null;
 }
 
 function digitOf(doc: Doc, child: ItemId): number | null {

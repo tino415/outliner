@@ -1,5 +1,5 @@
 import { Doc, ItemId, isHelpItem, tagsOf } from "./model";
-import { checksFor, isChecksItem, typePartOf, typeWordsOffered } from "./checks";
+import { checksFor, childShapeOf, isChecksItem, keysOffered, typePartOf, typeWordsOffered } from "./checks";
 import { isInCode } from "./notes";
 import { caretRect, select, selectionIn } from "./caret";
 import { escape } from "./inline";
@@ -103,9 +103,9 @@ function typedInChecks(current: Doc, editor: HTMLElement, before: string): Typed
 
 function checkBeingWritten(before: string, ruled: ItemId): Typed | null {
   const type = /^([\p{L}\p{N}_-]+): (.*)$/u.exec(before);
-  if (type) return { start: type[1].length + 2, prefix: type[2], finish: (word) => word, words: typeWordsOffered };
+  if (type) return { start: type[1].length + 2, prefix: type[2], finish: (word) => word, words: () => typeWordsOffered(type[1]) };
   const key = /^[\p{L}\p{N}_-]*$/u.exec(before);
-  return key ? { start: 0, prefix: before, finish: (word) => `${word}: `, words: (doc) => keysUnder(doc, ruled) } : null;
+  return key ? { start: 0, prefix: before, finish: (word) => `${word}: `, words: (doc) => (before === "" || childShapeOf(doc, ruled) ? keysUnder(doc, ruled) : keysOffered(keysUnder(doc, ruled))) } : null;
 }
 
 function enumValueInNote(current: Doc, id: ItemId, before: string): Typed | null {

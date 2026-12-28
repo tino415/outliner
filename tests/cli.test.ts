@@ -684,7 +684,7 @@ describe("outline CLI", () => {
     expect(await outline("find Bookmarks --ids")).toMatch(/^bookmarks {2}Settings \/ Bookmarks\nabout-bookmarks {2}Settings \/ Bookmarks \/ About Bookmarks$/);
     expect(await outline("find Capture templates --ids")).toMatch(/^capture-templates {2}Settings \/ Capture templates\nabout-capture-templates {2}Settings \/ Capture templates \/ About Capture templates$/);
     expect(await outline("show settings")).toMatch(/^- Settings\n {2}- Bookmarks\n(.*\n)*? {2}- Capture templates\n {4}:columns: capture key\n {4}- About Capture templates\n/);
-    await outline('add "Plan" --under bookmarks');
+    await outline('add "[[Garden]]" --under bookmarks');
     await expect(outline("rm bookmarks")).rejects.toThrow("Bookmarks stays; empty it instead");
     await expect(outline("rm about-bookmarks")).rejects.toThrow("About Bookmarks is read-only");
     await expect(outline("rm about-bookmarks-1")).rejects.toThrow("About Bookmarks is read-only");
@@ -697,7 +697,32 @@ describe("outline CLI", () => {
     await outline("move Garden --before settings");
     await outline("move settings --before Garden");
     expect((await outline("show --json").then(JSON.parse)).children.map((child: { id: string }) => child.id)[0]).toBe("settings");
-    expect(await outline("show bookmarks")).toMatch(/^- Bookmarks\n {2}:columns: key\n {2}- About Bookmarks\n(.*\n)*? {2}- Plan$/);
+    expect(await outline("show bookmarks")).toMatch(/^- Bookmarks\n {2}:columns: key\n {2}- About Bookmarks\n(.*\n)*? {2}- \[\[Garden\]\]$/);
+  });
+
+  it("refuses whatever would put anything but a link under Bookmarks, and changes nothing", async () => {
+    await outline("show");
+    const link = await outline('add "[[Garden]] #daily" --under bookmarks');
+    await outline('add "https://example.org" --under bookmarks');
+    const garden = await outline('add "Garden"');
+    const before = await outline("show bookmarks");
+    const refusal = new Error("outline: Bookmarks takes only links, each one link to an item or one web address");
+    const path = join(mkdtempSync(join(tmpdir(), "outline-shape-")), "plan.txt");
+    writeFileSync(path, "plan");
+    await expect(outline('add "Payout plan" --under bookmarks')).rejects.toThrow(refusal);
+    await expect(outline("add - --under bookmarks", "- [[Garden]]\n- Payout plan")).rejects.toThrow(refusal);
+    await expect(outline(`move ${garden} --under bookmarks`)).rejects.toThrow(refusal);
+    await expect(outline(`edit ${link} "Garden"`)).rejects.toThrow(refusal);
+    await expect(outline(`attach bookmarks ${path}`)).rejects.toThrow(refusal);
+    expect(await outline("show bookmarks")).toBe(before);
+    expect(store.filesFor(EVERYONE)).toEqual([]);
+  });
+
+  it("refuses a capture whose template files under a page that takes only links", async () => {
+    await outline("add -", "- Reading list\n  - Checks:\n    - children: link\n- Read later\n  :capture: Reading list");
+    await expect(outline('capture "an article" --template "Read later"')).rejects.toThrow(new Error("outline: Reading list takes only links, each one link to an item or one web address"));
+    await outline('capture "https://example.org" --template "Read later"');
+    expect(await outline('show "Reading list"')).toBe("- Reading list\n  - Checks:\n    - children: link\n  - https://example.org");
   });
 
   it("refuses to change what Bookmarks and About Bookmarks fix, and keeps the rest editable", async () => {
