@@ -288,9 +288,17 @@ async function sendOne(endpoint: Endpoint, item: ItemId, send: () => Promise<voi
 
 const IN_USE = "outliner-files-in-use";
 
-/** At a start no undo can bring an item back, so the files of items that are gone go too, unless another tab may still hold them. */
+interface KeysInStores {
+  files: ItemId[];
+  copies: ItemId[];
+  hashes: string[];
+}
+
+/** At a start no undo can bring an item back, so the files of items that are gone go too, unless another tab may still hold them. `doc` knows nothing of a file attached since, so only what was stored at the start may go. */
 export function dropFilesOfGoneItems(doc: Doc): void {
-  void navigator.locks?.request(IN_USE, { ifAvailable: true }, (lock) => (lock ? queued(() => dropAllBut(doc)) : undefined)).finally(keepFilesForThisTab);
+  let atStart: KeysInStores = { files: [], copies: [], hashes: [] };
+  void queued(async () => void (atStart = { files: await files.keys(), copies: await copies.keys(), hashes: await byHash.keys() }));
+  void navigator.locks?.request(IN_USE, { ifAvailable: true }, (lock) => (lock ? queued(() => dropGone(doc, atStart)) : undefined)).finally(keepFilesForThisTab);
 }
 
 /** While this tab is open no other drops a file. */
@@ -298,12 +306,13 @@ export function keepFilesForThisTab(): void {
   void navigator.locks?.request(IN_USE, { mode: "shared" }, () => new Promise(() => {}));
 }
 
-async function dropAllBut(doc: Doc): Promise<void> {
-  const isGone = ({ item }: { item: ItemId }) => !doc.items[item] && !isInsideSealed(doc, item);
-  for (const { item } of (await files.all()).filter(isGone)) await files.remove(item);
-  for (const { item } of (await copies.all()).filter(isGone)) await copies.remove(item);
+async function dropGone(doc: Doc, atStart: KeysInStores): Promise<void> {
+  const isGone = (item: ItemId) => !doc.items[item] && !isInsideSealed(doc, item);
+  for (const item of atStart.files.filter(isGone)) await files.remove(item);
+  for (const item of atStart.copies.filter(isGone)) await copies.remove(item);
   const isStillCopied = (await copies.all()).some(({ from }) => "hash" in from);
-  if (!isStillCopied && !Object.values(doc.items).some((item) => isSealed(item.note))) await byHash.clear();
+  if (isStillCopied || Object.values(doc.items).some((item) => isSealed(item.note))) return;
+  for (const hash of atStart.hashes) await byHash.remove(hash);
 }
 
 /** Without the key this device cannot tell whether the item is still there. */
@@ -351,8 +360,8 @@ function storeOf<T>(database: () => Promise<IDBDatabase>, name: string) {
     put: (value: T) => run("readwrite", (store) => store.put(value)),
     get: (key: string) => run<T | undefined>("readonly", (store) => store.get(key)),
     all: () => run<T[]>("readonly", (store) => store.getAll()),
+    keys: () => run("readonly", (store) => store.getAllKeys()) as Promise<string[]>,
     remove: (key: string) => run("readwrite", (store) => store.delete(key)),
-    clear: () => run("readwrite", (store) => store.clear()),
   };
 }
 

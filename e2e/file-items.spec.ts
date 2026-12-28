@@ -1,4 +1,4 @@
-import { Browser, Page, expect, test } from "@playwright/test";
+import { Browser, BrowserContextOptions, Page, expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,14 +23,14 @@ test.afterEach(async () => {
 const files = (page: Page) => page.locator(".item.attachment");
 const state = (page: Page, at = 0) => files(page).nth(at).locator(".att-size");
 
-async function device(browser: Browser, outline: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+async function device(browser: Browser, outline: string, options: BrowserContextOptions = {}): Promise<Page> {
+  const page = await (await browser.newContext(options)).newPage();
   await freshOutline(page, outline);
   return page;
 }
 
-async function syncedDevice(browser: Browser, outline: string): Promise<Page> {
-  const page = await device(browser, outline);
+async function syncedDevice(browser: Browser, outline: string, options: BrowserContextOptions = {}): Promise<Page> {
+  const page = await device(browser, outline, options);
   await connect(page);
   return page;
 }
@@ -47,6 +47,11 @@ async function connect(page: Page): Promise<void> {
 
 async function synced(page: Page): Promise<void> {
   await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "synced");
+}
+
+/** The app asks the server by itself only every 5 seconds, as long as an assertion waits. */
+async function pullNow(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 async function attach(page: Page, item: string, name = "log.txt", content = REPORT): Promise<void> {
@@ -118,7 +123,7 @@ test("a file attached offline says it waits, and goes up once the server answers
   await attach(page, "report");
   await expect(state(page)).toHaveText("waiting to upload");
   await page.context().setOffline(false);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await pullNow(page);
   await expect(state(page)).toHaveText("32 B");
   expect(await bytesOnServer(await idOf(page))).toEqual(REPORT);
 });
@@ -267,7 +272,13 @@ async function keepUnderItem(page: Page, item: string): Promise<void> {
   await putInStore(page, { database: "outliner-lab-item-files", stores: { files: "item", copies: "item" } }, { item, waiting: true });
 }
 
+/** The clean-up of a start lets go of what no item held; once it is over the page holds its lock shared. */
+async function startIsCleanedUp(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.map(({ name, mode }) => `${name} ${mode}`))).toContain("outliner-files-in-use shared");
+}
+
 async function putInStore(page: Page, place: { database: string; stores: Record<string, string> }, value: object): Promise<void> {
+  await startIsCleanedUp(page);
   await page.evaluate(
     async ({ place, value, text }) => {
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -368,6 +379,20 @@ test("a copy a closing page had only noted is made at the next start", async ({ 
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("file-copies")))).toEqual([]);
 });
 
+test("a file attached before the clean-up of a start keeps its bytes", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ask = navigator.locks.request.bind(navigator.locks) as (...asked: unknown[]) => Promise<unknown>;
+    const attached = new Promise((resolve) => addEventListener("attached", resolve));
+    Object.assign(navigator.locks, { request: (...asked: unknown[]) => attached.then(() => ask(...asked)) });
+  });
+  await freshOutline(page, "report");
+  await attach(page, "report");
+  await expect(page.locator("#toast")).toContainText("Attached log.txt");
+  await page.evaluate(() => dispatchEvent(new Event("attached")));
+  await startIsCleanedUp(page);
+  expect(await itemsKeptHere(page)).toEqual([await idOf(page)]);
+});
+
 test("the files of an outline that cannot be read are left alone", async ({ page }) => {
   await freshOutline(page, "report");
   await attach(page, "report");
@@ -390,7 +415,7 @@ test("every tab says how far a file has come", async ({ browser }) => {
   await attach(page, "report");
   for (const tab of [page, other]) await expect(state(tab)).toHaveText("waiting to upload");
   await page.context().setOffline(false);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await pullNow(page);
   for (const tab of [page, other]) await expect(state(tab)).toHaveText("32 B");
 });
 
@@ -407,43 +432,52 @@ test("bytes wait while their item is of another type, and are not sent to be ref
   const file = await idOf(page);
   await expect.poll(() => sent).toBeGreaterThan(0);
   await expect.poll(async () => (await cli("set", file, "type", "quote")).code).toBe(0);
-  await expect(files(page)).toHaveCount(0);
+  await expect(async () => {
+    await pullNow(page);
+    await expect(files(page)).toHaveCount(0, { timeout: 500 });
+  }).toPass();
   open = true;
   sent = 0;
   for (let round = 0; round < 3; round++) {
     const answered = page.waitForResponse((response) => response.url().endsWith("/sync"));
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await pullNow(page);
     await answered;
   }
   expect(sent).toBe(0);
   await cli("set", file, "type", "file");
-  await expect(state(page)).toHaveText("32 B");
+  await expect(async () => {
+    await pullNow(page);
+    await expect(state(page)).toHaveText("32 B", { timeout: 500 });
+  }).toPass();
   expect(await bytesOnServer(file)).toEqual(REPORT);
 });
 
 test("a file kept by hash inside a private item goes up from the device that has it, after another device made its item", async ({ browser }) => {
   const hash = createHash("sha256").update(REPORT).digest("hex");
-  const one = await syncedDevice(browser, "Journal\n  entry");
+  const withoutWorker = { serviceWorkers: "block" } as const;
+  const one = await syncedDevice(browser, "Journal\n  entry", withoutWorker);
   await makePrivate(one, "Journal");
   await clickEnd(one, "entry");
   await one.keyboard.press("Enter");
   await one.keyboard.insertText(`[log.txt](att:${hash})`);
   await expect.poll(async () => Object.values((await storedValue(one, "sync"))?.replica ?? {}).some((fields: any) => fields.text?.value.includes("att:"))).toBe(true);
   await synced(one);
-  const two = await device(browser, "x");
+  const two = await device(browser, "x", withoutWorker);
   await two.evaluate((keys) => localStorage.setItem("outliner-lab:keys:v1", keys), (await one.evaluate(() => localStorage.getItem("outliner-lab:keys:v1")))!);
   await connect(two);
   await expect(two.locator(".tree")).toContainText("log.txt");
 
+  /** Written on a page where the app does not run, since it saves its own state over this one. */
   const beforeTheRelease = async (page: Page) => {
+    await page.route("**/blank", (route) => route.fulfill({ contentType: "text/html", body: "" }));
+    await page.goto("./blank");
     const { schema: _schema, ...sync } = await storedValue(page, "sync");
     await storeValue(page, "sync", { ...sync, schema: 4 }, { announce: false });
   };
   await keepByHash(one, hash, true);
   await beforeTheRelease(one);
-  await one.goto("about:blank");
   await beforeTheRelease(two);
-  await two.reload();
+  await two.goto("./");
   await expect(state(two)).toHaveText("no file");
   await synced(two);
   await one.goto("./");
