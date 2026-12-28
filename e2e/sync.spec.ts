@@ -294,7 +294,8 @@ test("a file attached on one device shows on another and reaches the CLI", async
   await (await chooser).setFiles({ name: "glitch.png", mimeType: "image/png", buffer: pixel });
   const preview = one.locator(".att-image");
   await expect(preview).toHaveAttribute("src", /^blob:/);
-  const hash = /att:([0-9a-f]{64})/.exec(await outlineText(one))![1];
+  expect(await outlineText(one)).toBe("glitch report\n  glitch.png");
+  const file = (await one.locator(".item.attachment").getAttribute("data-id"))!;
   await synced(one);
 
   const two = await device(browser, "x");
@@ -303,7 +304,7 @@ test("a file attached on one device shows on another and reaches the CLI", async
 
   const env = { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token };
   const saved = join(mkdtempSync(join(tmpdir(), "outline-e2e-")), "copy.png");
-  expect((await run(["file", hash, saved], env)).code).toBe(0);
+  expect((await run(["file", file, saved], env)).code).toBe(0);
   expect(readFileSync(saved)).toEqual(pixel);
 });
 

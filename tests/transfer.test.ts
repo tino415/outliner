@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROOT, setFlags } from "../src/model";
+import { emptyDoc, ROOT, setFlags } from "../src/model";
 import { exportJson, exportMarkdown, exportOpml, graft, importText, noteListsToChildren, parseIndentedText, subtreesAsText } from "../src/transfer";
 import { SCHEMA } from "../src/migrations";
 import { renderInline, renderItemText, renderNote, tagsWritten } from "../src/inline";
@@ -182,7 +182,6 @@ describe("renderInline", () => {
     "#tag at start, mid#nottag, and #two-words",
     "<script>alert('x')</script> & friends",
     "2 * 3 * 4 is not italic",
-    `see ![shot.png](att:${"a".repeat(64)}) and [report.pdf](att:${"b".repeat(64)})`,
     "due 2026-10-14, call at 2026-10-15 9:00, not 2026-13-01 or v2026-10-14",
   ])("keeps the raw text as the text content: %s", (text) => {
     expect(textOf(renderInline(text))).toBe(text);
@@ -301,6 +300,56 @@ describe("noteListsToChildren", () => {
     const { doc, id } = withNote(note);
     expect(noteListsToChildren(doc, id)).toBe(doc);
   });
+});
+
+describe("a file item as text", () => {
+  const itemsOf = (doc: ReturnType<typeof importText>) => Object.values(doc.items).filter((item) => item.id !== ROOT);
+  const report = (() => {
+    const doc = parseIndentedText("glitch\n  glitch [1].png");
+    const file = itemsOf(doc).find((item) => item.text === "glitch [1].png")!;
+    return { doc: { ...doc, items: { ...doc.items, [file.id]: { ...file, properties: { type: "file" } } } }, file: file.id };
+  })();
+
+  it.each([
+    ["Markdown", (doc: typeof report.doc) => exportMarkdown(doc, ROOT)],
+    ["a copy", (doc: typeof report.doc) => subtreesAsText(doc, doc.items[ROOT].children)],
+  ])("is read back from %s as a new file item with a copy of those bytes", (_, write) => {
+    const read = itemsOf(importText(write(report.doc))).find((item) => item.properties.type === "file")!;
+    expect(read).toMatchObject({ text: "glitch [1].png", properties: { type: "file" }, fileFrom: { item: report.file } });
+    expect(read.id).not.toBe(report.file);
+  });
+
+  it("is written as [name](file:<item id>)", () => {
+    const { doc, file } = withFileNamed("glitch.png");
+    expect(subtreesAsText(doc, [file])).toBe(`- [glitch.png](file:${file})`);
+    expect(exportOpml(doc, ROOT)).toContain(`<outline text="[glitch.png](file:${file})"/>`);
+  });
+
+  it("in a JSON backup names the item its bytes are copied from", () => {
+    const read = itemsOf(importText(exportJson(report.doc))).find((item) => item.properties.type === "file")!;
+    const placed = Object.values(graft(parseIndentedText(""), importText(exportJson(report.doc)), ROOT, 0).doc.items).filter((item) => item.properties.type === "file");
+    expect(read.fileFrom).toEqual({ item: report.file });
+    expect(placed).toMatchObject([{ fileFrom: { item: report.file } }]);
+  });
+
+  it("in a backup made before the release names the stored file by its hash", () => {
+    const hash = "a".repeat(64);
+    const old = JSON.stringify({ format: "outliner-lab", version: 1, schema: 4, doc: parseIndentedText(`report\n  ![glitch.png](att:${hash})`) });
+    expect(itemsOf(importText(old)).find((item) => item.properties.type === "file")).toMatchObject({ text: "glitch.png", fileFrom: { hash } });
+  });
+
+  it("pasted with the item whose note names it is named by that note under its new id", () => {
+    const { doc, ids } = graft(emptyDoc(), parseIndentedText("- Report\n  see [[id:cut][glitch.png]]\n  - [glitch.png](file:cut)"), ROOT, 0);
+    const [file] = doc.items[ids[0]].children;
+    expect(doc.items[file].fileFrom).toEqual({ item: "cut" });
+    expect(doc.items[ids[0]].note).toBe(`see [[id:${file}][glitch.png]]`);
+  });
+
+  function withFileNamed(name: string) {
+    const doc = parseIndentedText(name);
+    const file = itemsOf(doc)[0];
+    return { doc: { ...doc, items: { ...doc.items, [file.id]: { ...file, properties: { type: "file" } } } }, file: file.id };
+  }
 });
 
 describe("JSON backups", () => {

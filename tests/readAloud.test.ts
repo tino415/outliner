@@ -79,13 +79,12 @@ describe("what an item reads aloud", () => {
     expect(texts(query, idOf("Open questions"))).toEqual(["Open questions"]);
   });
 
-  it("leaves a file attachment to be loaded and reads a picture by its name", () => {
-    const hash = "a".repeat(64);
-    const { doc, idOf } = outline(`Trip\n  [plan.md](att:${hash})\n  ![map.png](att:${hash})`);
+  it("leaves a file to be loaded and reads a picture by its name", () => {
+    const { doc, idOf } = outline("Trip\n  [plan.md](file:a)\n  [map.png](file:b)");
     expect(scriptOf(doc, idOf("Trip"), false)).toEqual([
       { item: idOf("Trip"), text: "Trip" },
-      { item: idOf(`[plan.md](att:${hash})`), file: { image: false, video: false, name: "plan.md", hash } },
-      { item: idOf(`![map.png](att:${hash})`), text: "map.png" },
+      { item: idOf("plan.md"), file: { id: idOf("plan.md"), image: false, video: false, name: "plan.md" } },
+      { item: idOf("map.png"), text: "map.png" },
     ]);
   });
 });

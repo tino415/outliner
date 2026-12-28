@@ -1,10 +1,12 @@
 import { IncomingMessage, Server, ServerResponse, createServer } from "node:http";
-import { createHash } from "node:crypto";
-import { APP_NEWER_THAN_OUTLINE, APP_OLDER_THAN_OUTLINE, MANAGES_CLIENTS, OUTSIDE_REACH, READS_ONLY, SLOW_DOWN, BAD_CLOCK, SyncRequest, ThisClient, parseSyncRequest } from "../src/sync/protocol";
+import { FileSource, ItemId } from "../src/model";
+import { UNKNOWN_TYPE } from "../src/fileItems";
+import { APP_NEWER_THAN_OUTLINE, APP_OLDER_THAN_OUTLINE, MANAGES_CLIENTS, NO_SUCH_FILE, OUTSIDE_REACH, SLOW_DOWN, BAD_CLOCK, SyncRequest, ThisClient, parseSyncRequest } from "../src/sync/protocol";
 import { MOST_AHEAD_MS, timeOf } from "../src/sync/clock";
 import { Change } from "../src/sync/replica";
 import { Budget, WindowSize } from "./budget";
 import { Refusal } from "./clients";
+import { KeptFile } from "./files";
 import { Store } from "./store";
 import { sendAppFile } from "./app-files";
 
@@ -34,12 +36,11 @@ const BUDGETS: Budgets = {
   failedPairings: { limit: 60, length: MINUTE },
 };
 
-const MAX_PAIRING_BODY = 1024;
+const MAX_SMALL_BODY = 1024;
 const MAX_BODY = 10 * 1024 * 1024;
 export const MAX_FILE = 10 * 1024 * 1024;
-const NO_SUCH_FILE = "no such file";
 const FILE_LIST = "/files";
-const FILE_PATH = /^\/files\/([0-9a-f]{64})$/;
+const FILE_PATH = /^\/files\/([^/]+)$/;
 
 const CLIENT_CALL = /^\/clients\/([^/]+)\/(code|token)$/;
 
@@ -79,14 +80,9 @@ export function createSyncServer({ store, token, origins, appDir, now = Date.now
     if (request.method === "GET" && path === "/client") return send(response, 200, withRights(store, client));
     if (path === "/clients" || path.startsWith("/clients/")) return manageClients(request, response, store, client, path);
 
-    if (request.method === "GET" && path === FILE_LIST) return send(response, 200, { files: store.files().filter(({ hash }) => mayReadFile(store, client, hash)) });
-
-    const fileHash = FILE_PATH.exec(path)?.[1];
-    const fileRefusal = fileHash && whyFileRefused(request.method, store, client);
-    if (fileRefusal) return send(response, 403, { error: fileRefusal });
-    if (fileHash && request.method === "PUT") return saveFile(request, response, store, fileHash, (bytes) => uploadedBytes.spend(client.id, bytes));
-    if (fileHash && request.method === "GET") return mayReadFile(store, client, fileHash) ? sendFile(response, store, fileHash) : send(response, 404, { error: NO_SUCH_FILE });
-    if (fileHash && request.method === "DELETE") return removeFile(response, store, fileHash);
+    if (request.method === "GET" && path === FILE_LIST) return send(response, 200, { files: store.filesFor(client) });
+    const fileItem = FILE_PATH.exec(path)?.[1];
+    if (fileItem) return fileOfItem(request, response, store, client, fileItem, (bytes) => uploadedBytes.spend(client.id, bytes));
     return send(response, 404, { error: "not found" });
   }
 }
@@ -132,7 +128,7 @@ function withRights(store: Store, client: ThisClient): ThisClient {
 }
 
 async function pair(request: IncomingMessage, response: ServerResponse, store: Store, failedPairings: Budget): Promise<void> {
-  const body = await readBody(request, MAX_PAIRING_BODY).then((bytes) => JSON.parse(bytes.toString("utf8")) as { code?: unknown } | null).catch(() => null);
+  const body = await readBody(request, MAX_SMALL_BODY).then((bytes) => JSON.parse(bytes.toString("utf8")) as { code?: unknown } | null).catch(() => null);
   const traded = typeof body?.code === "string" ? store.clients.trade(body.code) : null;
   if (traded) return send(response, 200, { ...traded, client: withRights(store, traded.client) });
   const wait = failedPairings.spend("everyone");
@@ -156,11 +152,11 @@ function manageClients(request: IncomingMessage, response: ServerResponse, store
   }
 }
 
-function decoded(id: string): string {
+function decoded(id: string, unknown = "no such client"): string {
   try {
     return decodeURIComponent(id);
   } catch {
-    throw new Refusal(404, "no such client");
+    throw new Refusal(404, unknown);
   }
 }
 
@@ -174,40 +170,64 @@ function slowDown(response: ServerResponse, waitMs: number): void {
   send(response, 429, { error: SLOW_DOWN, retryAfter });
 }
 
-/** A file belongs to the items that link it (doc/adr/0132). */
-function mayReadFile(store: Store, client: ThisClient, hash: string): boolean {
-  return store.reachedBy(client)?.linksFile(hash) ?? true;
-}
+type SpendBytes = (bytes: number) => number | null;
 
-/** A limited client may add a file and never delete one: it cannot see what else links it. */
-function whyFileRefused(method: string | undefined, store: Store, client: ThisClient): string | null {
-  if (method !== "PUT" && method !== "DELETE") return null;
-  if (!store.clients.rightsOf(client).writes) return READS_ONLY;
-  return method === "DELETE" && store.reachedBy(client) ? OUTSIDE_REACH : null;
-}
-
-function removeFile(response: ServerResponse, store: Store, hash: string): void {
-  if (!store.deleteFile(hash)) return send(response, 404, { error: NO_SUCH_FILE });
-  return send(response, 204);
-}
-
-async function saveFile(request: IncomingMessage, response: ServerResponse, store: Store, hash: string, spendBytes: (bytes: number) => number | null): Promise<void> {
+async function fileOfItem(request: IncomingMessage, response: ServerResponse, store: Store, client: ThisClient, path: string, spendBytes: SpendBytes): Promise<void> {
   try {
-    const bytes = await readBody(request, MAX_FILE);
-    if (createHash("sha256").update(bytes).digest("hex") !== hash) return send(response, 400, { error: "the content does not match its SHA-256" });
-    if (store.hasFile(hash)) return send(response, 201, { hash });
-    const wait = spendBytes(bytes.length);
-    if (wait !== null) return slowDown(response, wait);
-    store.saveFile(hash, request.headers["content-type"] ?? "application/octet-stream", bytes);
-    return send(response, 201, { hash });
+    const item = decoded(path, NO_SUCH_FILE);
+    if (request.method === "GET") return sendFile(response, store.fileFor(client, item));
+    if (request.method === "PUT") return await saveFile(request, response, store, client, item, spendBytes);
+    if (request.method === "POST") return await copyFile(request, response, store, client, item, spendBytes);
+    if (request.method !== "DELETE") return send(response, 404, { error: "not found" });
+    store.deletePrivateFile(client, item);
+    return send(response, 204);
   } catch (error) {
+    if (error instanceof Refusal) return refuse(response, error);
     if (error instanceof TooLarge) return send(response, 413, { error: `files are limited to ${MAX_FILE / 1024 / 1024} MB` });
     throw error;
   }
 }
 
-function sendFile(response: ServerResponse, store: Store, hash: string): void {
-  const file = store.file(hash);
+async function saveFile(request: IncomingMessage, response: ServerResponse, store: Store, client: ThisClient, item: ItemId, spendBytes: SpendBytes): Promise<void> {
+  const bytes = await readBody(request, MAX_FILE);
+  store.requireFileItem(client, item);
+  if (keptAlready(response, store, client, item)) return;
+  const wait = spendBytes(bytes.length);
+  if (wait !== null) return slowDown(response, wait);
+  store.saveFile(client, item, request.headers["content-type"] ?? UNKNOWN_TYPE, bytes);
+  return send(response, 201, { item });
+}
+
+async function copyFile(request: IncomingMessage, response: ServerResponse, store: Store, client: ThisClient, item: ItemId, spendBytes: SpendBytes): Promise<void> {
+  const source = fileSourceIn(await readBody(request, MAX_SMALL_BODY));
+  if (!source) return send(response, 400, { error: "name the item or the hash to copy" });
+  store.requireFileItem(client, item);
+  if (keptAlready(response, store, client, item)) return;
+  const from = store.fileToCopy(client, source);
+  const wait = spendBytes(from.size);
+  if (wait !== null) return slowDown(response, wait);
+  store.copyFile(client, item, from.item);
+  return send(response, 201, { item });
+}
+
+function keptAlready(response: ServerResponse, store: Store, client: ThisClient, item: ItemId): boolean {
+  if (!store.hasFile(item)) return false;
+  store.keepFileAgain(client, item);
+  send(response, 201, { item });
+  return true;
+}
+
+function fileSourceIn(body: Buffer): FileSource | null {
+  try {
+    const { item, hash } = JSON.parse(body.toString("utf8")) as { item?: unknown; hash?: unknown };
+    if (typeof item === "string") return { item };
+    return typeof hash === "string" ? { hash } : null;
+  } catch {
+    return null;
+  }
+}
+
+function sendFile(response: ServerResponse, file: KeptFile | null): void {
   if (!file) return send(response, 404, { error: NO_SUCH_FILE });
   response.writeHead(200, {
     "Content-Type": file.type,

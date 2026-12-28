@@ -1,6 +1,6 @@
 import { doc, state } from "./app";
 import { ItemId } from "./model";
-import { escape, plainText, renderItemText } from "./inline";
+import { escape, plainText, renderTextOf } from "./inline";
 import { noteEditorHtml } from "./noteEditor";
 import { propertyChipsHtml } from "./propertyChips";
 import { bulletMark, ownFormulaResults, typeFieldsHtml } from "./render";
@@ -14,9 +14,9 @@ export function listedRowHtml(id: ItemId, showPath: boolean): string {
   const type = typeOf(item);
   return (
     `<li class="item listed-item${item.completed ? " completed" : ""}${type ? ` ${type.rowClass}` : ""}" data-id="${escape(id)}"><div class="row">` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in">${bulletMark(false, false, type)}</button>` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in">${bulletMark(false, type)}</button>` +
     `<div class="body">` +
-    `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderItemText(item.text)}</div>` +
+    `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderTextOf(item)}</div>` +
     typeFieldsHtml(item, type) +
     propertyChipsHtml(doc(), item, undefined, ownFormulaResults(id)) +
     noteEditorHtml(item, noteOpen) +

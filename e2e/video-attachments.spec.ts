@@ -1,22 +1,16 @@
 import { Locator, Page, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { FileContent, hashOf, openWithFiles, test } from "./attached-files";
+import { fileRow, openWithFiles, test } from "./attached-files";
 import { row } from "./helpers";
 
 const CLIP = new Uint8Array(readFileSync(new URL("./fixtures/clip.webm", import.meta.url)));
 const NOT_A_VIDEO = "these bytes are no video";
 
-const childOf = (name: string, content: FileContent) => `[${name}](att:${hashOf(content)})`;
 const player = (page: Page) => page.locator(".item.attachment video.att-video");
 const label = (page: Page) => page.locator(".item.attachment .att-label");
 
-async function openWithVideos(page: Page, outline: string, files: FileContent[]): Promise<void> {
-  await openWithFiles(page, outline, files);
-  await page.reload();
-}
-
 async function openWithClip(page: Page): Promise<void> {
-  await openWithVideos(page, `report\n  ${childOf("clip.webm", CLIP)}`, [CLIP]);
+  await openWithFiles(page, `report\n  ${fileRow("clip.webm")}`, { "clip.webm": CLIP });
   await expect(player(page)).toBeVisible();
 }
 
@@ -87,24 +81,13 @@ test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
   });
 
   test("one the browser cannot play shows its name, and a click downloads it", async ({ page }) => {
-    await openWithVideos(page, `report\n  ${childOf("broken.webm", NOT_A_VIDEO)}`, [NOT_A_VIDEO]);
+    await openWithFiles(page, `report\n  ${fileRow("broken.webm")}`, { "broken.webm": NOT_A_VIDEO });
     await expect(player(page)).toHaveClass(/unplayable/);
     await expect(player(page)).toBeHidden();
     await expect(label(page)).toHaveText("broken.webm");
     const download = page.waitForEvent("download");
     await label(page).click();
     expect((await download).suggestedFilename()).toBe("broken.webm");
-    await expect(page.locator(".viewer")).toHaveCount(0);
-  });
-
-  test("a link to it written in a note shows its name and downloads it", async ({ page }) => {
-    await openWithFiles(page, `report | see ${childOf("clip.webm", CLIP)}`, [CLIP]);
-    const name = page.locator(".note .att-label");
-    await expect(name).toHaveText("clip.webm");
-    await expect(page.locator(".note video")).toBeHidden();
-    const download = page.waitForEvent("download");
-    await name.click();
-    expect((await download).suggestedFilename()).toBe("clip.webm");
     await expect(page.locator(".viewer")).toHaveCount(0);
   });
 
@@ -190,16 +173,16 @@ test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
     expect(await titlePlayer(page).evaluate((video: HTMLVideoElement) => video.paused)).toBe(false);
   });
 
-  test("zoomed into, words typed after its link in the title take the player away", async ({ page }) => {
+  test("zoomed into, words typed after its name take the player away", async ({ page }) => {
     await openWithClip(page);
     await zoomIntoClip(page);
     await title(page).focus();
     await caretAtEnd(title(page));
     await page.keyboard.type(" notes");
     await title(page).evaluate((title) => title.blur());
-    await expect(titleName(page)).toHaveText("clip.webm");
+    await expect(titleName(page)).toHaveText("clip.webm notes");
     await expect(title(page)).not.toHaveClass(/video-child/);
-    await expect(title(page).locator("video")).toBeHidden();
+    await expect(title(page).locator("video")).toHaveCount(0);
   });
 
   test("zoomed into, editing the title hides the player and pauses it", async ({ page }) => {
@@ -212,7 +195,7 @@ test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
   });
 
   test("zoomed into, one the browser cannot play shows its name, and a click downloads it", async ({ page }) => {
-    await openWithVideos(page, `report\n  ${childOf("broken.webm", NOT_A_VIDEO)}`, [NOT_A_VIDEO]);
+    await openWithFiles(page, `report\n  ${fileRow("broken.webm")}`, { "broken.webm": NOT_A_VIDEO });
     await zoomIntoClip(page);
     await expect(titleName(page)).toHaveText("broken.webm");
     await expect(title(page).locator("video.att-video")).toHaveClass(/unplayable/);
@@ -221,13 +204,6 @@ test.describe("an attached video", { tag: ["@phone", "@keys"] }, () => {
     await titleName(page).click();
     expect((await download).suggestedFilename()).toBe("broken.webm");
     await expect(page.locator(".viewer")).toHaveCount(0);
-  });
-
-  test("zoomed into an item whose title links it among other words, the page shows no player", async ({ page }) => {
-    await openWithVideos(page, `report\n  see ${childOf("clip.webm", CLIP)} here`, [CLIP]);
-    await zoomIntoClip(page);
-    await expect(titleName(page)).toHaveText("clip.webm");
-    await expect(title(page).locator("video")).toBeHidden();
   });
 });
 

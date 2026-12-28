@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Server } from "node:http";
 import { AddressInfo } from "node:net";
-import { createHash } from "node:crypto";
 import { createSyncServer } from "../server/app";
 import { Store } from "../server/store";
 import { SCHEMA } from "../src/migrations";
@@ -299,51 +298,42 @@ describe("what a limited client writes", () => {
 });
 
 describe("the files of a limited client", () => {
-  const contents = ["in the note", "in the title", "on the path", "in the note of a path item", "outside"];
-  const hashes = contents.map((content) => createHash("sha256").update(content).digest("hex"));
-  const [inNote, inTitle, onPath, inPathNote, outside] = hashes;
-  const link = (hash: string) => `[file](att:${hash})`;
+  const sealed = "🔒private:1:home:QUJDRA==";
+  const put = (token: string, id: string, content = id) => call(token, "PUT", `/files/${encodeURIComponent(id)}`, content);
+  const answer = async (response: Response) => [response.status, await response.json()];
 
   beforeEach(async () => {
-    for (const [i, content] of contents.entries()) expect((await call(SHARED, "PUT", `/files/${hashes[i]}`, content)).status).toBe(201);
-    await send(
-      SHARED,
-      change("rose", "note", `see ${link(inNote)}`),
-      change("garden", "text", `!${link(inTitle)}`),
-      change("projects", "text", `Projects ${link(onPath)}`),
-      change("projects", "note", link(inPathNote)),
-      change("diary", "note", link(outside)),
-    );
+    for (const [id, parent] of [["leaf.png", "garden"], ["map.png", "trip"], ["me.png", "diary"]]) {
+      await send(SHARED, ...item(id, parent, id), change(id, "prop:type", "file"));
+      expect((await put(SHARED, id)).status).toBe(201);
+    }
+    await send(SHARED, change("rose", "note", sealed));
+    expect((await put(SHARED, "rose~inside")).status).toBe(201);
   });
 
-  it("are the ones its items or a name on its path link; any other answers 404", async () => {
+  it("are the ones of the items it reaches; any other answers 404", async () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
     const { files } = await (await call(token, "GET", "/files")).json();
-    expect(files.map((file: { hash: string }) => file.hash).sort()).toEqual([inNote, inTitle, onPath].sort());
-    for (const hash of [inNote, inTitle, onPath]) expect((await call(token, "GET", `/files/${hash}`)).status).toBe(200);
-    for (const hash of [inPathNote, outside]) {
-      const response = await call(token, "GET", `/files/${hash}`);
-      expect([response.status, await response.json()]).toEqual([404, { error: "no such file" }]);
-    }
+    expect(files.map((file: { item: string }) => file.item)).toEqual(["leaf.png"]);
+    expect(await (await call(token, "GET", "/files/leaf.png")).text()).toBe("leaf.png");
+    for (const id of ["map.png", "me.png", "rose~inside"]) expect(await answer(await call(token, "GET", `/files/${encodeURIComponent(id)}`))).toEqual([404, { error: "no such file" }]);
   });
 
-  it("can be added to and never deleted from", async () => {
+  it("are added under what it reaches and nowhere else, and copied from there alone", async () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
-    const added = createHash("sha256").update("new").digest("hex");
-    expect((await call(token, "PUT", `/files/${added}`, "new")).status).toBe(201);
-    for (const hash of [inNote, outside]) {
-      const response = await call(token, "DELETE", `/files/${hash}`);
-      expect([response.status, await response.json()]).toEqual([403, { error: "outside reach" }]);
-    }
-    expect(store.files()).toHaveLength(6);
+    await send(token, ...item("bud.png", "garden", "bud.png"), change("bud.png", "prop:type", "file"));
+    expect(await answer(await call(token, "POST", "/files/bud.png", JSON.stringify({ item: "me.png" })))).toEqual([404, { error: "no such file" }]);
+    expect((await call(token, "POST", "/files/bud.png", JSON.stringify({ item: "leaf.png" }))).status).toBe(201);
+    for (const id of ["me.png", "rose~new", "diary~new"]) expect(await answer(await put(token, id))).toEqual([403, { error: "outside reach" }]);
+    expect(await answer(await call(token, "DELETE", "/files/rose~inside"))).toEqual([403, { error: "outside reach" }]);
+    expect((await (await call(SHARED, "GET", "/files")).json()).files).toHaveLength(5);
   });
 
   it("are read and not written by a client that only reads", async () => {
     const token = await clientWith({ access: "read" });
-    expect((await call(token, "GET", `/files/${outside}`)).status).toBe(200);
-    for (const method of ["PUT", "DELETE"]) {
-      const response = await call(token, method, `/files/${outside}`, "outside");
-      expect([response.status, await response.json()]).toEqual([403, { error: "read only" }]);
+    expect((await call(token, "GET", "/files/me.png")).status).toBe(200);
+    for (const [method, id] of [["PUT", "me.png"], ["POST", "me.png"], ["DELETE", "rose~inside"]]) {
+      expect(await answer(await call(token, method, `/files/${id}`, JSON.stringify({ item: "me.png" })))).toEqual([403, { error: "read only" }]);
     }
   });
 });

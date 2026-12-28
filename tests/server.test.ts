@@ -4,8 +4,9 @@ import { Server } from "node:http";
 import { rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { MAX_FILE, createSyncServer } from "../server/app";
+import { SHARED as EVERYONE } from "../server/clients";
 import { Store } from "../server/store";
-import { Change } from "../src/sync/replica";
+import { Change, Replica, materialize, merge } from "../src/sync/replica";
 import { MIGRATIONS, Migration, SCHEMA } from "../src/migrations";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -16,9 +17,11 @@ const token = "test-token-0123456789";
 let server: Server;
 let store: Store;
 let base: string;
+let time: number;
 
 beforeEach(async () => {
-  store = new Store(":memory:");
+  time = 0;
+  store = new Store(":memory:", MIGRATIONS, () => time);
   server = createSyncServer({ store, token, origins: ["https://app.example"] });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -118,7 +121,7 @@ describe("sync server", () => {
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
   });
 
-  it("allows PUT from the browser, for attachments", async () => {
+  it("allows PUT from the browser, for files", async () => {
     const allowed = await fetch(`${base}/files/x`, { method: "OPTIONS", headers: { Origin: "https://app.example" } });
     expect(allowed.headers.get("access-control-allow-methods")).toContain("PUT");
     expect(allowed.headers.get("access-control-allow-methods")).toContain("DELETE");
@@ -217,6 +220,44 @@ describe("migrating at start", () => {
     expect(() => new Store(file, MIGRATIONS)).toThrow(`the outline is at schema ${SCHEMA + 1}, this server writes schema ${SCHEMA}`);
   });
 
+  it("makes each attachment link a file item with the bytes its hash named, and drops the files no item holds", () => {
+    const contents = { shared: "shared picture", noted: "noted plan", inline: "inline clip", leftover: "nobody's" };
+    const hashOf = (name: keyof typeof contents) => createHash("sha256").update(contents[name]).digest("hex");
+    const link = (label: string, name: keyof typeof contents, picture = "") => `${picture}[${label}](att:${hashOf(name)})`;
+    atSchemaZero([
+      ...titled("first", link("shot", "shared", "!"), "1"),
+      ...titled("second", link("again.png", "shared", "!"), "1"),
+      ...titled("report", `See ${link("clip.webm", "inline")} first`, "1"),
+      { item: "report", field: "note", value: `Steps\n${link("plan.md", "noted")}\nend`, clock: at("1") },
+      ...titled("sealed", link("secret.png", "shared", "!"), "1"),
+      { item: "sealed", field: "note", value: "🔒private:1:home:QUJDRA==", clock: at("1") },
+    ]);
+    const db = new DatabaseSync(file);
+    db.exec("create table files (hash text primary key, type text not null, bytes blob not null)");
+    for (const name of Object.keys(contents) as (keyof typeof contents)[]) db.prepare("insert into files values (?, 'image/png', ?)").run(hashOf(name), Buffer.from(contents[name]));
+    db.close();
+
+    const migrated = new Store(file);
+    const replica: Replica = {};
+    merge(replica, migrated.changesAfter(0));
+    const outline = materialize(replica).items;
+    const [plan, clip] = [`report-${hashOf("noted").slice(0, 12)}`, `report-${hashOf("inline").slice(0, 12)}`];
+    expect([outline.first, outline.second, outline[plan], outline[clip]].map((item) => [item.text, item.properties])).toEqual([
+      ["shot.png", { type: "file" }],
+      ["again.png", { type: "file" }],
+      ["plan.md", { type: "file" }],
+      ["clip.webm", { type: "file" }],
+    ]);
+    expect(outline.report.text).toBe(`See [[id:${clip}][clip.webm]] first`);
+    expect(outline.report.note).toBe("Steps\nend");
+    expect(outline.report.children.sort()).toEqual([plan, clip].sort());
+    const kept = (item: string) => Buffer.from(migrated.fileFor(EVERYONE, item)!.bytes).toString();
+    expect(["first", "second", "sealed", plan, clip].map(kept)).toEqual(["shared picture", "shared picture", "shared picture", "noted plan", "inline clip"]);
+    expect(migrated.filesFor(EVERYONE)).toHaveLength(5);
+    migrated.close();
+    expect(() => rows("files")).toThrow("no such table: files");
+  });
+
   it("leaves latestSeq as it was on a second open", () => {
     atSchemaZero(titled("a", "Buy milk #errand", "1"));
     const first = new Store(file);
@@ -228,68 +269,161 @@ describe("migrating at start", () => {
   });
 });
 
-describe("attachments", () => {
+describe("the files of items", () => {
+  const DAY = 24 * 60 * 60 * 1000;
   const bytes = new TextEncoder().encode("a small screenshot");
-  const hash = createHash("sha256").update(bytes).digest("hex");
   const auth = { Authorization: `Bearer ${token}` };
-  const put = (name: string, body: Uint8Array<ArrayBuffer>, headers: Record<string, string> = auth) =>
-    fetch(`${base}/files/${name}`, { method: "PUT", headers: { "Content-Type": "image/png", ...headers }, body });
+  const write = (item: string, field: Change["field"], value: Change["value"], time = "1"): Change => ({ item, field, value, clock: at(time) });
+  const fileItem = (id: string, name: string): Change[] => [write(id, "text", name), write(id, "prop:type", "file"), write(id, "deleted", false), write(id, "parent", "root"), write(id, "position", "a")];
+  const put = (item: string, body: Uint8Array<ArrayBuffer> = bytes, headers: Record<string, string> = auth) =>
+    fetch(`${base}/files/${encodeURIComponent(item)}`, { method: "PUT", headers: { "Content-Type": "image/png", ...headers }, body });
+  const get = (item: string, headers: Record<string, string> = auth) => fetch(`${base}/files/${encodeURIComponent(item)}`, { headers });
+  const copy = (to: string, from: object) => fetch(`${base}/files/${encodeURIComponent(to)}`, { method: "POST", headers: auth, body: JSON.stringify(from) });
+  const drop = (item: string, headers: Record<string, string> = auth) => fetch(`${base}/files/${encodeURIComponent(item)}`, { method: "DELETE", headers });
+  const listed = async () => (await (await fetch(`${base}/files`, { headers: auth })).json()).files;
 
-  it("stores a file under its SHA-256 and hands it back with its type", async () => {
-    expect((await put(hash, bytes)).status).toBe(201);
-    const back = await fetch(`${base}/files/${hash}`, { headers: auth });
+  beforeEach(async () => {
+    await sync({ since: 0, changes: [...fileItem("shot", "shot.png"), ...fileItem("copy", "shot.png"), write("plain", "text", "Plain"), write("plain", "parent", "root")] });
+  });
+
+  it("keeps the bytes under the item's id and hands them back with their type", async () => {
+    expect((await put("shot")).status).toBe(201);
+    const back = await get("shot");
     expect(back.status).toBe(200);
     expect(back.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await back.arrayBuffer())).toEqual(bytes);
   });
 
   it("sends a file as a download that cannot run in the app's origin", async () => {
-    const page = new TextEncoder().encode("<script>alert(1)</script>");
-    const pageHash = createHash("sha256").update(page).digest("hex");
-    await put(pageHash, page, { ...auth, "Content-Type": "text/html" });
-    const back = await fetch(`${base}/files/${pageHash}`, { headers: auth });
+    await put("shot", new TextEncoder().encode("<script>alert(1)</script>"), { ...auth, "Content-Type": "text/html" });
+    const back = await get("shot");
     expect(back.headers.get("x-content-type-options")).toBe("nosniff");
     expect(back.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
     expect(back.headers.get("content-disposition")).toBe("attachment");
   });
 
-  it("refuses a file whose content does not match the name", async () => {
-    const response = await put("0".repeat(64), bytes);
-    expect(response.status).toBe(400);
-    expect((await fetch(`${base}/files/${"0".repeat(64)}`, { headers: auth })).status).toBe(404);
+  it("takes bytes only for a live file item it holds", async () => {
+    await sync({ since: 0, changes: [write("copy", "deleted", true, "2")] });
+    for (const item of ["unknown", "plain", "copy", "plain~inside"]) {
+      const response = await put(item);
+      expect([item, response.status, await response.json()]).toEqual([item, 409, { error: "no such file item" }]);
+    }
+    expect(await listed()).toEqual([]);
   });
 
-  it("needs the token to store or read a file", async () => {
-    expect((await put(hash, bytes, {})).status).toBe(401);
-    await put(hash, bytes);
-    expect((await fetch(`${base}/files/${hash}`)).status).toBe(401);
+  it("writes the bytes of an item once", async () => {
+    await put("shot");
+    expect((await put("shot", new TextEncoder().encode("another picture"))).status).toBe(201);
+    expect(new Uint8Array(await (await get("shot")).arrayBuffer())).toEqual(bytes);
   });
 
-  it("deletes a file, and says so when there is none", async () => {
-    await put(hash, bytes);
-    expect((await fetch(`${base}/files/${hash}`, { method: "DELETE", headers: auth })).status).toBe(204);
-    expect((await fetch(`${base}/files/${hash}`, { headers: auth })).status).toBe(404);
-    const again = await fetch(`${base}/files/${hash}`, { method: "DELETE", headers: auth });
-    expect(again.status).toBe(404);
-    expect(await again.json()).toEqual({ error: "no such file" });
-  });
-
-  it("needs the token to delete a file", async () => {
-    await put(hash, bytes);
-    expect((await fetch(`${base}/files/${hash}`, { method: "DELETE" })).status).toBe(401);
-    expect((await fetch(`${base}/files/${hash}`, { headers: auth })).status).toBe(200);
-  });
-
-  it("lists every file with its hash, size and type, with the token only", async () => {
-    await put(hash, bytes);
+  it("needs the token to store, read, copy, delete or list a file", async () => {
+    await put("shot");
+    expect((await put("copy", bytes, {})).status).toBe(401);
+    expect((await get("shot", {})).status).toBe(401);
+    expect((await drop("shot", {})).status).toBe(401);
+    expect((await fetch(`${base}/files/copy`, { method: "POST", body: JSON.stringify({ item: "shot" }) })).status).toBe(401);
     expect((await fetch(`${base}/files`)).status).toBe(401);
-    const listed = await fetch(`${base}/files`, { headers: auth });
-    expect(await listed.json()).toEqual({ files: [{ hash, size: bytes.length, type: "image/png" }] });
+    expect(await listed()).toEqual([{ item: "shot", size: bytes.length, type: "image/png" }]);
+  });
+
+  it("copies the file of an item or one with that content, and the two go apart", async () => {
+    await put("shot");
+    expect((await copy("copy", { item: "shot" })).status).toBe(201);
+    await sync({ since: 0, changes: [write("shot", "deleted", true, "2"), ...fileItem("third", "shot.png")] });
+    expect((await copy("third", { hash: createHash("sha256").update(bytes).digest("hex") })).status).toBe(201);
+    time = 31 * DAY;
+    expect((await get("shot")).status).toBe(404);
+    for (const item of ["copy", "third"]) expect(new Uint8Array(await (await get(item)).arrayBuffer())).toEqual(bytes);
+  });
+
+  it("answers 404 when it has no file to copy", async () => {
+    for (const from of [{ item: "shot" }, { hash: "0".repeat(64) }]) {
+      const response = await copy("copy", from);
+      expect([response.status, await response.json()]).toEqual([404, { error: "no such file" }]);
+    }
+    expect((await copy("copy", {})).status).toBe(400);
+  });
+
+  it("drops the bytes 30 days after the item was deleted, and keeps those of one that came back on day 29", async () => {
+    await put("shot");
+    await put("copy");
+    await sync({ since: 0, changes: [write("shot", "deleted", true, "2"), write("copy", "deleted", true, "2")] });
+    time = 29 * DAY;
+    expect((await get("shot")).status).toBe(200);
+    await sync({ since: 0, changes: [write("copy", "deleted", false, "3")] });
+    time = 30 * DAY;
+    expect((await get("shot")).status).toBe(404);
+    expect((await get("copy")).status).toBe(200);
+    expect(await listed()).toEqual([{ item: "copy", size: bytes.length, type: "image/png" }]);
+  });
+
+  it("has no bytes for an item that comes back on day 31, though no one asked for a file in between", async () => {
+    await put("shot");
+    await sync({ since: 0, changes: [write("shot", "deleted", true, "2")] });
+    time = 31 * DAY;
+    await sync({ since: 0, changes: [write("shot", "deleted", false, "3")] });
+    expect((await get("shot")).status).toBe(404);
+  });
+
+  it("keeps the bytes of an item whose type changes", async () => {
+    await put("shot");
+    await sync({ since: 0, changes: [write("shot", "prop:type", null, "2")] });
+    time = 31 * DAY;
+    expect((await get("shot")).status).toBe(200);
+  });
+
+  it("deletes no file of an item it can see", async () => {
+    await put("shot");
+    expect((await drop("shot")).status).toBe(405);
+    expect((await get("shot")).status).toBe(200);
   });
 
   it("refuses a file over the size limit", async () => {
-    const big = new Uint8Array(MAX_FILE + 1);
-    const response = await put(createHash("sha256").update(big).digest("hex"), big);
-    expect(response.status).toBe(413);
+    expect((await put("shot", new Uint8Array(MAX_FILE + 1))).status).toBe(413);
+  });
+
+  describe("inside a private item", () => {
+    const sealed = "🔒private:1:home:QUJDRA==";
+
+    beforeEach(async () => {
+      await sync({ since: 0, changes: [write("journal", "text", "Journal"), write("journal", "parent", "root"), write("journal", "note", sealed)] });
+      expect((await put("journal~shot")).status).toBe(201);
+    });
+
+    it("are kept while the private item lives and go with it", async () => {
+      time = 31 * DAY;
+      expect((await get("journal~shot")).status).toBe(200);
+      await sync({ since: 0, changes: [write("journal", "deleted", true, "2")] });
+      time = 61 * DAY;
+      expect((await get("journal~shot")).status).toBe(404);
+    });
+
+    it("go 30 days after a device says they are gone, unless one says they are back", async () => {
+      await put("journal~kept");
+      for (const item of ["journal~shot", "journal~kept"]) expect((await drop(item)).status).toBe(204);
+      expect(await listed()).toEqual([
+        { item: "journal~kept", size: bytes.length, type: "image/png", deleted: true },
+        { item: "journal~shot", size: bytes.length, type: "image/png", deleted: true },
+      ]);
+      expect((await copy("journal~kept", { item: "journal~kept" })).status).toBe(201);
+      time = 30 * DAY;
+      expect((await get("journal~shot")).status).toBe(404);
+      expect((await get("journal~kept")).status).toBe(200);
+      expect((await drop("journal~unknown")).status).toBe(404);
+    });
+
+    it("are not there again when the private item comes back on day 31", async () => {
+      await sync({ since: 0, changes: [write("journal", "deleted", true, "2")] });
+      time = 31 * DAY;
+      await sync({ since: 0, changes: [write("journal", "deleted", false, "3")] });
+      expect((await get("journal~shot")).status).toBe(404);
+    });
+
+    it("go 30 days after the item was made public", async () => {
+      await sync({ since: 0, changes: [write("journal", "note", "", "2")] });
+      time = 30 * DAY;
+      expect((await get("journal~shot")).status).toBe(404);
+    });
   });
 });

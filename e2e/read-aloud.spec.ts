@@ -1,6 +1,6 @@
 import { Page, expect } from "@playwright/test";
 import { choose, freshOutline, row } from "./helpers";
-import { hashOf, openWithFiles, test } from "./attached-files";
+import { fileRow, openWithFiles, test } from "./attached-files";
 
 interface Failure {
   error: string;
@@ -107,7 +107,7 @@ test.describe("a voice that fails", { tag: "@phone" }, () => {
 test("Read aloud in a markdown attachment's viewer speaks its heading first", { tag: "@phone" }, async ({ page, isMobile }) => {
   const plan = "# Release plan\n\nThe pin moves once CI is green.\n";
   await fakeVoice(page);
-  await openWithFiles(page, `report\n  [plan.md](att:${hashOf(plan)})`, [plan]);
+  await openWithFiles(page, `report\n  ${fileRow("plan.md")}`, { "plan.md": plan });
   await choose(page.locator(".item.attachment .att-label", { hasText: "plan.md" }), isMobile);
   await choose(page.locator(".viewer-bar").getByRole("button", { name: "Read aloud" }), isMobile);
   await expect(readingBar(page).locator(".reading-where")).toHaveText("Reading · plan.md");

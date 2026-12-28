@@ -6,7 +6,8 @@
  */
 
 import { kindOf } from "./kinds";
-import { ATTACHMENT, isVideoName } from "./attachmentTitle";
+import type { Item } from "./model";
+import { FileItem, fileOf } from "./fileItems";
 import { SEALED_NOTE, closingFenceOf } from "./notes";
 import { DATE_WRITTEN, dateLabel, inReaderZone, readWrittenDate, today } from "./dates";
 
@@ -34,6 +35,19 @@ export function takeTags(line: string): { rest: string; tags: string[] } {
   return { rest: `${indent}${(rest + line.slice(last)).trim()}`, tags };
 }
 
+/** A file's name keeps a # written in it: only the tags after the name are taken. */
+export function takeTagsAfterName(name: string): { rest: string; tags: string[] } {
+  const tags: string[] = [];
+  let rest = name;
+  for (let last = LAST_TAG.exec(rest); last; last = LAST_TAG.exec(rest)) {
+    tags.unshift(last[2].slice(1));
+    rest = last[1];
+  }
+  return { rest, tags };
+}
+
+const LAST_TAG = new RegExp(`^(.*\\S)\\s+(${TAG})\\s*$`, "u");
+
 const URL_PATTERN = String.raw`https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"]`;
 
 /** The URL a value is made of, when it is nothing else. */
@@ -49,7 +63,6 @@ const TOKEN = new RegExp(
     String.raw`(?<bold>\*\*[^*\n]+\*\*)`,
     String.raw`(?<italic>(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*]))`,
     String.raw`(?<ref>\[\[[^\[\]\n]+\](?:\[[^\[\]\n]+\])?\])`,
-    String.raw`(?<att>!?\[[^\]\n]*\]\(att:[0-9a-f]{64}\))`,
     String.raw`(?<mdlink>\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))`,
     `(?<url>${URL_PATTERN})`,
     `(?<date>${DATE_WRITTEN})`,
@@ -78,6 +91,23 @@ export function renderItemText(text: string): string {
   return badge + renderInline(text.slice(kind.length + 1));
 }
 
+/** What an item's row shows of its text: a file as its picture, its player or its name, any other item its text (doc/adr/0133). */
+export function renderTextOf(item: Item): string {
+  const file = fileOf(item);
+  return file ? renderFile(file) : renderItemText(item.text);
+}
+
+function renderFile({ id, name, image, video }: FileItem): string {
+  const shown = image ? "att-is-image" : video ? "att-is-file att-is-video" : "att-is-file";
+  const named = `data-att="${escape(id)}" data-name="${escape(name)}"`;
+  const preview = image
+    ? `<img class="att-image" ${named} alt="${escape(name)}" contenteditable="false">`
+    : video
+      ? `<video class="att-video" ${named} aria-label="${escape(name)}" controls playsinline preload="metadata" contenteditable="false"></video>`
+      : "";
+  return `<span class="att ${shown}" ${named}><span class="att-label">${escape(name)}</span>${preview}</span>`;
+}
+
 function renderToken(groups: Record<string, string | undefined>, raw: string): string {
   if (groups.code) return wrapped("code", raw, 1);
   if (groups.bold) return wrapped("strong", raw, 2);
@@ -87,19 +117,6 @@ function renderToken(groups: Record<string, string | undefined>, raw: string): s
     const opening = label === undefined ? "[[" : `[[${target}][`;
     const shown = label ?? target;
     return `${marker(opening)}<span class="ref" data-ref="${escape(target)}">${escape(shown)}</span>${marker("]]")}`;
-  }
-  if (groups.att) {
-    const [, bang, label, hash] = ATTACHMENT.exec(raw)!;
-    const video = !bang && isVideoName(label);
-    const preview = bang
-      ? `<img class="att-image" data-att="${hash}" alt="${escape(label)}" contenteditable="false">`
-      : video
-        ? `<video class="att-video" data-att="${hash}" data-name="${escape(label)}" aria-label="${escape(label)}" controls playsinline preload="metadata" contenteditable="false"></video>`
-        : "";
-    return (
-      `<span class="att ${bang ? "att-is-image" : video ? "att-is-file att-is-video" : "att-is-file"}" data-att="${hash}" data-name="${escape(label)}">` +
-      `${marker(`${bang}[`)}<span class="att-label">${escape(label)}</span>${marker(`](att:${hash})`)}${preview}</span>`
-    );
   }
   if (groups.mdlink) {
     const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(raw)!;
@@ -214,7 +231,6 @@ function spokenToken(groups: Record<string, string | undefined>, raw: string): s
     const [, target, label] = /^\[\[([^\]]+)\](?:\[([^\]]+)\])?\]$/.exec(raw)!;
     return label ?? target;
   }
-  if (groups.att) return ATTACHMENT.exec(raw)![2];
   if (groups.mdlink) return /^\[([^\]]+)\]/.exec(raw)![1];
   if (groups.date) return spokenDate(raw);
   if (groups.escaped) return "";

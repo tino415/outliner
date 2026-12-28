@@ -33,7 +33,7 @@ const source = new Clock("phone", () => 1_700_000_000_000).tick();
 describe("the stamp of a migrated field", () => {
   it("sorts after the clock the field had and before a later tick of any device", () => {
     const replica = replicaOf(itemFields("a", { text: "Buy milk #errand" }, source));
-    const migrated = changeTo(migrationChanges(replica, 0), "a", "text")!;
+    const migrated = changeTo(migrationChanges(replica, 0).changes, "a", "text")!;
     expect(migrated.value).toBe("Buy milk");
     expect(migrated.clock > source).toBe(true);
     for (const device of ["0", "phone", "zzzzzzzz.zzzzzzzz"]) {
@@ -47,7 +47,7 @@ describe("the stamp of a migrated field", () => {
     const later = new Clock("laptop", () => 1_700_000_000_000);
     later.observe(source);
     const edit: Change = { item: "a", field: "text", value: "Buy oat milk #errand", clock: later.tick() };
-    const migrated = migrationChanges(replicaOf(itemFields("a", { text: "Buy milk #errand" }, source)), 0);
+    const migrated = migrationChanges(replicaOf(itemFields("a", { text: "Buy milk #errand" }, source)), 0).changes;
 
     const editFirst = replicaOf(itemFields("a", { text: "Buy milk #errand" }, source), [edit]);
     merge(editFirst, migrated);
@@ -62,7 +62,7 @@ describe("the stamp of a migrated field", () => {
 describe("migrationChanges", () => {
   it("yields no changes for a replica already at SCHEMA", () => {
     const replica = replicaOf(itemFields("a", { text: "Buy milk #errand" }, source));
-    expect(migrationChanges(replica, SCHEMA)).toEqual([]);
+    expect(migrationChanges(replica, SCHEMA)).toEqual({ changes: [], copies: [] });
   });
 
   it("merges each migration's changes into the replica as it goes", () => {
@@ -77,8 +77,8 @@ describe("migrationChanges", () => {
     const migrations = [...MIGRATIONS, addsAChild];
     const replica = replicaOf(itemFields("a", { text: "Parent" }, source));
 
-    const first = migrationChanges(replica, SCHEMA, migrations);
-    const second = migrationChanges(replica, SCHEMA, migrations);
+    const first = migrationChanges(replica, SCHEMA, migrations).changes;
+    const second = migrationChanges(replica, SCHEMA, migrations).changes;
 
     expect(changeTo(first, "a-m2-0", "text")!.clock).toBe(`${source}+${String(SCHEMA + 1).padStart(4, "0")}`);
     expect(second).toEqual([]);
@@ -267,7 +267,7 @@ describe("migration 4", () => {
     migrationChanges(replica, 3);
     const once = materialize(replica);
     expect(codeOutOfFences(once)).toBe(once);
-    expect(migrationChanges(replica, 3)).toEqual([]);
+    expect(migrationChanges(replica, 3).changes).toEqual([]);
   });
 });
 

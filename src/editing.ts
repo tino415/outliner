@@ -48,15 +48,16 @@ import {
 import { Caret } from "./store";
 import { Candidate, findItems } from "./search";
 import { PaletteOption, openPalette } from "./palette";
-import { keepFiles } from "./attachments";
+import { keepFile } from "./deviceFiles";
+import { nameOfFile, typeFromName } from "./fileItems";
 import { choosePrivacy } from "./privateItems";
 import { chooseProperty, chooseValue } from "./propertyPicker";
 import { pickDate } from "./datePicker";
 import { pickLink } from "./linkPicker";
 import { openSlashCommands } from "./slashCommands";
 import { isKindName, kindOf, kindPrefixLength, kindsIn, withKind } from "./kinds";
-import { itemLabel, plainText, renderCode, renderItemText, renderNote, shortLabel } from "./inline";
-import { typeOf } from "./nodeTypes";
+import { itemLabel, plainText, renderCode, renderNote, renderTextOf, shortLabel } from "./inline";
+import { isFileItem, typeOf } from "./nodeTypes";
 import { queryOf } from "./query";
 import { NO_LANGUAGE, codeNodeOf, hasCodeBlock, languagesIn, liftFencedNotes, moveCodeBlocksToChildren, typedFenceLanguage, withCode, withLanguage, withoutCodeType } from "./codeNodes";
 import { shownNote } from "./noteEditor";
@@ -164,7 +165,7 @@ export function bindEditorEvents(): void {
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
     if (editor === ui.title) drawTitle(item);
-    else editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
+    else editor.innerHTML = isNoteEditor(editor) ? renderNote(item.note) : renderTextOf(item);
     if (isNoteEditor(editor)) refreshAfterNoteEdit();
     if (isNoteEditor(editor) && item.note === "") {
       state.openNotes.delete(item.id);
@@ -237,11 +238,11 @@ export function bindEditorEvents(): void {
     const files = [...(event.clipboardData?.files ?? [])];
     if (editor && files.length > 0) {
       event.preventDefault();
-      void attachFilesTo(editor.dataset.id!, files, noteSpotOf(editor));
+      attachFilesTo(editor.dataset.id!, files.map(namedAsPasted), noteSpotOf(editor));
       return;
     }
     const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!editor || isNoteEditor(editor) || !text.includes("\n")) return;
+    if (!editor || isNoteEditor(editor) || !pastesAsItems(text)) return;
     event.preventDefault();
     pasteLines(editor.dataset.id!, text);
   });
@@ -259,9 +260,19 @@ export function bindEditorEvents(): void {
       const item = (event.target as HTMLElement).closest<HTMLElement>(".item");
       if (files.length === 0 || !item) return;
       event.preventDefault();
-      void attachFilesTo(item.dataset.id!, files);
+      attachFilesTo(item.dataset.id!, files);
     });
   }
+}
+
+/** One line goes into the text it is pasted in, unless it is a file, which only an item can be. */
+function pastesAsItems(text: string): boolean {
+  return text.includes("\n") || (text.includes("](file:") && Object.values(parseIndentedText(text).items).some((item) => item.fileFrom));
+}
+
+/** A browser hands over a copied picture as image.png. */
+function namedAsPasted(file: File): File {
+  return file.name === "image.png" ? new File([file], "pasted.png", { type: file.type }) : file;
 }
 
 /** Where in which note the files were attached from, so their links land there even when focus has moved on. */
@@ -275,22 +286,31 @@ function noteSpotOf(editor: HTMLElement | null): NoteSpot | undefined {
   return { id: editor.dataset.id!, offset: selectionIn(editor)?.start ?? (editor.textContent ?? "").length };
 }
 
-export async function attachFilesTo(id: ItemId, files: File[], linkAt?: NoteSpot): Promise<void> {
+export function attachFilesTo(id: ItemId, files: File[], linkAt?: NoteSpot): void {
   if (!doc().items[id]) return;
   if (isReadOnly(id, "children")) return void toast(readOnlyNotice(id));
-  const links = await keepFiles(files);
-  if (!doc().items[id]) return;
   const first = newChildIndex(doc(), id);
   let next = setCollapsed(doc(), id, false);
   const references: string[] = [];
-  links.forEach((link, index) => {
-    const added = insertChild(next, id, first + index, link);
-    next = added.doc;
-    references.push(referenceTo(added.id, files[index].name || "pasted"));
+  const kept: Promise<boolean>[] = [];
+  files.forEach((file, index) => {
+    const type = file.type || typeFromName(file.name);
+    const name = nameOfFile(file.name, type);
+    const added = insertChild(next, id, first + index, name);
+    next = setItemProperty(added.doc, added.id, "type", "file");
+    kept.push(keepFile(added.id, file, type));
+    references.push(referenceTo(added.id, name));
   });
   const noted = linkAt && next.items[linkAt.id] && !isReadOnly(linkAt.id, "note") ? linkAtSpot(next, linkAt, references.join(" ")) : null;
+  const before = doc();
   commitAndRender(noted?.doc ?? next, noted ? noted.caret : caretNow());
-  toast(files.length === 1 ? `Attached ${files[0].name || "a file"}` : `Attached ${files.length} files`);
+  if (doc() !== before) void sayAttached(files, kept);
+}
+
+/** A file that could not be stored has a notice of its own. */
+async function sayAttached(files: File[], kept: Promise<boolean>[]): Promise<void> {
+  if ((await Promise.all(kept)).includes(false)) return;
+  toast(files.length === 1 ? `Attached ${nameOfFile(files[0].name, files[0].type)}` : `Attached ${files.length} files`);
 }
 
 function linkAtSpot(next: Doc, spot: NoteSpot, text: string): { doc: Doc; caret: Caret | null } {
@@ -508,7 +528,7 @@ function isReadOnlyEditor(editor: HTMLElement): boolean {
 
 function putBackReadOnly(editor: HTMLElement, caret: Caret | null): void {
   const item = doc().items[editor.dataset.id!];
-  editor.innerHTML = isCodeEditor(editor) ? renderCode(shownNote(item)) : isNoteEditor(editor) ? renderNote(item.note) : renderItemText(item.text);
+  editor.innerHTML = isCodeEditor(editor) ? renderCode(shownNote(item)) : isNoteEditor(editor) ? renderNote(item.note) : renderTextOf(item);
   if (caret) focusCaret(caret);
   toast(readOnlyNotice(item.id));
 }
@@ -680,6 +700,7 @@ export const actions = {
     }
     if (!previous || previous === ui.title || !joinStaysInColumn(c.id, previous.dataset.id!)) return;
     if (refusedAsKept([c.id, previous.dataset.id!])) return;
+    if (joinedBesideFile(c.id, previous.dataset.id!)) return;
     if (refusedAsPrivate(c.id, previous.dataset.id!)) return;
     const merged = mergeInto(doc(), c.id, previous.dataset.id!);
     const dropped = propertiesLeftBy(c.id);
@@ -692,6 +713,7 @@ export const actions = {
     const next = neighbourEditor(c.editor, 1);
     if (!next || !joinStaysInColumn(next.dataset.id!, c.id)) return;
     if (refusedAsKept([next.dataset.id!, c.id])) return;
+    if (joinedBesideFile(next.dataset.id!, c.id)) return;
     if (refusedAsPrivate(next.dataset.id!, c.id)) return;
     const merged = mergeInto(doc(), next.dataset.id!, c.id);
     const dropped = propertiesLeftBy(next.dataset.id!);
@@ -1211,9 +1233,19 @@ function startsAQuote(event: InputEvent, c: EditorContext, value: string): boole
   return event.data === " " && !c.inNote && value === "> " && canTakeType(c.id) && !doc().items[c.id].properties.type;
 }
 
-/** A mirror shows the text of its target, so a type of its own would not show. */
+/** A mirror shows the text of its target, so a type of its own would not show, and a file with another type is no file. */
 export function canTakeType(id: ItemId): boolean {
-  return id !== ROOT && !isMirror(doc(), id);
+  return id !== ROOT && !isMirror(doc(), id) && !isFileItem(doc().items[id]);
+}
+
+/** Joining would lose a file or put other words into its name, so of two neighbours only a blank one gives way; answers false when neither is a file. */
+function joinedBesideFile(from: ItemId, into: ItemId): boolean {
+  const pair = [from, into];
+  if (!pair.some((id) => isFileItem(doc().items[id]))) return false;
+  const blank = pair.find((id) => isBlank(doc().items[id]));
+  if (blank === undefined) toast("A file is not joined with another item");
+  else commitAndRender(remove(doc(), blank), blank === into ? startOf(from) : { id: into, offset: END });
+  return true;
 }
 
 function turnIntoQuote(id: ItemId): void {

@@ -35,6 +35,12 @@ describe("node types", () => {
     expect(chipKeysOf(item.properties)).toEqual(["effort"]);
   });
 
+  it("reads a line that names a file item, and leaves a link to a file on disk as words", () => {
+    expect(readTypedLine("[shot.png](file:ab12~cd-34)")).toEqual({ text: "shot.png", properties: { type: "file" }, fileFrom: { item: "ab12~cd-34" } });
+    expect(readTypedLine("[notes](file:///home/me/notes.txt)")).toBeNull();
+    expect(readTypedLine("[notes](file:notes.txt)")).toBeNull();
+  });
+
   it("reads a quote line, its source after the last dash", () => {
     expect(readTypedLine("> not x — 2026-11-30, payout review")).toEqual({ text: "not x", properties: { type: "quote", source: "2026-11-30, payout review" } });
     expect(readTypedLine("> a — b — c")).toEqual({ text: "a — b", properties: { type: "quote", source: "c" } });

@@ -1,38 +1,48 @@
+import type { FileSource, ItemId } from "../model";
+import { UNKNOWN_TYPE } from "../fileItems";
 import { Endpoint, SyncError } from "./client";
+import { ListedFile, NO_SUCH_FILE } from "./protocol";
 
-/* Attached files on the sync server, kept by the SHA-256 of their content (doc/adr/0028). */
+/* The bytes of file items on the sync server, each under its item's id (doc/adr/0133). */
 
-export async function sha256Hex(bytes: BufferSource): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-export async function uploadFile(endpoint: Endpoint, hash: string, type: string, bytes: Blob | Uint8Array): Promise<void> {
-  const response = await request(endpoint, `/files/${hash}`, { method: "PUT", headers: { "Content-Type": type || "application/octet-stream" }, body: bytes as BodyInit });
+export async function uploadFile(endpoint: Endpoint, item: ItemId, type: string, bytes: Blob | Uint8Array): Promise<void> {
+  const response = await request(endpoint, pathOf(item), { method: "PUT", headers: { "Content-Type": type || UNKNOWN_TYPE }, body: bytes as BodyInit });
   if (!response.ok) throw await refusal(response, "the server refused the file");
 }
 
-export async function downloadFile(endpoint: Endpoint, hash: string): Promise<Blob | null> {
-  const response = await request(endpoint, `/files/${hash}`, { method: "GET" });
+/** Has the server give `to` a copy of a file it holds; false when it holds none. */
+export async function copyFileOnServer(endpoint: Endpoint, to: ItemId, from: FileSource): Promise<boolean> {
+  const response = await request(endpoint, pathOf(to), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(from) });
+  return response.ok || noSuchFile(await refusal(response, "the server did not copy the file"));
+}
+
+export async function downloadFile(endpoint: Endpoint, item: ItemId): Promise<Blob | null> {
+  const response = await request(endpoint, pathOf(item), { method: "GET" });
   if (response.status === 404) return null;
   if (!response.ok) throw await refusal(response, "cannot fetch the file");
   return response.blob();
 }
 
-export async function fileSizes(endpoint: Endpoint): Promise<Map<string, number>> {
+export async function listFiles(endpoint: Endpoint): Promise<ListedFile[]> {
   const response = await request(endpoint, "/files", { method: "GET" });
-  if (response.status === 404) return new Map();
   if (!response.ok) throw await refusal(response, "cannot list the files");
-  const { files } = (await response.json()) as { files?: { hash: string; size: number }[] };
+  const { files } = (await response.json()) as { files?: ListedFile[] };
   if (!Array.isArray(files)) throw new SyncError("the server listed no files", response.status);
-  return new Map(files.map((file) => [file.hash, file.size]));
+  return files;
 }
 
-export async function deleteFile(endpoint: Endpoint, hash: string): Promise<boolean> {
-  const response = await request(endpoint, `/files/${hash}`, { method: "DELETE" });
-  if (response.ok) return true;
-  const refused = await refusal(response, "cannot delete the file");
-  if (refused.status === 404 && refused.reason === "no such file") return false;
+/** Only for a file inside a private item, which the server cannot see deleted. */
+export async function deletePrivateFile(endpoint: Endpoint, item: ItemId): Promise<boolean> {
+  const response = await request(endpoint, pathOf(item), { method: "DELETE" });
+  return response.ok || noSuchFile(await refusal(response, "cannot delete the file"));
+}
+
+function pathOf(item: ItemId): string {
+  return `/files/${encodeURIComponent(item)}`;
+}
+
+function noSuchFile(refused: SyncError): false {
+  if (refused.status === 404 && refused.reason === NO_SUCH_FILE) return false;
   throw refused;
 }
 

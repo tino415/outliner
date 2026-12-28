@@ -1,9 +1,10 @@
-import { Doc, Item, ItemId, SHORTCUTS, isAboutItem, liftNoteProperties, liftTags, withoutKeptAbouts } from "./model";
+import { Doc, FileCopy, Item, ItemId, SHORTCUTS, isAboutItem, liftNoteProperties, liftTags, takeFileCopies, withoutKeptAbouts } from "./model";
 import { liftFencedNotes } from "./codeNodes";
 import { isSealed } from "./notes";
 import { COMMAND_KEY, KEYS_BY_POSITION, NAMED_KEYS, NO_COMMAND, defaultShortcutRows, pathTakesACommand, shortcutRowId } from "./keyTree";
 import { isCommandName } from "./shortcuts";
 import { problemWith } from "./checks";
+import { attachmentsAsFileItems } from "./oldAttachments";
 import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica";
 
 /*
@@ -17,7 +18,7 @@ import { Change, Field, Replica, diff, materialize, merge } from "./sync/replica
 
 export type Migration = (doc: Doc) => Doc;
 
-export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown, shortcutRowsAsKeyTree, codeOutOfFences];
+export const MIGRATIONS: readonly Migration[] = [liftWhatIsWrittenInText, nameShortcutRowsAsShown, shortcutRowsAsKeyTree, codeOutOfFences, attachmentsAsFileItems];
 
 export const SCHEMA = MIGRATIONS.length;
 
@@ -25,15 +26,24 @@ export function migratedDoc(doc: Doc, from: number, migrations: readonly Migrati
   return migrations.slice(from).reduce((migrated, migration) => migration(migrated), doc);
 }
 
+export interface Migrated {
+  changes: Change[];
+  /** The files the migrations moved under items. */
+  copies: FileCopy[];
+}
+
 /** The changes each migration after `from` makes to the replica, merged into it as they are made. */
-export function migrationChanges(replica: Replica, from: number, migrations: readonly Migration[] = MIGRATIONS): Change[] {
-  return migrations.slice(from).flatMap((migration, index) => {
+export function migrationChanges(replica: Replica, from: number, migrations: readonly Migration[] = MIGRATIONS): Migrated {
+  const migrated: Migrated = { changes: [], copies: [] };
+  migrations.slice(from).forEach((migration, index) => {
     const before = withoutKeptAbouts(materialize(replica));
-    const after = withoutKeptAbouts(migration(before));
+    const { doc: after, copies } = takeFileCopies(withoutKeptAbouts(migration(before)));
     const changes = stampedAfterTheirSource(diff(before, after, replica, () => ""), replica, after, from + index + 1);
     merge(replica, changes);
-    return changes;
+    migrated.changes.push(...changes);
+    migrated.copies.push(...copies);
   });
+  return migrated;
 }
 
 /** Migration 1: the last lift of `:key: value` note lines and #tags over the whole outline; from here on text is lifted where it is written. */

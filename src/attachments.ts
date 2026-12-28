@@ -1,5 +1,3 @@
-import { Endpoint, SyncError } from "./sync/client";
-import { downloadFile, sha256Hex, uploadFile } from "./sync/files";
 import { copyText } from "./clipboard";
 import { renderMarkdown } from "./markdown";
 import { fileSizeOf } from "./fileSizes";
@@ -8,31 +6,30 @@ import { fillDiagrams } from "./diagrams";
 import { annotatedViews, bindAnnotating } from "./annotating";
 import { PAGE_ANNOTATING_SCRIPT, PAGE_ANNOTATING_STYLE, annotatedPage } from "./pageAnnotating";
 import { ItemId } from "./model";
-import { isVideoName } from "./attachmentTitle";
-import { attachmentLink, typeFromName } from "./attachmentLinks";
+import { isPageName, isVideoName, typeFromName } from "./fileItems";
+import { Surroundings, bindDeviceFiles, blobFor, sizeHere } from "./deviceFiles";
 import { SLOW_TEXT } from "./syncing";
 import { toast } from "./chrome";
 
 /*
- * Attached files in the browser (doc/adr/0028). A file is kept in IndexedDB
- * under its SHA-256 as soon as it is attached, so it shows offline and on a
- * device without sync; it goes to the sync server on the next sync. A file
- * attached elsewhere is fetched once and then kept here too.
+ * Files on the page: the pictures, players and names of file items
+ * (doc/adr/0133) and the viewers they open in. The bytes come from this
+ * device or the sync server, through deviceFiles.ts.
  */
 
-interface StoredFile {
-  hash: string;
-  type: string;
-  blob: Blob;
-  uploaded: boolean;
-}
+export type FileSurroundings = Pick<Surroundings, "endpoint" | "uploadEndpoint" | "isSent"> & { nameOf: (item: ItemId) => string; draw: () => void };
 
-let endpointNow: () => Endpoint | null = () => null;
-let uploadEndpointNow: () => Endpoint | null = () => null;
-
-export function bindAttachments(endpoint: () => Endpoint | null, uploadEndpoint: () => Endpoint | null): void {
-  endpointNow = endpoint;
-  uploadEndpointNow = uploadEndpoint;
+export function bindAttachments({ nameOf, draw, ...sync }: FileSurroundings): void {
+  bindDeviceFiles({
+    ...sync,
+    onChange: () => {
+      draw();
+      showPreviewsIn(document.body);
+    },
+    onSlowedDown: () => toast(SLOW_TEXT),
+    onRefused: (item, reason) => toast(`${nameOf(item)} was not uploaded: ${reason}`),
+    onNotKept: (item) => toast(`Could not save ${nameOf(item)}: browser storage is full. It is gone from this device once this page closes.`),
+  });
   showPreviewsIn(document.body);
   new MutationObserver((records) => {
     for (const record of records) record.addedNodes.forEach((node) => node instanceof Element && showPreviewsIn(node));
@@ -50,92 +47,36 @@ export function bindAttachments(endpoint: () => Endpoint | null, uploadEndpoint:
   });
 }
 
-/** Keeps the files and returns the note lines that link them. */
-export async function keepFiles(files: File[]): Promise<string[]> {
-  const links: string[] = [];
-  for (const file of files) {
-    const hash = await sha256Hex(await file.arrayBuffer());
-    const type = file.type || "application/octet-stream";
-    await save({ hash, type, blob: file, uploaded: false });
-    links.push(attachmentLink(file.name || "pasted", hash, type));
+const urls = new Map<ItemId, Promise<string | null>>();
+
+function urlFor(item: ItemId): Promise<string | null> {
+  if (!urls.has(item)) {
+    const url = blobFor(item).then((blob) => (blob ? URL.createObjectURL(blob) : null));
+    urls.set(item, url);
+    url.then((found) => found ?? urls.delete(item));
   }
-  void uploadPendingFiles();
-  return links;
-}
-
-let uploading = false;
-let uploadAgain = false;
-let slowedDown = { token: "", until: 0 };
-
-/** One run at a time, so that no file goes to the server twice; a call during a run has it look once more. */
-export async function uploadPendingFiles(): Promise<void> {
-  uploadAgain = true;
-  if (uploading) return;
-  uploading = true;
-  while (uploadAgain) {
-    uploadAgain = false;
-    await uploadEachPending().catch((error) => console.warn("attachment not uploaded yet", error));
-  }
-  uploading = false;
-}
-
-async function uploadEachPending(): Promise<void> {
-  const endpoint = uploadEndpointNow();
-  if (!endpoint || (slowedDown.token === endpoint.token && Date.now() < slowedDown.until)) return;
-  for (const file of (await allFiles()).filter((stored) => !stored.uploaded)) {
-    await uploadFile(endpoint, file.hash, file.type, file.blob).catch((error) => waitWhenSlowedDown(endpoint, error));
-    await save({ ...file, uploaded: true });
-  }
-}
-
-function waitWhenSlowedDown({ token }: Endpoint, error: unknown): never {
-  if (error instanceof SyncError && error.retryAfter !== undefined) {
-    slowedDown = { token, until: Date.now() + error.retryAfter * 1000 };
-    toast(SLOW_TEXT);
-  }
-  throw error;
-}
-
-const urls = new Map<string, Promise<string | null>>();
-
-function urlFor(hash: string): Promise<string | null> {
-  if (!urls.has(hash)) {
-    const url = blobFor(hash).then((blob) => (blob ? URL.createObjectURL(blob) : null));
-    urls.set(hash, url);
-    url.then((found) => found ?? urls.delete(hash));
-  }
-  return urls.get(hash)!;
-}
-
-async function blobFor(hash: string): Promise<Blob | null> {
-  const local = await load(hash);
-  if (local) return local.blob;
-  const endpoint = endpointNow();
-  if (!endpoint) return null;
-  const fetched = await downloadFile(endpoint, hash).catch(() => null);
-  if (fetched) await save({ hash, type: fetched.type, blob: fetched, uploaded: true });
-  return fetched;
+  return urls.get(item)!;
 }
 
 /** Safari plays a blob only when its type names a video. */
-const videoUrls = new Map<string, Promise<string | null>>();
+const videoUrls = new Map<ItemId, Promise<string | null>>();
 
-function videoUrlFor(hash: string, name: string): Promise<string | null> {
-  if (!videoUrls.has(hash)) {
-    const url = blobFor(hash).then((blob) => (blob ? URL.createObjectURL(new Blob([blob], { type: typeFromName(name) })) : null));
-    videoUrls.set(hash, url);
-    url.then((found) => found ?? videoUrls.delete(hash));
+function videoUrlFor(item: ItemId, name: string): Promise<string | null> {
+  if (!videoUrls.has(item)) {
+    const url = blobFor(item).then((blob) => (blob ? URL.createObjectURL(new Blob([blob], { type: typeFromName(name) })) : null));
+    videoUrls.set(item, url);
+    url.then((found) => found ?? videoUrls.delete(item));
   }
-  return videoUrls.get(hash)!;
+  return videoUrls.get(item)!;
 }
 
-const unplayable = new Set<string>();
+const unplayable = new Set<ItemId>();
 
 function showPreviewsIn(root: Element): void {
   for (const image of root.querySelectorAll<HTMLImageElement>("img.att-image:not([src])")) {
     void urlFor(image.dataset.att!).then((url) => {
       if (url) image.src = url;
-      else image.classList.add("missing");
+      image.classList.toggle("missing", !url);
     });
   }
   for (const video of root.querySelectorAll<HTMLVideoElement>("video.att-video:not([src])")) {
@@ -144,13 +85,13 @@ function showPreviewsIn(root: Element): void {
 }
 
 function fillPlayer(video: HTMLVideoElement): void {
-  const hash = video.dataset.att!;
-  if (unplayable.has(hash)) return video.classList.add("unplayable");
+  const item = video.dataset.att!;
+  if (unplayable.has(item)) return video.classList.add("unplayable");
   video.addEventListener("error", () => {
-    unplayable.add(hash);
+    unplayable.add(item);
     video.classList.add("unplayable");
   });
-  void videoUrlFor(hash, video.dataset.name ?? "").then((url) => {
+  void videoUrlFor(item, video.dataset.name ?? "").then((url) => {
     if (url) video.src = url;
   });
 }
@@ -165,28 +106,26 @@ async function openAttachment(attachment: HTMLElement): Promise<void> {
 }
 
 async function openUnlessCancelled(attachment: HTMLElement, isCancelled: () => boolean): Promise<void> {
-  const hash = attachment.dataset.att!;
+  const item = attachment.dataset.att!;
   const name = attachment.dataset.name ?? "";
-  if (isVideoChild(attachment) && isVideoName(name)) return openVideo(hash, name, isCancelled);
-  const url = await urlFor(hash);
+  if (isVideoChild(attachment) && isVideoName(name)) return openVideo(item, name, isCancelled);
+  const url = await urlFor(item);
   if (!url || isCancelled()) return;
   if (attachment.classList.contains("att-is-image")) return showViewer(url, name);
-  const file = isAttachmentChild(attachment) ? await blobFor(hash) : null;
+  const file = await blobFor(item);
   if (isCancelled()) return;
-  const itemId = attachment.closest<HTMLElement>(".item")?.dataset.id ?? null;
-  if (file && isPageName(name)) return showPage(file, url, name, itemId, isCancelled).catch(() => download(url, name));
+  if (file && isPageName(name)) return showPage(file, url, name, item, isCancelled).catch(() => download(url, name));
   const text = file ? await textOf(file) : null;
   if (isCancelled()) return;
-  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, itemId) : showText(text, url, name, itemId);
+  if (text !== null) return isMarkdownName(name) ? showMarkdown(text, url, name, item) : showText(text, url, name, item);
   download(url, name || "file");
 }
 
-/** An attachment child as it is read aloud: a markdown or text attachment by its content, any other by its name. A file not kept here is fetched only when the server reports it small enough to be text. */
+/** A file as it is read aloud: a markdown or text file by its content, any other by its name. A file not kept here is fetched only when the server reports it small enough to be text. */
 export async function spokenFile({ item, file }: FileToRead): Promise<Spoken[]> {
-  const kept = await load(file.hash).catch(() => undefined);
-  const size = kept?.blob.size ?? fileSizeOf(file.hash);
+  const size = (await sizeHere(file.id)) ?? fileSizeOf(file.id);
   if (size === undefined || size > LARGEST_SHOWN_TEXT) return [{ item, text: file.name }];
-  const blob = kept?.blob ?? (await blobFor(file.hash).catch(() => null));
+  const blob = await blobFor(file.id).catch(() => null);
   if (!blob) return [{ item, text: `${file.name}. ${NOT_LOADED}` }];
   const text = await textOf(blob);
   if (text === null) return [{ item, text: file.name }];
@@ -216,16 +155,8 @@ function cancelledByEscapeOrPageChange(): { isCancelled: () => boolean; stop: ()
   };
 }
 
-function isAttachmentChild(element: Element): boolean {
-  return element.closest(".attachment > .row .text") !== null;
-}
-
 function isVideoChild(element: Element): boolean {
   return element.closest(".video-child > .row .text, .title.video-child") !== null;
-}
-
-function isPageName(name: string): boolean {
-  return /\.html?$/i.test(name);
 }
 
 function isMarkdownName(name: string): boolean {
@@ -308,7 +239,7 @@ function showViewer(url: string, name: string): void {
 
 const LARGEST_DATA_URL_PAGE = 1_400_000;
 
-async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemId | null, isCancelled: () => boolean): Promise<void> {
+async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemId, isCancelled: () => boolean): Promise<void> {
   const page = new Blob([PAGE_PREFIX, file], { type: "text/html;charset=utf-8" });
   const dataUrl = file.size > LARGEST_DATA_URL_PAGE ? null : await dataUrlOf(page);
   if (closeViewer || isCancelled()) return;
@@ -337,18 +268,18 @@ async function showPage(file: Blob, fileUrl: string, name: string, itemId: ItemI
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
-  if (itemId) stopAnnotating = bindAnnotating(viewer, itemId, annotatedPage(frame), closeAndGoBack);
+  stopAnnotating = bindAnnotating(viewer, itemId, annotatedPage(frame), closeAndGoBack);
   viewer.querySelector<HTMLElement>(".viewer-close")!.focus();
 }
 
-async function openVideo(hash: string, name: string, isCancelled: () => boolean): Promise<void> {
-  const url = await videoUrlFor(hash, name);
+async function openVideo(item: ItemId, name: string, isCancelled: () => boolean): Promise<void> {
+  const url = await videoUrlFor(item, name);
   if (!url || isCancelled()) return;
-  if (unplayable.has(hash)) return download(url, name);
-  showVideo(hash, url, name);
+  if (unplayable.has(item)) return download(url, name);
+  showVideo(item, url, name);
 }
 
-function showVideo(hash: string, url: string, name: string): void {
+function showVideo(item: ItemId, url: string, name: string): void {
   if (closeViewer) return;
   for (const player of document.querySelectorAll<HTMLVideoElement>("video.att-video")) player.pause();
   const viewer = viewerWithBar(name, "");
@@ -357,7 +288,7 @@ function showVideo(hash: string, url: string, name: string): void {
   viewer.append(video);
   const focusedBefore = document.activeElement as HTMLElement | null;
   const downloadUnplayable = () => {
-    unplayable.add(hash);
+    unplayable.add(item);
     closeAndGoBack();
     download(url, name);
   };
@@ -379,7 +310,7 @@ const COPY_BUTTON = `<button class="link-button viewer-copy" type="button">Copy<
 
 const COPIED_SHOWS_FOR_MS = 2000;
 
-function showText(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
+function showText(text: string, fileUrl: string, name: string, itemId: ItemId): void {
   if (closeViewer) return;
   const viewer = viewerWithBar(name, READ_BUTTON + WRAP_BUTTON + COPY_BUTTON);
   const source = sourceViewOf(text);
@@ -388,7 +319,7 @@ function showText(text: string, fileUrl: string, name: string, itemId: ItemId | 
   source.focus();
 }
 
-function showMarkdown(text: string, fileUrl: string, name: string, itemId: ItemId | null): void {
+function showMarkdown(text: string, fileUrl: string, name: string, itemId: ItemId): void {
   if (closeViewer) return;
   const html = renderedOrNull(text);
   if (html === null) return showText(text, fileUrl, name, itemId);
@@ -418,7 +349,7 @@ function sourceViewOf(text: string): HTMLElement {
 }
 
 interface Annotated {
-  itemId: ItemId | null;
+  itemId: ItemId;
   views: HTMLElement[];
 }
 
@@ -432,7 +363,7 @@ function bindTextViewer(viewer: HTMLElement, text: string, fileUrl: string, name
     focusedBefore?.focus();
   });
   bindBar(viewer, fileUrl, name, closeAndGoBack);
-  if (annotated.itemId) stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotatedViews(annotated.views), closeAndGoBack);
+  stopAnnotating = bindAnnotating(viewer, annotated.itemId, annotatedViews(annotated.views), closeAndGoBack);
 
   const read = viewer.querySelector<HTMLElement>(".viewer-read")!;
   read.hidden = !canReadAloud();
@@ -590,46 +521,4 @@ function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => 
   window.addEventListener("popstate", removeUnlessStillOpened);
   closeViewer = remove;
   return closeAndGoBack;
-}
-
-// ---- IndexedDB ---------------------------------------------------------------------------
-
-let opened: Promise<IDBDatabase> | null = null;
-
-function database(): Promise<IDBDatabase> {
-  opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("outliner-lab-files", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("files", { keyPath: "hash" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return opened;
-}
-
-async function inStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const store = (await database()).transaction("files", mode).objectStore("files");
-  return new Promise((resolve, reject) => {
-    const request = run(store);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-const save = (file: StoredFile) => inStore("readwrite", (store) => store.put(file));
-const load = (hash: string) => inStore<StoredFile | undefined>("readonly", (store) => store.get(hash));
-const allFiles = () => inStore<StoredFile[]>("readonly", (store) => store.getAll());
-
-export async function storedFileBytes(): Promise<number> {
-  const store = (await database()).transaction("files").objectStore("files");
-  return new Promise((resolve, reject) => {
-    let bytes = 0;
-    const walking = store.openCursor();
-    walking.onsuccess = () => {
-      const cursor = walking.result;
-      if (!cursor) return resolve(bytes);
-      bytes += (cursor.value as StoredFile).blob.size;
-      cursor.continue();
-    };
-    walking.onerror = () => reject(walking.error);
-  });
 }

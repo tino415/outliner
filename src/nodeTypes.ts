@@ -1,4 +1,4 @@
-import type { Item } from "./model";
+import type { FileSource, Item } from "./model";
 
 /*
  * Node types (doc/adr/0101): the property `type` names an item's type, and the
@@ -9,6 +9,8 @@ import type { Item } from "./model";
 export interface TypedLine {
   text: string;
   properties: Record<string, string>;
+  /** The file the line names, whose bytes the new item gets a copy of. */
+  fileFrom?: FileSource;
 }
 
 export interface LineForm {
@@ -94,7 +96,38 @@ const annotation: NodeType = {
   fieldsAsWritten: true,
 };
 
-export const NODE_TYPES: readonly NodeType[] = [quote, query, code, annotation];
+/** A file (doc/adr/0133): the text is its name, and its bytes are kept under the item's id. */
+const file: NodeType = {
+  name: "file",
+  rowClass: "attachment",
+  bulletHtml: `<span class="clip">📎</span>`,
+  ownKeys: [],
+  line: { read: readFileLine, write: writeFileLine },
+};
+
+const FILE_LINE = /^\[((?:(?!\]\(file:).)*)\]\(file:([\w~-]+)\)((?:\s+#\S+)*)$/;
+
+function readFileLine(line: string): TypedLine | null {
+  const read = FILE_LINE.exec(line.trim());
+  return read && { text: `${read[1]}${read[3]}`, properties: { type: "file" }, fileFrom: { item: read[2] } };
+}
+
+/** The tags of the title go after the link, whose brackets hold the name alone. */
+function writeFileLine(title: string, item: Item): string {
+  const name = item.text;
+  const tags = title.startsWith(name) ? title.slice(name.length).trim() : "";
+  return `[${name.replace(/\n/g, " ")}](file:${item.id})${tags && ` ${tags}`}`;
+}
+
+export function isFileLine(line: string): boolean {
+  return readFileLine(line) !== null;
+}
+
+export const NODE_TYPES: readonly NodeType[] = [quote, query, code, annotation, file];
+
+export function isFileItem(item: Pick<Item, "properties">): boolean {
+  return typeOf(item) === file;
+}
 
 export function isAnnotation(item: Pick<Item, "properties">): boolean {
   return typeOf(item) === annotation;

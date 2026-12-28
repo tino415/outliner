@@ -1,9 +1,11 @@
-import { bindAttachments, storedFileBytes } from "./attachments";
+import { bindAttachments } from "./attachments";
+import { dropFilesOfGoneItems, keepFilesForThisTab, makeNotedCopies, moveFilesByHash, queueFileCopies, storedFileBytes } from "./deviceFiles";
+import { attachmentsAsFileItems } from "./oldAttachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
-import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, withSettingsItems, withPrivateIds, setReadOnlyHere } from "./model";
+import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, takeFileCopies, withSettingsItems, withPrivateIds, setReadOnlyHere } from "./model";
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
-import { copyUnsavedDoc, flushSave, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
+import { copyUnsavedDoc, flushSave, isDocBehind, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
 import { SearchResult, namesThePage } from "./search";
 import { welcomeDoc } from "./welcome";
 import { DropPlaces, enableBulletHandles, treeDrops } from "./bullets";
@@ -13,7 +15,7 @@ import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isSent, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep } from "./clientRules";
 import { migratedDoc } from "./migrations";
@@ -65,8 +67,10 @@ export interface ItemSelection {
   picked?: ItemId[];
 }
 
+const storedOutline = syncedDoc() ?? storedDoc();
+
 export const state = {
-  history: new History(syncedDoc() ?? storedDoc() ?? welcomeDoc()),
+  history: new History(storedOutline ?? welcomeDoc()),
   prefs: loadPrefs(),
   zoom: ROOT as ItemId,
   query: "",
@@ -81,6 +85,7 @@ export const doc = (): Doc => state.history.doc;
 export const filter = (): ViewFilter => ({ showCompleted: state.prefs.showCompleted });
 
 export function start(): void {
+  settleStoredFiles();
   state.zoom = zoomFromHash();
   applyAppearance();
   bindEditorEvents();
@@ -127,11 +132,22 @@ export function start(): void {
   startSync();
   keepBookmarksItem();
   afterFirstSync(leaveLinkToMissingItem);
-  bindAttachments(syncEndpoint, uploadEndpoint);
+  bindAttachments({ endpoint: syncEndpoint, uploadEndpoint, isSent, nameOf: (id) => doc().items[id]?.text ?? "A file", draw: () => render(caretNow()) });
   onChangeHere(pluginsMayHaveChanged);
   bindCapture();
   captureFromAddress();
   pairFromAddress();
+}
+
+/** Puts the files kept by hash under the items that hold them (doc/adr/0133), and lets go of those no item holds. An outline that could not be read says nothing of what it holds. */
+function settleStoredFiles(): void {
+  const { doc: stored, copies } = takeFileCopies(doc());
+  if (copies.length > 0) state.history.reset(stored);
+  makeNotedCopies();
+  void queueFileCopies(copies);
+  if (isDocBehind()) void moveFilesByHash(takeFileCopies(attachmentsAsFileItems(stored)).copies);
+  if (isDocBehind() || !storedOutline) keepFilesForThisTab();
+  else dropFilesOfGoneItems(stored);
 }
 
 /** The browser may drop the IndexedDB write started here, so what it holds is also copied to localStorage (doc/adr/0087). */
@@ -176,8 +192,9 @@ function renderIfTheDayChanged(): void {
 function migrateThisDevice(from: number): boolean {
   if (editorOf(document.activeElement)) return false;
   const before = doc();
-  const migrated = migratedDoc(before, from);
+  const { doc: migrated, copies } = takeFileCopies(migratedDoc(before, from));
   if (migrated === before) return true;
+  void queueFileCopies(copies);
   state.history.reset(migrated);
   saveDocSoon(migrated);
   changedHere(before, migrated, "migration");
@@ -237,7 +254,9 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
     drawRefused(refusal);
     return new Map();
   }
-  const { doc: named, renamed } = withPrivateIds(next);
+  const { doc: withCopies, renamed } = withPrivateIds(next);
+  const { doc: named, copies } = takeFileCopies(withCopies);
+  void queueFileCopies(copies);
   record(named);
   saveDocSoon(named);
   changedHere(before, named, origin);

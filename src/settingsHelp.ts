@@ -62,6 +62,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     values: [
       { value: "query", meaning: "makes the item a query node, a view of what its search finds" },
       { value: "quote", meaning: "shows the title as a quote and its source after it", section: "properties" },
+      { value: "file", meaning: "shows the title as the name of a file, a picture or a video kept with the item", section: "attachments" },
     ],
     fixed: false,
     plain: true,

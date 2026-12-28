@@ -28,5 +28,5 @@ export function titleProblem(title: string): string | undefined {
 export function noteProblem(note: string): string | undefined {
   const [offending] = listLinesOf(note);
   if (offending === undefined) return undefined;
-  return `a note is prose, not a list or headings: "${offending.trim().slice(0, 40)}" belongs in children with add - --under ITEM (code fences and attachment links are fine in a note)`;
+  return `a note is prose, not a list or headings: "${offending.trim().slice(0, 40)}" belongs in children with add - --under ITEM (code fences are fine in a note)`;
 }

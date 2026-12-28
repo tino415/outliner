@@ -1,5 +1,5 @@
 import { Doc, ItemId, titleWithTags } from "./model";
-import { AttachmentTitle, attachmentTitle, showsInPlace } from "./attachmentTitle";
+import { FileItem, fileOf, showsInPlace } from "./fileItems";
 import { codeNodeOf } from "./codeNodes";
 import { typeOf } from "./nodeTypes";
 import { closingFenceOf, isSealed } from "./notes";
@@ -20,10 +20,10 @@ export interface Spoken {
   text: string;
 }
 
-/** An attachment child, read once its file is loaded. */
+/** A file item, read once its bytes are loaded. */
 export interface FileToRead {
   item: ItemId;
-  file: AttachmentTitle;
+  file: FileItem;
 }
 
 export type Part = Spoken | FileToRead;
@@ -44,8 +44,8 @@ function scriptUnder(doc: Doc, id: ItemId, showCompleted: boolean, mirrored: Rea
   const target = liveMirrorTarget(doc, id);
   if (target) return mirrored.has(target) ? [] : scriptUnder(doc, target, showCompleted, new Set([...mirrored, target])).map((part) => ({ ...part, item: id }));
   const item = doc.items[id];
-  const attachment = attachmentTitle(item.text);
-  const own: Part[] = attachment ? [showsInPlace(attachment) ? { item: id, text: attachment.name } : { item: id, file: attachment }] : spokenItem(doc, id);
+  const file = fileOf(item);
+  const own: Part[] = file ? [showsInPlace(file) ? { item: id, text: file.name } : { item: id, file }] : spokenItem(doc, id);
   if (isSealed(item.note) || typeOf(item)?.name === "query") return own;
   const children = item.children.filter((child) => showCompleted || !doc.items[child].completed);
   return [...own, ...children.flatMap((child) => scriptUnder(doc, child, showCompleted, mirrored))];

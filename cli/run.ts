@@ -1,5 +1,6 @@
 import {
   Doc,
+  FileCopy,
   ItemId,
   ROOT,
   WORD_IDS,
@@ -26,13 +27,13 @@ import {
   setItemProperty,
   setNote,
   setText,
+  takeFileCopies,
 } from "../src/model";
-import { TypedLine, isCodeNode, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
+import { TypedLine, isCodeNode, isFileItem, propertiesNotInLineForm, readTypedLine, typeOf, typedTitle } from "../src/nodeTypes";
 import { fencedForm, withoutCodeType } from "../src/codeNodes";
 import { exportJson, exportMarkdown, exportOpml, graft, parseIndentedText } from "../src/transfer";
-import { attachmentChildren, attachmentLink, attachmentsToChildren, linksAttachment, sizeText, typeFromName, withoutAttachment, withoutAttachmentChildren } from "../src/attachmentLinks";
-import { attachmentTitle } from "../src/attachmentTitle";
-import { deleteFile, downloadFile, fileSizes, sha256Hex, uploadFile } from "../src/sync/files";
+import { NO_FILE, fileOf, nameOfFile, sizeText, typeFromName } from "../src/fileItems";
+import { copyFileOnServer, downloadFile, listFiles, uploadFile } from "../src/sync/files";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -52,7 +53,7 @@ import { problemWith } from "../src/checks";
 import { SETTING_ROWS, rowsOf, settingsAsText } from "../src/settingsHelp";
 import { configPath, saveConnection, writableConfig } from "./config";
 import { watch } from "./watch";
-import { Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
+import { NOT_ASKED, Sizes, sizeField, sizeOf, tree, treesFromJson } from "./trees";
 import { isLogbookItem, noteRefusal, sealedForNotes, withMovesLogged, withNoteLogged } from "../src/logbook";
 import { liveMirrorTarget } from "../src/mirrors";
 
@@ -62,7 +63,8 @@ usage: outline <command> [arguments] [options]
 
 commands:
   show [ITEM]              the outline, or one item and everything under it;
-                           an attached file's size follows its title
+                           a file reads [name](file:its id), with its size
+                           after it, or "no file" when its bytes are missing
   find QUERY               items whose text contains every word of QUERY
                            (--query: QUERY in the language of query views, as
                            #tag is:open under:"A/B" has:KEY -word OR due:<+7d)
@@ -77,7 +79,7 @@ commands:
                            list is children, never lines in a note: write a
                            subtree with one add - --under ITEM. A note is a
                            short paragraph with no list lines or headings;
-                           code fences and attachment links are fine.
+                           code fences are fine.
                            An item whose note is one code fence is a code
                            node; its title is the caption. --json gives its
                            code without the fences, with the properties
@@ -85,6 +87,8 @@ commands:
                            A quote is "> words — source": the words are
                            its title, the source its property; a plain
                            title that starts with > is written \\>.
+                           [name](file:ITEM) is a file of its own, with a
+                           copy of the bytes of ITEM's file.
   edit ITEM TEXT           replace an item's text (TEXT "-" reads it from
                            stdin, which must not be empty)
   note ITEM TEXT           replace an item's note ("" removes it, "-" reads
@@ -103,20 +107,12 @@ commands:
                            an asked default (:ask: grams=100) is written
                            unless --set gives its key
   rm ITEM                  delete an item and everything under it
-  attach ITEM FILE         upload FILE and add it as a child of ITEM, placed
-                           like any new child, titled with its link; prints
-                           the child's id
-  detach [ITEM] HASH       take the attachment's link out of ITEM's note and
-                           its children, then delete the file unless another
-                           item links it too; without ITEM, only delete the
-                           file (same check)
-  lift-attachments         move the attachment links in notes into children
-                           of their items, once for the whole outline
-  file ITEM [PATH]         save the file of ITEM, a child titled with its
-                           att: link, to PATH or into a new temporary
-                           directory under its own name; prints the path
-                           and, on the next line, the size
-  file HASH PATH           save the attached file with that hash to PATH
+  attach ITEM FILE         add FILE as a child of ITEM, named as the file and
+                           placed like any new child; prints the child's id,
+                           which outline rm takes to remove it again
+  file ITEM [PATH]         save the file ITEM is to PATH, or into a new
+                           temporary directory under its own name; prints
+                           the path and, on the next line, the size
   export [ITEM]            --md (default), --opml or --json
   settings [KEY]           what each setting key does, where it is written
                            and the values it takes, or those of KEY
@@ -262,13 +258,13 @@ async function perform(command: string, args: string[], options: Options, outlin
     case "show": {
       const top = resolve(doc, args[0] ?? "/");
       const shown = options.logbook ? doc : withoutLogbooks(doc);
-      const sizes = await sizesOfAttachments(outline, subtreeIds(shown, top, options.depth));
+      const sizes = await sizesOfFiles(outline, subtreeIds(shown, top, options.depth));
       if (options.json) return json(tree(shown, top, sizes, options.depth, options.columns ? columnsOf(shown, top).cells : undefined));
       return options.columns ? showTable(shown, top, sizes, options) : showText(shown, top, sizes, options);
     }
     case "find": {
       const matched = options.query ? queryResults(doc, args.join(" "), options.limit) : findItems(doc, args.join(" "), options.limit);
-      const sizes = await sizesOfAttachments(outline, matched.map((item) => item.id));
+      const sizes = await sizesOfFiles(outline, matched.map((item) => item.id));
       const found = matched.map((item) => ({ ...item, text: titleWithTags(doc.items[item.id]), ...sizeField(doc, item.id, sizes) }));
       if (options.json) return json(found);
       return found.map((item) => `${item.id}  ${[...item.path, typedTitle(item.text, doc.items[item.id])].join(" / ")}${sizeAfterTitle(doc, item.id, sizes)}`).join("\n");
@@ -286,7 +282,7 @@ async function perform(command: string, args: string[], options: Options, outlin
         const result = graft(doc, incoming, parent, at);
         requireChecksPassed(result.doc, result.ids);
         await outline.save(result.doc);
-        return options.json ? json(result.ids.map((id) => tree(result.doc, id, new Map()))) : createdLines(result.doc, result.ids);
+        return options.json ? json(result.ids.map((id) => tree(result.doc, id, NOT_ASKED))) : createdLines(result.doc, result.ids);
       }
       if (!text) throw new Error("add needs some text");
       const typed = readTypedLine(text);
@@ -372,24 +368,10 @@ async function perform(command: string, args: string[], options: Options, outlin
       const [item, path] = args;
       if (item) writable(outline.doc, resolve(outline.doc, item));
       if (!item || !path) throw new Error("attach needs ITEM FILE");
-      const bytes = readLocalFile(path);
-      const hash = await sha256Hex(bytes);
-      const type = typeFromName(path);
-      await uploadFile(outline.endpoint, hash, type, bytes).catch(inWordsOf(outline.endpoint, outline.doc.items));
-      const parent = editable(resolve(outline.doc, item), "children");
-      const child = insertChild(outline.doc, parent, newChildIndex(outline.doc, parent), attachmentLink(basename(path), hash, type));
-      await outline.save(child.doc);
-      return child.id;
-    }
-    case "detach":
-      return detach(outline, args);
-    case "lift-attachments": {
-      const { doc: lifted, lifted: ids } = attachmentsToChildren(outline.doc);
-      await outline.save(lifted);
-      return ids.map((id) => `${id} ${describe(lifted, id)}`).join("\n");
+      return attach(outline, editable(resolve(outline.doc, item), "children"), path);
     }
     case "file":
-      return isHash(args[0]) ? saveFileByHash(outline, args) : saveAttachment(outline, args);
+      return saveFile(outline, args);
     case "export": {
       const top = resolve(doc, args[0] ?? "/");
       if (options.format === "opml") return exportOpml(doc, top);
@@ -401,71 +383,38 @@ async function perform(command: string, args: string[], options: Options, outlin
   }
 }
 
-const isHash = (word: string | undefined) => /^[0-9a-f]{64}$/.test(word ?? "");
-
-async function saveFileByHash(outline: Outline, [hash, path]: string[]): Promise<string> {
-  if (!path) throw new Error("file needs HASH PATH, or ITEM [PATH]; HASH is the 64 letters after att: in a note");
-  writeFileSync(path, await downloaded(outline, hash));
-  return path;
+/** The server takes bytes only for an item it holds, so the child goes first and is taken back when its file is refused. */
+async function attach(outline: Outline, parent: ItemId, path: string): Promise<ItemId> {
+  const bytes = readLocalFile(path);
+  const type = typeFromName(path);
+  const child = insertChild(outline.doc, parent, newChildIndex(outline.doc, parent), nameOfFile(basename(path), type));
+  const attached = await outline.save(setItemProperty(child.doc, child.id, "type", "file"));
+  try {
+    await uploadFile(outline.endpoint, child.id, type, bytes).catch(inWordsOf(outline.endpoint, attached.doc.items));
+  } catch (error) {
+    await attached.save(remove(attached.doc, child.id)).catch(() => {
+      throw new Error(`${(error as Error).message}; the child ${child.id} is left without its file, and outline rm ${child.id} removes it`);
+    });
+    throw error;
+  }
+  return child.id;
 }
 
-async function saveAttachment(outline: Outline, [item, given]: string[]): Promise<string> {
-  if (!item) throw new Error("file needs ITEM [PATH], ITEM being the child titled with the attachment's link");
+async function saveFile(outline: Outline, [item, given]: string[]): Promise<string> {
+  if (!item) throw new Error("file needs ITEM [PATH], ITEM being the file");
   const id = resolve(outline.doc, item);
-  const attachment = attachmentTitle(outline.doc.items[id].text);
-  if (!attachment) throw new Error(`${describe(outline.doc, id)} is not an attachment; file takes the child titled with an att: link`);
-  const bytes = await downloaded(outline, attachment.hash);
-  const path = given ?? join(mkdtempSync(join(tmpdir(), "outline-file-")), safeFileName(attachment.name));
-  writeFileSync(path, bytes);
-  return `${path}\n${sizeText(bytes.length)}`;
-}
-
-async function downloaded(outline: Outline, hash: string): Promise<Uint8Array> {
-  const blob = await downloadFile(outline.endpoint, hash);
-  if (!blob) throw new Error(`no file ${hash} on the server`);
-  return new Uint8Array(await blob.arrayBuffer());
+  const file = fileOf(outline.doc.items[id]);
+  if (!file) throw new Error(`${describe(outline.doc, id)} is not a file`);
+  const blob = await downloadFile(outline.endpoint, id);
+  if (!blob) throw new Error(`the server has no file for ${describe(outline.doc, id)}`);
+  const path = given ?? join(mkdtempSync(join(tmpdir(), "outline-file-")), safeFileName(file.name));
+  writeFileSync(path, new Uint8Array(await blob.arrayBuffer()));
+  return `${path}\n${sizeText(blob.size)}`;
 }
 
 function safeFileName(name: string): string {
   const flat = name.replace(/[/\\]/g, "_").trim();
   return /^\.*$/.test(flat) ? "file" : flat;
-}
-
-async function detach(outline: Outline, args: string[]): Promise<string> {
-  const [item, hash] = args.length === 1 ? [undefined, args[0]] : args;
-  if (args.length > 2 || !/^[0-9a-f]{64}$/.test(hash ?? "")) throw new Error("detach needs [ITEM] HASH; HASH is the 64 letters after att: in a note");
-  if (item) await unlinkAttachment(outline, resolveLinking(outline.doc, item, hash), hash);
-  const current = await Outline.fetch(outline.endpoint);
-  const { linkedFrom, unchecked } = otherUses(current.doc, hash, item ? resolve(current.doc, item) : undefined);
-  if (linkedFrom.length) return linkedFrom.map((id) => `kept ${hash}, still linked from ${id} ${describe(current.doc, id)}`).join("\n");
-  const deleted = await deleteFile(outline.endpoint, hash).catch((error: Error) => {
-    if (!item) throw error;
-    if (error instanceof SyncError && error.reason === OUTSIDE_REACH) return "kept";
-    throw new Error(`unlinked ${hash} from the note, but ${error.message}; outline detach ${hash} deletes the file later`);
-  });
-  if (deleted === "kept") return `unlinked ${hash}; the file stays on the server, since a client with a limit deletes none`;
-  if (!deleted && !item) throw new Error(`no file ${hash} on the server`);
-  const report = deleted ? `deleted ${hash}` : `no file ${hash} on the server`;
-  return unchecked ? `${report}\n${unchecked} private items were not checked for a link to it` : report;
-}
-
-function resolveLinking(doc: Doc, item: string, hash: string): ItemId {
-  const id = writable(doc, resolve(doc, item));
-  if (!linksAttachment(doc.items[id].note, hash) && attachmentChildren(doc, id, hash).length === 0) throw new Error(`${describe(doc, id)} has no link to att:${hash}`);
-  return id;
-}
-
-async function unlinkAttachment(outline: Outline, id: ItemId, hash: string): Promise<void> {
-  const unlinked = setNote(outline.doc, id, withoutAttachment(outline.doc.items[id].note, hash));
-  await outline.save(withoutAttachmentChildren(unlinked, id, hash));
-}
-
-function otherUses(doc: Doc, hash: string, except: ItemId | undefined): { linkedFrom: ItemId[]; unchecked: number } {
-  const others = Object.keys(doc.items).filter((id) => id !== ROOT && id !== except);
-  return {
-    linkedFrom: others.filter((id) => linksAttachment(doc.items[id].note, hash) || linksAttachment(doc.items[id].text, hash)),
-    unchecked: others.filter((id) => isSealed(doc.items[id].note)).length,
-  };
 }
 
 interface Place {
@@ -632,7 +581,11 @@ function requireChecksPassed(doc: Doc, tops: ItemId[]): void {
 function withTypedLine(doc: Doc, id: ItemId, typed: TypedLine | null): Doc {
   const type = typed && typeOf(typed);
   if (!typed || !type) return doc;
-  return ["type", ...type.ownKeys].reduce((next, key) => setItemProperty(next, id, key, typed.properties[key] ?? ""), doc);
+  const named = ["type", ...type.ownKeys].reduce((next, key) => setItemProperty(next, id, key, typed.properties[key] ?? ""), doc);
+  const source = typed.fileFrom;
+  if (!source || ("item" in source && source.item === id)) return named;
+  if (isFileItem(doc.items[id])) throw new Error(`${id} holds a file already, which stays as it was attached; add the line as an item of its own and remove ${id}`);
+  return setFlags(named, id, { fileFrom: source });
 }
 
 function requireTitle(title: string): void {
@@ -671,6 +624,9 @@ function requireText(args: string[], command: string): string {
 
 // ---- the outline on the server --------------------------------------------------------
 
+/** The server counts requests by the minute and bytes by the day; only the first is worth waiting for. */
+const LONGEST_WAIT_SECONDS = 60;
+
 /** What this client reaches of the outline, fetched from the server; `save` sends what changed and nothing else. */
 class Outline {
   private constructor(
@@ -693,14 +649,36 @@ class Outline {
     return new Outline(endpoint, replica, clock, withList);
   }
 
-  async save(next: Doc): Promise<void> {
-    await this.send(next).catch(inWordsOf(this.endpoint, { ...this.doc.items, ...next.items }));
+  /** Answers with the outline as it stands after the change. */
+  async save(next: Doc): Promise<Outline> {
+    const { doc, copies } = takeFileCopies(next);
+    await this.send(doc).catch(inWordsOf(this.endpoint, { ...this.doc.items, ...doc.items }));
+    await this.copyFiles(copies, doc);
+    return new Outline(this.endpoint, this.replica, this.clock, doc);
+  }
+
+  private async copyFiles(copies: FileCopy[], doc: Doc): Promise<void> {
+    const refused: string[] = [];
+    for (const copy of copies) await this.copyFile(copy).catch((error: Error) => refused.push(`${describe(doc, copy.to)} is saved as ${copy.to}, but its file was not copied: ${error.message}`));
+    if (refused.length > 0) throw new Error(refused.join("\n"));
+  }
+
+  private async copyFile(copy: FileCopy): Promise<void> {
+    try {
+      await copyFileOnServer(this.endpoint, copy.to, copy.from);
+    } catch (error) {
+      const wait = error instanceof SyncError ? error.retryAfter : undefined;
+      if (wait === undefined || wait > LONGEST_WAIT_SECONDS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      await this.copyFile(copy);
+    }
   }
 
   private async send(next: Doc): Promise<void> {
     const logged = withMovesLogged(this.doc, liftWhatChanged(this.doc, next), new Date());
     const changes = diff(withoutKeptAbouts(this.doc), withoutKeptAbouts(logged), this.replica, () => this.clock.tick());
     if (changes.length > 0) await exchange(this.endpoint, { since: Number.MAX_SAFE_INTEGER, changes });
+    merge(this.replica, changes);
   }
 }
 
@@ -756,9 +734,10 @@ function describe(doc: Doc, id: ItemId): string {
 
 // ---- output -----------------------------------------------------------------------------
 
-async function sizesOfAttachments(outline: Outline, shown: ItemId[]): Promise<Sizes> {
-  const showsAttachment = shown.some((id) => attachmentTitle(outline.doc.items[id].text) !== null);
-  return showsAttachment ? fileSizes(outline.endpoint).catch(() => new Map()) : new Map();
+async function sizesOfFiles(outline: Outline, shown: ItemId[]): Promise<Sizes> {
+  if (!shown.some((id) => fileOf(outline.doc.items[id]))) return NOT_ASKED;
+  const listed = await listFiles(outline.endpoint).catch(() => null);
+  return listed && new Map(listed.map(({ item, size }) => [item, size]));
 }
 
 function withoutLogbooks(doc: Doc): Doc {
@@ -774,8 +753,9 @@ function subtreeIds(doc: Doc, top: ItemId, depth = Infinity): ItemId[] {
 }
 
 function sizeAfterTitle(doc: Doc, id: ItemId, sizes: Sizes): string {
+  if (sizes === NOT_ASKED || !fileOf(doc.items[id])) return "";
   const size = sizeOf(doc, id, sizes);
-  return size === undefined ? "" : `  ${sizeText(size)}`;
+  return `  ${size === undefined ? NO_FILE : sizeText(size)}`;
 }
 
 function columnsOf(doc: Doc, top: ItemId): { keys: string[]; cells: Map<ItemId, Map<string, Cell>> } {

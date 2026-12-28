@@ -1,5 +1,5 @@
 import { Page, expect } from "@playwright/test";
-import { hashOf, openWithFiles, test } from "./attached-files";
+import { fileRow, openWithFiles, test } from "./attached-files";
 import { choose, storedValue } from "./helpers";
 
 const REPORT = `<!doctype html><title>Sync report</title>
@@ -88,7 +88,7 @@ const frame = (page: Page) => page.frameLocator(".viewer-frame");
 const commented = (page: Page) => frame(page).locator("b");
 
 async function openPage(page: Page, content: string, isMobile: boolean): Promise<void> {
-  await openWithFiles(page, `report\n  [report.html](att:${hashOf(content)})`, [content]);
+  await openWithFiles(page, `report\n  ${fileRow("report.html")}`, { "report.html": content });
   await reopen(page, isMobile);
 }
 
@@ -247,7 +247,7 @@ test.describe("a comment on an attached html page", { tag: ["@phone", "@keys"] }
   });
 
   test("a page that forges many Escapes while a comment is written only drops the comment", async ({ page, isMobile }) => {
-    await openWithFiles(page, `report\n  [report.html](att:${hashOf(FORGES_ESCAPES)})`, [FORGES_ESCAPES]);
+    await openWithFiles(page, `report\n  ${fileRow("report.html")}`, { "report.html": FORGES_ESCAPES });
     const address = page.url();
     for (const step of ["a", "b", "c", "d"]) await page.evaluate((step) => history.pushState({ step }, ""), step);
     await reopen(page, isMobile);

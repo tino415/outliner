@@ -1,5 +1,4 @@
 import { Page, PlaywrightWorkerArgs, TestInfo, test as base } from "@playwright/test";
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,22 +25,24 @@ async function withWebKitPageThatKeepsBlobs(playwright: PlaywrightWorkerArgs["pl
 
 export type FileContent = string | Uint8Array;
 
-export const hashOf = (content: FileContent) => createHash("sha256").update(content).digest("hex");
+export const fileRow = (name: string) => `${name} | :type: file`;
 
-export async function openWithFiles(page: Page, outline: string, files: FileContent[]): Promise<void> {
+/** Opens the outline with the bytes of its file rows, by their names, already on this device and on the server. */
+export async function openWithFiles(page: Page, outline: string, files: Record<string, FileContent>): Promise<void> {
   await freshOutline(page, outline);
-  const stored = files.map((content) => ({ hash: hashOf(content), bytes: typeof content === "string" ? null : [...content], text: typeof content === "string" ? content : null }));
-  await page.evaluate(async (files) => {
+  const names = outline.replace(/^\n/, "").split("\n").map((line) => line.trim().split(" | ")[0]);
+  const stored = Object.entries(files).map(([name, content]) => ({ item: `i${names.indexOf(name)}`, ...(typeof content === "string" ? { text: content } : { bytes: [...content] }) }));
+  await page.evaluate(async (files: { item: string; text?: string; bytes?: number[] }[]) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("outliner-lab-files", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("files", { keyPath: "hash" });
+      const request = indexedDB.open("outliner-lab-item-files", 1);
+      request.onupgradeneeded = () => ["files", "copies"].forEach((store) => request.result.createObjectStore(store, { keyPath: "item" }));
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     const store = database.transaction("files", "readwrite").objectStore("files");
-    for (const { hash, bytes, text } of files) {
+    for (const { item, text, bytes } of files) {
       const blob = new Blob([text ?? new Uint8Array(bytes!)], { type: "application/octet-stream" });
-      store.put({ hash, type: "application/octet-stream", blob, uploaded: true });
+      store.put({ item, type: blob.type, blob, waiting: false });
     }
     await new Promise((resolve, reject) => {
       store.transaction.oncomplete = resolve;
@@ -49,4 +50,6 @@ export async function openWithFiles(page: Page, outline: string, files: FileCont
     });
     database.close();
   }, stored);
+  await page.reload();
+  await page.locator(".tree .text").first().waitFor();
 }

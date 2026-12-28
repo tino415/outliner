@@ -41,6 +41,14 @@ export function isRestricted(client: ThisClient | undefined): boolean {
   return client?.access !== undefined || client?.reach !== undefined;
 }
 
+export interface ListedFile {
+  item: string;
+  size: number;
+  type: string;
+  /** Its item is gone, and the bytes go 30 days after it. */
+  deleted?: true;
+}
+
 export interface ListedClient {
   id: string;
   paired: boolean;
@@ -68,6 +76,9 @@ export const STAYS = "stays";
 export const LAST_MANAGING_CLIENT = "last managing client";
 export const OUTSIDE_REACH = "outside reach";
 export const READS_ONLY = "read only";
+/** Why a file was refused: the server has no bytes to give, or holds no file item to put them under. */
+export const NO_SUCH_FILE = "no such file";
+export const NO_SUCH_FILE_ITEM = "no such file item";
 /** The end of the message that refuses a malformed clock or one too far ahead. */
 export const BAD_CLOCK = "bad clock";
 export const SLOW_DOWN = "slow down";

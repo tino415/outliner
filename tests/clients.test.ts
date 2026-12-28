@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ServerOptions, createSyncServer } from "../server/app";
+import { SHARED as EVERYONE } from "../server/clients";
 import { Store } from "../server/store";
 import { SCHEMA } from "../src/migrations";
 import { Change, Field, FieldValue } from "../src/sync/replica";
@@ -392,14 +393,15 @@ describe("budgets", () => {
 
   it("stop uploads past the day's bytes", async () => {
     await restart({ budgets: { uploadedBytes: { limit: 10, length: 24 * 60 * MINUTE } } });
-    const upload = (content: string) => fetch(`${base}/files/${createHash("sha256").update(content).digest("hex")}`, { method: "PUT", headers: { Authorization: `Bearer ${SHARED}` }, body: content });
-    expect((await upload("eight by")).status).toBe(201);
-    const slowed = await upload("three");
+    for (const id of ["long", "short", "ok"]) store.write([...item(id, "root", id), change(id, "prop:type", "file")]);
+    const upload = (id: string, content: string) => fetch(`${base}/files/${id}`, { method: "PUT", headers: { Authorization: `Bearer ${SHARED}` }, body: content });
+    expect((await upload("long", "eight by")).status).toBe(201);
+    const slowed = await upload("short", "three");
     expect(slowed.status).toBe(429);
     expect(await slowed.json()).toEqual({ error: "slow down", retryAfter: 24 * 60 * 60 });
-    expect(store.files()).toHaveLength(1);
-    expect((await upload("ok")).status).toBe(201);
-    expect((await upload("eight by")).status).toBe(201);
+    expect(store.filesFor(EVERYONE)).toHaveLength(1);
+    expect((await upload("ok", "ok")).status).toBe(201);
+    expect((await upload("long", "eight by")).status).toBe(201);
   });
 });
 
