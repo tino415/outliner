@@ -90,7 +90,7 @@ describe("built-in checks", () => {
 
   it("shows a bad value that came in another way", () => {
     const board = add(withHelp(), ROOT, "Board", { view: "boardd" });
-    expect(problemsOfItem(board.doc, board.id)).toEqual(new Map([["view", "view must be one of board, tree, map"]]));
+    expect(problemsOfItem(board.doc, board.id)).toEqual(new Map([["view", "view must be one of board, tree, map, read, outline"]]));
   });
 
   it("checks a key only where its row applies", () => {

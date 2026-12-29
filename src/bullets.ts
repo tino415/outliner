@@ -242,10 +242,8 @@ function rowNear(x: number, y: number, tree: HTMLElement): HTMLElement | null {
   const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>(".row");
   if (hit && tree.contains(hit)) return hit;
   const rows = [...tree.querySelectorAll<HTMLElement>(".row")];
-  return rows.find((row) => {
-    const rect = row.getBoundingClientRect();
-    return y >= rect.top && y <= rect.bottom;
-  }) ?? null;
+  const isAboveTheRows = rows.length > 0 && y < rows[0].getBoundingClientRect().top;
+  return isAboveTheRows ? null : rows.find((row) => y <= row.getBoundingClientRect().bottom) ?? null;
 }
 
 export function scrollPageToward(y: number): void {

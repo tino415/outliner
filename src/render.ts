@@ -34,6 +34,7 @@ import { isMirror, liveMirrorTarget, mirrorBulletTitle, mirrorTextHtml, mirrored
 import { fitColumns } from "./columnFit";
 import { placeSidewaysPage, sidewaysShown } from "./sideways";
 import { mapDrawsChildrenOf, mapInsideLink, mapShown, placeMap } from "./mapView";
+import { readShown } from "./readView";
 import { renderCrumbs } from "./crumbs";
 import { paintReading } from "./readingBar";
 
@@ -62,6 +63,7 @@ export function render(request: FocusRequest): void {
   const board = !queryView && boardShown();
   const sideways = !queryView && !board && sidewaysShown();
   const map = !queryView && !board && mapShown();
+  const read = !queryView && readShown();
   ui.listing.hidden = !queryView;
   ui.board.hidden = !board;
   ui.page.classList.toggle("with-query", queryView);
@@ -69,6 +71,7 @@ export function render(request: FocusRequest): void {
   ui.page.classList.toggle("with-sideways", sideways);
   ui.tree.classList.toggle("sideways", sideways);
   ui.page.classList.toggle("with-map", map);
+  ui.page.classList.toggle("with-read", read);
   ui.tree.classList.toggle("map", map);
   ui.page.classList.toggle("with-searching", board && Boolean(state.results));
   ui.tree.hidden = board || queryView;
@@ -179,7 +182,7 @@ interface ColumnView {
 let columns: ColumnView | null = null;
 
 export function columnViewShown(): boolean {
-  if (sidewaysShown() || mapShown()) return false;
+  if (sidewaysShown() || mapShown() || readShown()) return false;
   const declared = declaredColumns(doc(), state.zoom);
   return state.prefs.columnPages[state.zoom] ?? declared !== null;
 }

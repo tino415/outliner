@@ -6,6 +6,7 @@ import { Platform, isMac, platform } from "./platform";
 import { View, editChecksOfPage, shownView, toggleBoard } from "./board";
 import { toggleSideways } from "./sideways";
 import { toggleMap } from "./mapView";
+import { toggleRead } from "./readView";
 import { copyLink, copyLinkToPage } from "./links";
 import { logNoteOn, logNoteOnPage } from "./logNote";
 import { bookmarkThisPage, openBookmark, openBookmarkList } from "./bookmarking";
@@ -138,12 +139,12 @@ const LOG_NOTE_HINT = "on the item, or on the page outside one";
 /** Where a binding applies: a view of the page, or the page's tree with its property columns shown. */
 type Place = View | "columns";
 
-const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map"] });
-const whereTabIndents = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways", "map"] });
+const whereRowsNest = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map", "read"] });
+const whereTabIndents = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "sideways", "map", "read"] });
 const inOutline = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns"] });
 const inColumns = <B extends Binding>(binding: B): B => ({ ...binding, where: ["columns"] });
 const onBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["board"] });
-const notOnBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map"] });
+const notOnBoard = <B extends Binding>(binding: B): B => ({ ...binding, where: ["tree", "columns", "sideways", "map", "read"] });
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -277,6 +278,7 @@ const BINDINGS: Binding[] = [
   global("Show this page as a board", [], "anywhere", () => toggleBoard()),
   global("Show this page as a tree", [], "anywhere", () => toggleSideways()),
   global("Show this page as a map", [], "anywhere", () => toggleMap()),
+  global("Show this page in Read", [], "anywhere", () => toggleRead()),
   global("Capture…", [], "anywhere", () => globalActions.capture()),
   global("Go to a capture target…", [], "anywhere", () => globalActions.goToTarget()),
   withHint(COPY_LINK_HINT, global("Copy link", [], "outsideFields", () => copyLinkToPage())),

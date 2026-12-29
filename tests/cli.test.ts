@@ -848,7 +848,13 @@ describe("outline CLI", () => {
     expect(refused.output).toBe("outline: logging must be one of moves, nil");
     await outline('add "Task" --note ":capture: Inbox"');
     const captured = await run(splitArgs('capture "Fix it" --template task --set view=boardd'), env);
-    expect(captured.output).toBe("outline: view must be one of board, tree, map");
+    expect(captured.output).toBe("outline: view must be one of board, tree, map, read, outline");
+  });
+
+  it("takes `view read`, which shows a page in Read", async () => {
+    const report = await outline('add "Report"');
+    await outline(`set ${report} view read`);
+    expect(await outline(`show ${report}`)).toContain(":view: read");
   });
 
   it("prints what a setting does and where it is written, with no server", async () => {

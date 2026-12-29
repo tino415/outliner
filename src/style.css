@@ -1559,7 +1559,7 @@ code {
 }
 
 #view-choice {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, auto);
 }
 
 .segmented button {
@@ -4415,5 +4415,173 @@ body.reading-aloud .toast {
 @media (max-width: 640px) {
   .page.with-map {
     --node-width: 190px;
+  }
+}
+
+/* ---- the Read view (doc/adr/0136): the same rows, read as a document ------------- */
+
+.page.with-read {
+  --text-edge: calc(var(--bullet-col) - 2px);
+  --row-padding: 5px;
+  --body-padding: 3px;
+  --rule-gap: 8px;
+}
+
+.with-read :is(.tree, .add-item) {
+  margin-left: var(--text-edge);
+}
+
+.with-read .add-plus {
+  width: auto;
+  padding-right: 6px;
+}
+
+.with-read .children {
+  margin-left: 0;
+}
+
+.with-read .children::before {
+  display: none;
+}
+
+.with-read .tree .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--row-padding) 0;
+}
+
+.with-read .tree .body {
+  padding: var(--body-padding) 0;
+}
+
+.with-read .mirror > .row {
+  grid-template-columns: var(--bullet-col) minmax(0, 1fr) auto;
+}
+
+.with-read .item:not(.mirror) > .row > .bullet {
+  display: none;
+}
+
+.with-read .tree .toggle {
+  grid-column: -2;
+  grid-row: 1;
+  width: 28px;
+  opacity: 0.7;
+}
+
+.with-read .item:not(.has-children, .image-child, .video-child, .code-node) > .row .toggle {
+  display: none;
+}
+
+.with-read .text {
+  line-height: 1.35;
+}
+
+.with-read .note:not(.code) {
+  font-size: 1em;
+  line-height: 1.55;
+}
+
+.with-read .tree .note:not(.code) {
+  padding: 2px 0 0;
+  color: var(--fg);
+}
+
+.with-read .tree .note:not(:focus) {
+  -webkit-line-clamp: unset;
+}
+
+.with-read .title-note:not(.code) {
+  color: var(--note);
+}
+
+.with-read .item:where(.has-children, :has(> .row .note:not([hidden]))) > .row .text {
+  font-weight: 650;
+}
+
+.with-read .tree > .item.has-children {
+  margin-top: 26px;
+}
+
+.with-read .tree > .item.has-children > .row .text {
+  font-size: 1.4em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.with-read .tree > .item > .children > .item.has-children {
+  margin-top: 14px;
+  padding-top: var(--rule-gap);
+  border-top: 1px solid var(--border);
+}
+
+.with-read .tree > .item > .children > .item.has-children > .swipe-band {
+  top: var(--rule-gap);
+}
+
+.with-read .tree > .item > .children > .item.has-children > .row .text {
+  font-size: 1.12em;
+}
+
+.with-read .tree > .item > .children > .item .children {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+/* An item with neither children nor a note is a list item, the one kind of row that draws a dot. */
+.with-read .item:not(.has-children, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row {
+  --row-padding: 3px;
+  padding-left: 18px;
+}
+
+.with-read .item:not(.has-children, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: calc(var(--row-padding) + var(--body-padding) + 0.675em - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.with-read :is(.quote, .annotation) > .row {
+  --body-padding: 6px;
+}
+
+.with-read .attachment > .row .text:not(:focus) .att-is-file .att-label::before {
+  content: "📎 ";
+}
+
+.with-read .swipe-band {
+  left: 0;
+}
+
+/* The bullet waits in the margin for the mouse, and stays there while it is dragged. */
+@media (hover: hover) {
+  .with-read .item:not(.mirror) > .row > .bullet {
+    display: grid;
+    position: absolute;
+    right: 100%;
+    top: var(--row-padding);
+    width: var(--bullet-col);
+    visibility: hidden;
+  }
+
+  .with-read .item > .row:hover > .bullet,
+  .with-read .item.drag-source > .row > .bullet {
+    visibility: visible;
+  }
+}
+
+@media (pointer: coarse) {
+  .page.with-read {
+    --body-padding: 5px;
+  }
+}
+
+@media (max-width: 640px) {
+  .page.with-read {
+    --text-edge: calc(var(--bullet-col) - 14px);
   }
 }

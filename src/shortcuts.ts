@@ -64,6 +64,7 @@ export const COMMAND_NAMES = [
   "Show this page as a board",
   "Show this page as a tree",
   "Show this page as a map",
+  "Show this page in Read",
   "Capture…",
   "Go to a capture target…",
   "Open bookmark 1",
