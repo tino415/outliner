@@ -210,7 +210,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
     const page = await limitedDevice(browser, [ONLY_TODO]);
     await page.goto("./?capture&text=milk");
     await page.getByRole("button", { name: "Capture", exact: true }).click();
-    await expect(page.locator("#toast")).toContainText(OUTSIDE);
+    await expect(page.locator("#capture-dialog #capture-refusal")).toHaveText(OUTSIDE);
     await expect(page.locator("#capture-text")).toHaveValue("milk");
     await expect(page.locator("#capture-dialog")).toBeVisible();
   });
@@ -316,6 +316,101 @@ test("moving an item to a place outside the reach shows the notice and moves not
   expect((await fromServer("call")).parent).toBe("todo");
 });
 
+test("a capture makes its missing target page inside the reach", async ({ browser }) => {
+  await onServer(...item("template", "todo", "Day", "d"), change("template", "prop:capture", "Work / TODO: / Today"));
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await page.goto("./?capture&text=milk");
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(page.locator("#capture-dialog")).toBeHidden();
+  await expect(editor(page, "milk")).toBeVisible();
+  await expect.poll(async () => (await onServer()).changes.some(({ field, value }) => field === "text" && value === "milk")).toBe(true);
+});
+
+test("several lines pasted inside the reach keep their nesting and notes", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await clickEnd(page, "call the vet");
+  await page.keyboard.press("Enter");
+  await paste(page, "- one\n  - two\n    - three");
+  await expect(editor(page, "three")).toBeVisible();
+  await expect.poll(async () => (await onServer()).changes.some(({ field, value }) => field === "text" && value === "three")).toBe(true);
+});
+
+test("an import into a grey page shows the notice alone", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await page.goto("./#/work");
+  await expect(page.locator("#title")).toHaveText("Work");
+  await page.locator("#import-file").setInputFiles({ name: "notes.md", mimeType: "text/plain", buffer: Buffer.from("- one\n- two") });
+  await expect(page.locator("#toast")).toHaveText(OUTSIDE);
+});
+
+test("folding a grey item leaves the undo steps as they are", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await clickEnd(page, "Work");
+  await page.keyboard.press("ControlOrMeta+ArrowUp");
+  await expect(row(page, "call the vet")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  await clickEnd(page, "call the vet");
+  await page.keyboard.type(" today");
+  await expect.poll(async () => (await fromServer("call")).text).toBe("call the vet today");
+  await onServer(change("garden", "parent", "arguments"));
+  await pullNow(page);
+  await synced(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await fromServer("call")).text).toBe("call the vet");
+});
+
+test("undoing a deletion that is on its way to the server shows the notice", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/sync", async (route) => {
+    const response = await route.fetch();
+    if (route.request().postData()!.includes('"deleted"')) await held;
+    await route.fulfill({ response });
+  });
+  await clickEnd(page, "call the vet");
+  const sent = page.waitForRequest((request) => (request.postData() ?? "").includes('"deleted"'));
+  await page.keyboard.press("ControlOrMeta+Shift+Backspace");
+  await sent;
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#toast")).toHaveText(OUTSIDE);
+  await expect(row(page, "call the vet")).toHaveCount(0);
+  answer();
+  await synced(page);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("what is made private and public again is on the server under ids it takes", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await clickEnd(page, "paint the fence");
+  await encrypt(page, "home");
+  const isReadable = async () => (await onServer()).changes.some(({ field, value }) => field === "text" && value === "buy primer");
+  await expect.poll(isReadable).toBe(false);
+  await synced(page);
+  await clickEnd(page, "paint the fence");
+  await encrypt(page, "Make public");
+  await expect.poll(isReadable).toBe(true);
+  await synced(page);
+  await expect(editor(page, "buy primer")).toBeVisible();
+});
+
+test("the question before a replacement stays while the status changes, and what it was asked about while the dialog is closed", async ({ browser }) => {
+  const question = "This device's outline will be replaced by what Tablet reaches.";
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  const token = await pairedClient([ONLY_TODO]);
+  await fillSyncDialog(page, token);
+  await expect(page.locator("#sync-state")).toHaveText(question);
+  await pullNow(page);
+  await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "refused");
+  await expect(page.locator("#sync-state")).toHaveText(question);
+
+  await page.locator("#sync-close").click();
+  await openSyncDialog(page);
+  await expect(page.locator("#sync-token")).toHaveValue(token);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.locator("#sync-state")).toHaveText(question);
+});
+
 /** Paired as Tablet, whose row holds `rules`; it replaced an outline that read "something else". */
 async function limitedDevice(browser: Browser, rules: string[], { access }: { access?: "read" } = {}): Promise<Page> {
   const page = await device(browser);
@@ -392,6 +487,22 @@ async function runCommand(page: Page, command: string): Promise<void> {
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type(`>${command}`);
   await page.keyboard.press("Enter");
+}
+
+/** Chooses `choice` where a key for the item with the caret is asked for. */
+async function encrypt(page: Page, choice: string): Promise<void> {
+  await page.keyboard.press("Control+j");
+  await page.keyboard.press("x");
+  await page.keyboard.type(choice);
+  await page.keyboard.press("Enter");
+}
+
+async function paste(page: Page, text: string): Promise<void> {
+  await page.evaluate((pasted) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", pasted);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
 }
 
 async function browserHolds(page: Page, text: string): Promise<boolean> {

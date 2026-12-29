@@ -2762,6 +2762,15 @@ body:has(.page.with-board) {
   outline-offset: 0;
 }
 
+.capture-refusal {
+  margin: 0;
+  font-weight: 600;
+}
+
+.capture-refusal:empty {
+  display: none;
+}
+
 .sync-state {
   margin: 0;
   min-height: 1.4em;

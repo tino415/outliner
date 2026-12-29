@@ -1,13 +1,12 @@
 import { Captured, INBOX, Template, capture, captureRequest, captureTemplates, goToTarget, linksById, templateOf } from "./capture";
 import { bindCaptureTriggers } from "./captureTriggers";
-import { commitAndRender, doc } from "./app";
+import { commitAndRender, doc, whyRefused } from "./app";
 import { escape, itemLabel } from "./inline";
 import { toast } from "./chrome";
-import { refusedAsReadOnly } from "./bookmarking";
 import { openPairingLink } from "./syncing";
 import { zoomTo } from "./navigation";
 import { Command } from "./keys";
-import { ItemId } from "./model";
+import { ItemId, isReadOnly, readOnlyNotice } from "./model";
 import { liftWhatChanged } from "./migrations";
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,6 +18,7 @@ const textLabel = element("capture-text-label");
 const text = element<HTMLInputElement>("capture-text");
 const fields = element("capture-fields");
 const target = element("capture-target");
+const refusal = element("capture-refusal");
 const actions = element("capture-actions");
 
 let templates: Template[] = [];
@@ -151,7 +151,7 @@ function visit(template: Template): void {
   const located = goToTarget(doc(), template, new Date());
   dialog.close();
   if (located.doc !== doc()) commitAndRender(located.doc, null);
-  zoomTo(located.target);
+  if (doc().items[located.target]) zoomTo(located.target);
 }
 
 function paint(): void {
@@ -161,6 +161,7 @@ function paint(): void {
   textLabel.hidden = going;
   fields.hidden = going;
   target.hidden = going;
+  refusal.textContent = "";
   actions.hidden = going;
   chooser.innerHTML = templates
     .map(
@@ -194,11 +195,11 @@ function file(): Captured | null {
   const template = templates[chosen];
   const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, linksById(input.value, picked)]));
   const result = capture(doc(), template, linksById(text.value.trim(), picked), properties, new Date());
-  if (refusedAsReadOnly([result.target], "children")) return null;
-  const before = doc();
-  const lifted = { ...result, doc: liftWhatChanged(before, result.doc) };
+  const lifted = { ...result, doc: liftWhatChanged(doc(), result.doc) };
+  const refused = isReadOnly(result.target, "children") ? readOnlyNotice(result.target) : whyRefused(lifted.doc);
+  refusal.textContent = refused;
+  if (refused) return null;
   commitAndRender(lifted.doc, null);
-  if (doc() === before) return null;
   dialog.close();
   return lifted;
 }

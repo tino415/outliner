@@ -11,7 +11,7 @@ import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { isByTouch } from "./clicks";
 import { queryViewShown } from "./queryView";
-import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
+import { checksItemOf, ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
 import { isOutside } from "./clients";
 import { refusedAsReadOnly } from "./bookmarking";
 import { isLogbookItem } from "./logbook";
@@ -39,6 +39,7 @@ export function shownView(): View {
 const VIEW_PROPERTY: Record<View, string> = { tree: "", board: "board", sideways: "tree", map: "map" };
 
 export function showPageAs(view: View): void {
+  if (refusedAsReadOnly([state.zoom], "properties")) return;
   commitAndRender(setItemProperty(doc(), state.zoom, "view", VIEW_PROPERTY[view]), caretNow());
 }
 
@@ -109,6 +110,7 @@ export function toggleBoard(): void {
 /** Zooms into the Checks: child of the page, making it first when the page has none. */
 export function editChecksOfPage(): void {
   if (inChecks(doc(), state.zoom)) return;
+  if (!checksItemOf(doc(), state.zoom) && refusedAsReadOnly([state.zoom], "children")) return;
   const checks = ensureChecks(doc(), state.zoom);
   if (checks.doc !== doc()) commitAndRender(checks.doc, null);
   zoomTo(checks.id);

@@ -104,9 +104,15 @@ export function uploadEndpoint(): Endpoint | null {
   return saved?.client?.access === "read" ? null : syncEndpoint();
 }
 
-/** Whether the server holds the item as deleted, and not only this device. */
+/** Whether the server holds the item as deleted, or is being told so. */
 export function isGoneOnServer(item: ItemId): boolean {
-  return saved?.replica[item]?.deleted?.value === true && !isUnsent(saved, item);
+  const isDeletion = (change: Change) => change.item === item && change.field === "deleted";
+  return saved?.replica[item]?.deleted?.value === true && (beingSent.some(isDeletion) || !isUnsent(saved, item));
+}
+
+/** The server takes no deleted item back from a limited client, so what was one here comes back under another id. */
+export function mayTakeIdAgain(item: ItemId): boolean {
+  return saved?.client?.reach === undefined || !isGoneOnServer(item);
 }
 
 export function thisDevice(): ThisClient | undefined {
@@ -126,9 +132,10 @@ export function startSync(): void {
     if (!saved || !clock) return;
     const changes = diff(withoutKeptAbouts(before), withoutKeptAbouts(after), saved.replica, () => clock!.tick());
     if (changes.length === 0) return;
-    merge(saved.replica, changes);
+    const isTaken = ({ item }: Change) => refusalToWrite(after.items[item] ? after : before, item, saved!.client) === null;
+    const taken = changes.filter(isTaken);
+    merge(saved.replica, changes.filter((change) => isTaken(change) || change.field === "collapsed"));
     write();
-    const taken = changes.filter(({ item }) => refusalToWrite(after.items[item] ? after : before, item, saved!.client) === null);
     if (taken.length === 0) return;
     saved.pending = latestPerField([...saved.pending, ...taken]);
     setStatus(statusWhileQueued());
@@ -209,6 +216,8 @@ export async function sentToServer(item: ItemId): Promise<void> {
   if (unsent()) throw new Error("The server has not taken this item yet; try again once this device is synced");
 }
 
+let beingSent: Change[] = [];
+
 async function roundTrip(): Promise<void> {
   const current = saved!;
   try {
@@ -216,7 +225,8 @@ async function roundTrip(): Promise<void> {
     const outgoing = await sealOutgoing(taken, current.replica, keys(), () => clock!.tick(), knownPrivate(current));
     rememberPrivate(current, outgoing.sealed);
     const sent = outgoing.changes.filter(fitsOnServer);
-    const { answer, client } = await askServer(current, sent);
+    beingSent = sent;
+    const { answer, client } = await askServer(current, sent).finally(() => (beingSent = []));
     if (saved !== current) return;
     const sealedTooLong = sent.length < outgoing.changes.length;
     const done = taken.filter((change) => (sealedTooLong ? sent.includes(change) : !outgoing.held.includes(change)));
@@ -269,7 +279,8 @@ interface Taken {
 /** Merges an answer; a limited one is all this device holds from then on. One older than what another tab stored since tells nothing new. */
 async function take(current: Saved, answer: SyncResponse, client: ThisClient | null): Promise<Taken> {
   const isOld = () => answer.limited === true && answer.seq < current.seq;
-  const changes = isOld() ? [] : answer.changes;
+  const wasOld = isOld();
+  const changes = wasOld ? [] : answer.changes;
   for (const change of changes) clock!.observe(change.clock);
   const merged = await mergeIncoming(current.replica, changes, keys(), knownPrivate(current));
   const hasOtherRights = client !== null && takeRights(current, client);
@@ -277,8 +288,15 @@ async function take(current: Saved, answer: SyncResponse, client: ThisClient | n
   const tookSomething = answer.limited === true && !isOld() && leaveOnlyReached(current, answer.changes);
   if (answer.limited) current.limited = true;
   else if (answer.changes.length > 0) delete current.limited;
-  current.seq = Math.max(current.seq, answer.seq);
+  if (isOld() && !wasOld) askForAllAgain(current);
+  else current.seq = Math.max(current.seq, answer.seq);
   return { merged, isNewHere: hasOtherRights || tookSomething || merged.accepted.length > 0 };
+}
+
+/** Another tab stored a later answer while this one was opened, so this one may have brought back what the later one lacks. */
+function askForAllAgain(state: Saved): void {
+  state.seq = 0;
+  again = true;
 }
 
 /** Takes what an answer to a limited client lacks off this device; returns whether anything on it went. */
@@ -407,7 +425,7 @@ function afterMerging(state: Saved, merged: Merged): void {
 
 /** Items this device made public that came back with items inside from a device that did not know yet. */
 function publishStranded(items: string[]): void {
-  for (const item of items) if (doc().items[item] && refusalToWrite(doc(), item, thisDevice()) === null) commitAndRender(makePublic(doc(), item), caretNow());
+  for (const item of items) if (doc().items[item] && refusalToWrite(doc(), item, thisDevice()) === null) commitAndRender(makePublic(doc(), item, mayTakeIdAgain), caretNow());
 }
 
 /** Puts private items back in the queue so the next round seals what this device has merged into them. */
@@ -501,7 +519,8 @@ function absorbOtherTabs(stored: Saved | null): boolean {
   takeTokenOf(saved, stored);
   const isStoredLater = stored.seq > saved.seq || (stored.seq === saved.seq && (stored.limited === true || !saved.limited));
   const latest = isStoredLater ? { held: theirs, limited: stored.limited, client: stored.client } : { held: mine, limited: saved.limited, client: saved.client };
-  const hasOtherRights = latest.client !== undefined && takeRights(saved, latest.client);
+  const isTradedSince = hasOwnToken(saved) && !hasOwnToken(stored);
+  const hasOtherRights = latest.client !== undefined && !isTradedSince && takeRights(saved, latest.client);
   if (hasOtherRights) askedWhoFor = null;
   saved.pending = latestPerField([...saved.pending, ...stored.pending]);
   saved.seq = Math.max(saved.seq, stored.seq);
@@ -769,10 +788,13 @@ function setStatus(next: Status, detail = ""): void {
   dot.hidden = next === "off";
   dot.dataset.status = next;
   dot.title = lastSynced && next === "synced" ? syncedAt(lastSynced) : detail || STATUS_TEXT[next];
-  $("sync-state").textContent = dot.title;
+  $("sync-state").textContent = replaceQuestion ?? dot.title;
   $("sync-dialog").dataset.connected = String(next !== "off");
   $("storage-info").textContent = saved ? `Synced with ${saved.server}` : "Stored only in this browser";
 }
+
+/** Stands in the dialog until it is answered, whatever the status does meanwhile. */
+let replaceQuestion: string | null = null;
 
 function syncedAt(time: Date): string {
   const at = `Synced at ${time.toLocaleTimeString()}`;
@@ -834,19 +856,26 @@ function bindSyncDialog(): void {
   const token = $<HTMLInputElement>("sync-token");
   const hint = $("sync-hint").textContent;
   const button = form.querySelector<HTMLButtonElement>("[type=submit]")!;
-  let mayReplaceFor: string | null = null;
+  /** Asked about and not connected; its pairing code is spent, so the token stays here until it is used. */
+  let waiting: Endpoint | null = null;
 
-  /** What a tap agreed to holds for the server and the token it was asked about. */
-  const agreeOnNextTap = (endpoint: Endpoint | null): void => {
-    mayReplaceFor = endpoint && JSON.stringify(endpoint);
-    button.textContent = endpoint ? "Replace and connect" : "Connect";
+  const askToReplace = (endpoint: Endpoint, client: ThisClient): void => {
+    waiting = endpoint;
+    replaceQuestion = `This device's outline will be replaced by what ${nameOf(client)} reaches.`;
+    button.textContent = "Replace and connect";
+    setStatus(status, statusDetail);
+  };
+
+  const forgetQuestion = (): void => {
+    replaceQuestion = null;
+    button.textContent = "Connect";
   };
 
   document.addEventListener("click", (event) => {
     if (!(event.target as Element).closest('[data-action="sync"], #sync-status')) return;
     $("menu").hidePopover();
-    server.value = saved?.server ?? server.value;
-    token.value = saved?.token ?? "";
+    server.value = (waiting ?? saved)?.server ?? server.value;
+    token.value = (waiting ?? saved)?.token ?? "";
     $("sync-hint").textContent = hint;
     setStatus(status, statusDetail);
     dialog.showModal();
@@ -859,12 +888,10 @@ function bindSyncDialog(): void {
     try {
       token.value = await tokenFrom(server.value.trim(), token.value.trim());
       const endpoint = { server: server.value.trim(), token: token.value };
-      const connected = await connect(endpoint, mayReplaceFor === JSON.stringify(endpoint));
-      if (connected.outcome === "would replace") {
-        agreeOnNextTap(endpoint);
-        $("sync-state").textContent = `This device's outline will be replaced by what ${nameOf(connected.client)} reaches.`;
-        return;
-      }
+      const isAgreedTo = replaceQuestion !== null && JSON.stringify(waiting) === JSON.stringify(endpoint);
+      const connected = await connect(endpoint, isAgreedTo);
+      if (connected.outcome === "would replace") return askToReplace(endpoint, connected.client);
+      waiting = null;
       dialog.close();
       if (connected.outcome === "uploaded") toast("Connected: this outline is now synced");
       else if (connected.outcome === "showing") toast(`Connected: showing what ${nameOf(connected.client)} reaches`);
@@ -885,7 +912,7 @@ function bindSyncDialog(): void {
   });
   $("sync-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
-    agreeOnNextTap(null);
+    forgetQuestion();
     forgetPairingLink();
   });
 }

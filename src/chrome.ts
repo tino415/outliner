@@ -451,7 +451,7 @@ function bindMenu(): void {
   ui.importFile.addEventListener("change", async () => {
     const file = ui.importFile.files?.[0];
     ui.importFile.value = "";
-    if (!file) return;
+    if (!file || refusedAsReadOnly([state.zoom], "children")) return;
     try {
       const incoming = importText(await file.text());
       const count = Object.keys(incoming.items).length - 1;

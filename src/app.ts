@@ -15,7 +15,7 @@ import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
 import { migratedDoc } from "./migrations";
@@ -139,7 +139,9 @@ export function start(): void {
   pairFromAddress();
 }
 
+/** An item the current step makes is not in the outline yet; the step as a whole is asked about when it is committed. */
 function whyReadOnlyHere(id: ItemId): string | null {
+  if (!doc().items[id]) return null;
   const isForManagers = mayNotChangeClients(thisDevice()) && id !== SETTINGS_ITEM && isReadByTheServer(doc(), id);
   return refusalToWrite(doc(), id, thisDevice()) ?? (isForManagers ? READ_ONLY_CLIENTS : null);
 }
@@ -259,7 +261,7 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
     drawRefused(refusal);
     return new Map();
   }
-  const { doc: withCopies, renamed } = withPrivateIds(next);
+  const { doc: withCopies, renamed } = withPrivateIds(next, mayTakeIdAgain);
   const { doc: named, copies } = takeFileCopies(withCopies);
   void queueFileCopies(copies);
   record(named);
@@ -267,6 +269,11 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
   changedHere(before, named, origin);
   if (renamed.has(state.zoom)) state.zoom = renamed.get(state.zoom)!;
   return renamed;
+}
+
+/** Why `next` would not be committed, or null. */
+export function whyRefused(next: Doc): string | null {
+  return refusalHere(doc(), next);
 }
 
 function refusalHere(before: Doc, after: Doc): string | null {

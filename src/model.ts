@@ -730,7 +730,7 @@ export function privateRootAbove(doc: Doc, id: ItemId): ItemId | null {
  * that starts with that item's id and "~", for one just made private or
  * moved in; elsewhere a public one, for one moved out. Links follow.
  */
-export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemId> } {
+export function withPrivateIds(doc: Doc, isFree = always): { doc: Doc; renamed: Map<ItemId, ItemId> } {
   const renamed = new Map<ItemId, ItemId>();
   const visit = (id: ItemId, root: ItemId | null) => {
     const rootHere = isPrivateRoot(doc.items, id) ? id : root;
@@ -738,7 +738,7 @@ export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemI
       if (isAboutItem(child)) continue;
       const keepsItsId = isKeptHeading(child) || isDefaultShortcutRow(child);
       if (!keepsItsId && rootHere && !child.startsWith(`${rootHere}~`)) renamed.set(child, `${rootHere}~${child}`);
-      else if (!keepsItsId && !rootHere && child.includes("~")) renamed.set(child, publicIdFor(doc, child));
+      else if (!keepsItsId && !rootHere && child.includes("~")) renamed.set(child, publicIdFor(doc, child, isFree));
       visit(child, rootHere);
     }
   };
@@ -746,13 +746,17 @@ export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemI
   return { doc: renameItems(doc, renamed), renamed };
 }
 
+/** Whether an item may take an id that is in no outline here, which another item had. */
+type IsFree = (id: ItemId) => boolean;
+const always: IsFree = () => true;
+
 /** The item public again: its `private` property gone and everything under it with public ids. */
-export function makePublic(doc: Doc, id: ItemId): Doc {
+export function makePublic(doc: Doc, id: ItemId, isFree = always): Doc {
   const withoutLine = setItemProperty(doc, id, "private", "");
   const renamed = new Map<ItemId, ItemId>();
   const visit = (parent: ItemId) => {
     for (const child of withoutLine.items[parent].children) {
-      if (child.startsWith(`${id}~`)) renamed.set(child, publicIdFor(withoutLine, child));
+      if (child.startsWith(`${id}~`)) renamed.set(child, publicIdFor(withoutLine, child, isFree));
       visit(child);
     }
   };
@@ -761,9 +765,9 @@ export function makePublic(doc: Doc, id: ItemId): Doc {
 }
 
 /** The id an item had before it was made private, or a fresh one if that is taken. */
-function publicIdFor(doc: Doc, id: ItemId): ItemId {
+function publicIdFor(doc: Doc, id: ItemId, isFree: IsFree): ItemId {
   const original = id.slice(id.lastIndexOf("~") + 1);
-  return doc.items[original] ? newId() : original;
+  return doc.items[original] || !isFree(original) ? newId() : original;
 }
 
 function renameItems(doc: Doc, renamed: Map<ItemId, ItemId>): Doc {
