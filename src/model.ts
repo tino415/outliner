@@ -256,6 +256,11 @@ export function isAboutItem(id: ItemId): boolean {
   return aboutOwner(id) !== undefined;
 }
 
+/** Help and the lines that explain a kept item: on no server, and no place for an item of the outline. */
+export function isMadeByTheApp(id: ItemId): boolean {
+  return id === HELP || isAboutItem(id);
+}
+
 export function isKeptHeading(id: ItemId): boolean {
   return keptItem(id) !== undefined;
 }
@@ -265,7 +270,7 @@ function isAboutHeading(id: ItemId): boolean {
 }
 
 function isFixedInPlace(id: ItemId): boolean {
-  return id === HELP || isAboutItem(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
+  return isMadeByTheApp(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
 }
 
 /** Why the item is read-only on this device though its outline would let it change, or null. */
@@ -278,7 +283,7 @@ export function setReadOnlyHere(rule: ReadOnlyHere): void {
 }
 
 export function isReadOnly(id: ItemId, part: Part): boolean {
-  if (id === HELP || isAboutItem(id) || readOnlyHere(id)) return true;
+  if (isMadeByTheApp(id) || readOnlyHere(id)) return true;
   if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && hasDefaultShortcutNote(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
@@ -1163,7 +1168,7 @@ export function split(
 
 export function indent(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
   const newParent = previousShownSibling(doc, id, filter);
-  if (!newParent || isKept(id) || isReadOnly(newParent, "children")) return doc;
+  if (!newParent || isKept(id) || isMadeByTheApp(newParent)) return doc;
   return edit(doc, (d) => {
     d.detach(id);
     d.write(newParent).collapsed = false;
@@ -1199,7 +1204,7 @@ export function moveDown(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
 /** Move `id` so it sits at `index` among `parent`'s current children. */
 export function moveTo(doc: Doc, id: ItemId, parent: ItemId, index: number): Doc {
   if (id === parent || isDescendant(doc, parent, id)) return doc;
-  if (movesKeptOut(id, parent) || isAboutItem(id) || isReadOnly(parent, "children")) return doc;
+  if (movesKeptOut(id, parent) || isAboutItem(id) || isMadeByTheApp(parent)) return doc;
   if (doc.items[id].parent === parent && keepsRowsInOrder(doc, parent)) return doc;
   return edit(doc, (d) => {
     const oldParent = d.read(id).parent!;

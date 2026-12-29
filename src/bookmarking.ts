@@ -1,12 +1,14 @@
-import { BOOKMARKS, ItemId, Part, isKept, isReadOnly, keptNotice, readOnlyNotice, withSettingsItems } from "./model";
+import { BOOKMARKS, ItemId, Part, isKept, isReadOnly, keptNotice, readOnlyNotice } from "./model";
 import { Bookmark, Destination, bookmarkForDigit, bookmarkPage } from "./bookmarks";
 import { commitAndRender, doc, state } from "./app";
 import { toast } from "./chrome";
 import { zoomTo } from "./navigation";
-import { afterFirstSync } from "./syncing";
+import { OUTSIDE_REACH } from "./sync/protocol";
+import { afterFirstSync, thisDevice } from "./syncing";
+import { noticeOfRefusal, refusalToWrite, withSettingsItemsFor } from "./clientRules";
 
 export function keepBookmarksItem(): void {
-  afterFirstSync(() => commitAndRender(withSettingsItems(doc()), null));
+  afterFirstSync(() => commitAndRender(withSettingsItemsFor(thisDevice(), doc()), null));
 }
 
 export function goTo(destination: Destination): void {
@@ -21,12 +23,16 @@ export function openBookmark(digit: number): void {
 }
 
 export function openBookmarkList(): void {
-  commitAndRender(withSettingsItems(doc()), null);
-  zoomTo(BOOKMARKS);
+  commitAndRender(withSettingsItemsFor(thisDevice(), doc()), null);
+  if (doc().items[BOOKMARKS]) zoomTo(BOOKMARKS);
+  else toast(noticeWithoutBookmarks());
 }
 
 export function bookmarkThisPage(): void {
-  const result = bookmarkPage(withSettingsItems(doc()), state.zoom);
+  const withList = withSettingsItemsFor(thisDevice(), doc());
+  if (!withList.items[BOOKMARKS]) return toast(noticeWithoutBookmarks());
+  if (refusedAsReadOnly([BOOKMARKS], "children")) return;
+  const result = bookmarkPage(withList, state.zoom);
   const said = {
     added: "Added to Bookmarks",
     already: "Already in Bookmarks",
@@ -35,6 +41,11 @@ export function bookmarkThisPage(): void {
   }[result.outcome];
   commitAndRender(result.doc, null);
   toast(said);
+}
+
+/** A device whose row limits it makes no list where the server would refuse it. */
+function noticeWithoutBookmarks(): string {
+  return refusalToWrite(doc(), BOOKMARKS, thisDevice()) ?? noticeOfRefusal(OUTSIDE_REACH);
 }
 
 /** True, with a word to the user, when the change would touch the bookmarks item in a way it refuses. */

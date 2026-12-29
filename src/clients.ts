@@ -1,8 +1,9 @@
 import { CLIENTS, ItemId } from "./model";
 import { SyncError, listClients, newPairingCode, newToken, retireSharedToken } from "./sync/client";
 import { CODE_LIFE_MS, ClientList, LAST_MANAGING_CLIENT, ListedClient, PairingCode, SLOW_DOWN, ThisClient } from "./sync/protocol";
-import { ago, mayNotChangeClients, isUnderClients, limitsOf, noticeOfRefusal, pairingLink } from "./clientRules";
+import { ago, mayNotChangeClients, isOutsideReach, isUnderClients, limitsOf, noticeOfRefusal, pairingLink } from "./clientRules";
 import { doc, state } from "./app";
+import { liveMirrorTarget } from "./mirrors";
 import { caretNow } from "./editing";
 import { copyText } from "./clipboard";
 import { escape } from "./inline";
@@ -27,6 +28,11 @@ const tokens = new Map<ItemId, string>();
 
 export function knownClientList(): ClientList | null {
   return syncEndpoint()?.token === listOf ? list : null;
+}
+
+/** Whether the item, or the one a mirror shows, is here only for its name and place above what this device reaches. */
+export function isOutside(id: ItemId): boolean {
+  return isOutsideReach(doc(), liveMirrorTarget(doc(), id) ?? id, thisDevice());
 }
 
 export function appAddress(): string {

@@ -3,6 +3,7 @@ import { bindCaptureTriggers } from "./captureTriggers";
 import { commitAndRender, doc } from "./app";
 import { escape, itemLabel } from "./inline";
 import { toast } from "./chrome";
+import { refusedAsReadOnly } from "./bookmarking";
 import { openPairingLink } from "./syncing";
 import { zoomTo } from "./navigation";
 import { Command } from "./keys";
@@ -178,21 +179,27 @@ function paint(): void {
 
 function captureAndStay(): void {
   const result = file();
+  if (!result) return;
   toast(`Captured to “${itemLabel(result.doc.items[result.target].text, 30)}”`, { label: "Go there", run: () => zoomTo(result.target) });
 }
 
 function captureAndOpen(): void {
   const result = file();
+  if (!result) return;
   zoomTo(result.id, { id: result.id, offset: result.doc.items[result.id].text.length });
 }
 
-function file(): Captured {
+/** Null when the change was refused; the dialog then stays open with what was typed. */
+function file(): Captured | null {
   const template = templates[chosen];
   const properties = Object.fromEntries([...askedInputs()].map((input) => [input.dataset.key!, linksById(input.value, picked)]));
   const result = capture(doc(), template, linksById(text.value.trim(), picked), properties, new Date());
-  dialog.close();
-  const lifted = { ...result, doc: liftWhatChanged(doc(), result.doc) };
+  if (refusedAsReadOnly([result.target], "children")) return null;
+  const before = doc();
+  const lifted = { ...result, doc: liftWhatChanged(before, result.doc) };
   commitAndRender(lifted.doc, null);
+  if (doc() === before) return null;
+  dialog.close();
   return lifted;
 }
 

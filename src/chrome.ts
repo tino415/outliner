@@ -16,7 +16,7 @@ import { bindColumnCells, toggleColumnView } from "./columns";
 import { refitColumns } from "./columnFit";
 import { goToTargetCommands, openCapture, openGoToTarget } from "./capturing";
 import { View, bindBoard, foldShows, foldsInsideShow, isCard, moveSideways, otherColumns, pageAbove, showPageAs, shownView } from "./board";
-import { bookmarkThisPage, openBookmarkList } from "./bookmarking";
+import { bookmarkThisPage, openBookmarkList, refusedAsReadOnly } from "./bookmarking";
 import { bindPropertyChips } from "./propertyPicker";
 import { bindAddMenu } from "./addMenu";
 import { bindQueryView, queryViewShown } from "./queryView";
@@ -51,6 +51,7 @@ export function bindChrome(): void {
   window.addEventListener("online", () => fillDiagrams(document.body));
 
   ui.addItem.addEventListener("click", () => {
+    if (refusedAsReadOnly([state.zoom], "children")) return;
     const created = insertShownChild(doc(), state.zoom, newChildIndex(doc(), state.zoom));
     commitAndRender(created.doc, { id: created.id, offset: 0 });
   });

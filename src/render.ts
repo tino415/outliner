@@ -6,7 +6,7 @@ import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemsOfItem } from "./checks";
-import { clientLineHtml } from "./clients";
+import { clientLineHtml, isOutside } from "./clients";
 import { problemInClientRow } from "./clientRules";
 import { refusalOfShortcutRow } from "./keyTree";
 import { isLogbookItem } from "./logbook";
@@ -100,6 +100,7 @@ function renderHead(): void {
   renderTitle(item);
   renderTitleState(item.id);
   ui.title.classList.toggle("empty", item.text === "");
+  ui.title.classList.toggle("outside", isOutside(item.id));
   ui.titleProps.dataset.id = item.id;
   ui.titleProps.innerHTML = typeFieldsHtml(item, typeOf(item)) + propertyChipsHtml(doc(), item, undefined, ownFormulaResults(item.id), problemsOfItem(doc(), item.id));
   const code = codeShownFor(item);
@@ -381,6 +382,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("checks", isChecksItem(item));
   li.classList.toggle("logbook", isLogbookItem(item));
   li.classList.toggle("settings-item", isSettingsItem(item));
+  li.classList.toggle("outside", isOutside(id));
   li.classList.toggle("check-bad", rowProblem !== "");
   li.classList.toggle("has-children", hasChildren);
   li.classList.toggle("folded", hasChildren && !expanded && !cut);

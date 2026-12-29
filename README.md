@@ -635,8 +635,12 @@ A client reaches the whole outline until its item says otherwise
 Insert the link with the link picker (`[[`). A link typed as a title does not
 count, and the line under the rule says so. A limited client also sees the names
 of the items above what it reaches, gets only the files its items link, and
-cannot manage clients. The app itself does not work as a limited client yet: such
-a device stops syncing and keeps its edits.
+cannot manage clients.
+
+The app works as a limited client too (doc/adr/0134). It shows the items above
+what it reaches in grey and does not let you change them. ⋯ → Sync… says what the
+device reaches. Connecting as a limited or read-only client replaces the outline
+on the device, so it asks for a second tap when the device holds items.
 
 The token from `.env.sync` is the shared token. It keeps working until you tap
 Retire in the line under Clients. Give every device an item first, and check
