@@ -1,4 +1,5 @@
 import { commitAndRender, doc } from "./app";
+import { refusedAsReadOnly } from "./bookmarking";
 import { toast } from "./chrome";
 import { escape } from "./inline";
 import { shortcutFor } from "./keys";
@@ -119,8 +120,9 @@ export function bindAnnotating(viewer: HTMLElement, itemId: ItemId, text: Annota
       toast("This file is no longer in the outline");
       return closeField();
     }
+    if (refusedAsReadOnly([itemId], "children")) return;
     const created = insertChild(doc(), itemId, newChildIndex(doc(), itemId), comment);
-    if (created.id !== itemId) commitAndRender(setFlags(created.doc, created.id, { properties: { type: "annotation", on: shown.passage } }), null);
+    commitAndRender(setFlags(created.doc, created.id, { properties: { type: "annotation", on: shown.passage } }), null);
     closeField();
   };
 

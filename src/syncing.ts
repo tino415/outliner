@@ -1,10 +1,10 @@
-import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, makePublic, newItem, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
+import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, isKeptHeading, makePublic, newItem, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
 import { Clock, MOST_AHEAD_MS, newDeviceId, timeOf } from "./sync/clock";
 import { Endpoint, SyncError, exchange, isOlderThanOutline, newToken, pair, thisClient } from "./sync/client";
-import { BAD_CLOCK, MANAGES_CLIENTS, MAX_TEXT, OUTSIDE_REACH, READS_ONLY, ThisClient, isPropertyField, isRestricted, readPairingCode } from "./sync/protocol";
+import { BAD_CLOCK, MAX_TEXT, READS_ONLY, SyncResponse, ThisClient, isPropertyField, isRestricted, readPairingCode } from "./sync/protocol";
 import { Change, Field, Replica, allChanges, diff, materialize, merge } from "./sync/replica";
 import { $, addToEveryStep, commitAndRender, doc, onChangeHere, state } from "./app";
-import { mayNotChangeClients, deviceName, holdsPairingLink, noticeOfRefusal, onlyNewClients, readPairingLink, withClients } from "./clientRules";
+import { deviceName, holdsPairingLink, noticeOfRefusal, onlyNewClients, readPairingLink, refusalToWrite, rightsInWords, rightsOf, withClients } from "./clientRules";
 import { appAddress, bindClientLines, refreshClientsOnScreen } from "./clients";
 import { caretNow } from "./editing";
 import { zoomFromHash, zoomTo } from "./navigation";
@@ -15,6 +15,8 @@ import { uploadPendingFiles } from "./deviceFiles";
 import { askForFileSizesAgain, learnedNewFileSizes } from "./fileSizes";
 import { tellGoneFiles } from "./goneFiles";
 import { isFileItem } from "./nodeTypes";
+import { plainText } from "./inline";
+import { leaveOnlyWhatIsReached } from "./sync/limitedAnswer";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
 import { loaded } from "./loaded";
@@ -47,11 +49,13 @@ interface Saved extends Endpoint {
   schema?: number;
   /** Who the server last said this device is; it manages clients until the server says otherwise (doc/adr/0129). */
   client?: ThisClient;
+  /** Set while the replica is all a limited client reaches and not the whole outline (doc/adr/0134). */
+  limited?: true;
   /** The row this device added for itself, before it had a token of its own. */
   ownRow?: ItemId;
 }
 
-type Status = "off" | "synced" | "pending" | "offline" | "slow" | "refused" | "rejected" | "outdated" | "restricted";
+type Status = "off" | "synced" | "pending" | "offline" | "slow" | "refused" | "rejected" | "outdated";
 
 const TAB = newDeviceId();
 
@@ -95,9 +99,20 @@ export function syncEndpoint(): Endpoint | null {
   return saved && { server: saved.server, token: saved.token };
 }
 
-/** Where files go from this device, which sends nothing while its row limits it. */
+/** Where files go from this device; one that only reads sends none. */
 export function uploadEndpoint(): Endpoint | null {
-  return isRestricted(saved?.client) ? null : syncEndpoint();
+  return saved?.client?.access === "read" ? null : syncEndpoint();
+}
+
+/** Whether the server holds the item as deleted, or is being told so. */
+export function isGoneOnServer(item: ItemId): boolean {
+  const isDeletion = (change: Change) => change.item === item && change.field === "deleted";
+  return saved?.replica[item]?.deleted?.value === true && (beingSent.some(isDeletion) || !isUnsent(saved, item));
+}
+
+/** The server takes no deleted item back from a limited client, so what was one here comes back under another id. */
+export function mayTakeIdAgain(item: ItemId): boolean {
+  return saved?.client?.reach === undefined || !isGoneOnServer(item);
 }
 
 export function thisDevice(): ThisClient | undefined {
@@ -117,9 +132,12 @@ export function startSync(): void {
     if (!saved || !clock) return;
     const changes = diff(withoutKeptAbouts(before), withoutKeptAbouts(after), saved.replica, () => clock!.tick());
     if (changes.length === 0) return;
-    merge(saved.replica, changes);
-    saved.pending = latestPerField([...saved.pending, ...changes]);
+    const isTaken = ({ item }: Change) => refusalToWrite(after.items[item] ? after : before, item, saved!.client) === null;
+    const taken = changes.filter(isTaken);
+    merge(saved.replica, changes.filter((change) => isTaken(change) || change.field === "collapsed"));
     write();
+    if (taken.length === 0) return;
+    saved.pending = latestPerField([...saved.pending, ...taken]);
     setStatus(statusWhileQueued());
     window.clearTimeout(pushTimer);
     pushTimer = window.setTimeout(syncNow, PUSH_DELAY_MS);
@@ -180,7 +198,6 @@ export function syncNow(): Promise<void> {
 let quietUntil = 0;
 
 function statusWhileQueued(): Status {
-  if (isRestricted(saved?.client)) return "restricted";
   return Date.now() < quietUntil ? "slow" : "pending";
 }
 
@@ -199,26 +216,24 @@ export async function sentToServer(item: ItemId): Promise<void> {
   if (unsent()) throw new Error("The server has not taken this item yet; try again once this device is synced");
 }
 
+let beingSent: Change[] = [];
+
 async function roundTrip(): Promise<void> {
   const current = saved!;
   try {
-    if (!(await maySync(current)) || saved !== current) return;
     const taken = current.pending.filter(fitsOnServer);
     const outgoing = await sealOutgoing(taken, current.replica, keys(), () => clock!.tick(), knownPrivate(current));
     rememberPrivate(current, outgoing.sealed);
     const sent = outgoing.changes.filter(fitsOnServer);
-    const response = await exchange(current, { since: current.seq, changes: sent });
+    beingSent = sent;
+    const { answer, client } = await askServer(current, sent).finally(() => (beingSent = []));
     if (saved !== current) return;
-    if (response.limited) return await stopSyncing(current);
     const sealedTooLong = sent.length < outgoing.changes.length;
     const done = taken.filter((change) => (sealedTooLong ? sent.includes(change) : !outgoing.held.includes(change)));
     current.pending = current.pending.filter((change) => !done.some((each) => sameChange(each, change)));
-    for (const change of response.changes) clock!.observe(change.clock);
-    const merged = await mergeIncoming(current.replica, response.changes, keys(), knownPrivate(current));
-    afterMerging(current, merged);
-    current.seq = Math.max(current.seq, response.seq);
+    const { merged, isNewHere } = await take(current, answer, client);
     write();
-    if (merged.accepted.length > 0) showRemoteChanges();
+    if (isNewHere) showRemoteChanges();
     publishStranded(merged.stranded);
     migrateIfBehind(current);
     firstRoundDone = true;
@@ -235,24 +250,61 @@ async function roundTrip(): Promise<void> {
     } else if (!(error instanceof SyncError) || error.status === undefined) setStatus("offline");
     else if (error.status === 401) setStatus("refused");
     else if (error.retryAfter !== undefined) stayQuiet(error.retryAfter);
-    else if (error.reason === OUTSIDE_REACH || error.reason === READS_ONLY) await stopSyncing(current);
     else if (error.reason.endsWith(BAD_CLOCK) && broughtClocksBack(current)) again = true;
     else if (!(await tookServersValues(current, error))) setStatus("rejected", error.message);
   }
 }
 
-/** This build shows the whole outline and writes to it, so a device whose row limits it asks only whether it still does. */
-async function maySync(current: Saved): Promise<boolean> {
-  if (!isRestricted(current.client)) return true;
-  const client = await thisClient(current);
-  if (client && saved === current) knowThisDeviceAs(current, client);
-  return !isRestricted(current.client);
+interface Answered {
+  answer: SyncResponse;
+  /** Who the server says this device is, asked when its rights may have changed; null when it was not asked. */
+  client: ThisClient | null;
 }
 
-async function stopSyncing(current: Saved): Promise<void> {
-  setStatus("restricted");
-  const client = await thisClient(current).catch(() => null);
-  if (client && saved === current) knowThisDeviceAs(current, client);
+/** A device asks for all there is while what it holds and what its row lets it reach are not of one kind, limited or whole. */
+async function askServer(current: Saved, changes: Change[]): Promise<Answered> {
+  const isLimitNew = current.client?.reach !== undefined && !current.limited;
+  const newer = await exchange(current, { since: isLimitNew ? 0 : current.seq, changes });
+  const isLimitGone = current.limited && !newer.limited && newer.changes.length > 0;
+  const answer = isLimitGone ? await exchange(current, { since: 0, changes: [] }) : newer;
+  return { answer, client: answer.limited || isLimitGone || isLimitNew ? await thisClient(current) : null };
+}
+
+interface Taken {
+  merged: Merged;
+  /** Whether the outline or what this device may do in it differs from what is on screen. */
+  isNewHere: boolean;
+}
+
+/** Merges an answer; a limited one is all this device holds from then on. One older than what another tab stored since tells nothing new. */
+async function take(current: Saved, answer: SyncResponse, client: ThisClient | null): Promise<Taken> {
+  const isOld = () => answer.limited === true && answer.seq < current.seq;
+  const wasOld = isOld();
+  const changes = wasOld ? [] : answer.changes;
+  for (const change of changes) clock!.observe(change.clock);
+  const merged = await mergeIncoming(current.replica, changes, keys(), knownPrivate(current));
+  const hasOtherRights = client !== null && takeRights(current, client);
+  afterMerging(current, merged);
+  const tookSomething = answer.limited === true && !isOld() && leaveOnlyReached(current, answer.changes);
+  if (answer.limited) current.limited = true;
+  else if (answer.changes.length > 0) delete current.limited;
+  if (isOld() && !wasOld) askForAllAgain(current);
+  else current.seq = Math.max(current.seq, answer.seq);
+  return { merged, isNewHere: hasOtherRights || tookSomething || merged.accepted.length > 0 };
+}
+
+/** Another tab stored a later answer while this one was opened, so this one may have brought back what the later one lacks. */
+function askForAllAgain(state: Saved): void {
+  state.seq = 0;
+  again = true;
+}
+
+/** Takes what an answer to a limited client lacks off this device; returns whether anything on it went. */
+function leaveOnlyReached(state: Saved, answer: Change[]): boolean {
+  const { pending, tookSomething } = leaveOnlyWhatIsReached(state.replica, state.pending, answer, state.client?.reach?.only ?? "everything");
+  state.pending = pending;
+  state.privateItems = state.privateItems?.filter((item) => state.replica[item]);
+  return tookSomething;
 }
 
 /** Edits queued while this device's clock ran ahead get new stamps once it is right; false when none is too far ahead. */
@@ -269,25 +321,35 @@ function broughtClocksBack(state: Saved): boolean {
   return true;
 }
 
-/** A refusal that names items gives them up here: the server's values come back, and the rest of the queue goes on. */
-async function tookServersValues(state: Saved, { items = [], reason }: SyncError): Promise<boolean> {
-  const refused = (item: ItemId) => items.some((each) => item === each || item.startsWith(`${each}~`));
-  if (!state.pending.some((change) => refused(change.item))) return false;
-  const all = await exchange(state, { since: 0, changes: [] }).catch(() => null);
-  if (saved !== state) return true;
-  if (!all || all.limited) return false;
-  state.pending = state.pending.filter((change) => !refused(change.item));
-  state.privateItems = state.privateItems?.filter((item) => !refused(item));
-  for (const item of Object.keys(state.replica)) if (refused(item)) delete state.replica[item];
-  for (const change of all.changes) clock!.observe(change.clock);
-  afterMerging(state, await mergeIncoming(state.replica, all.changes, keys(), knownPrivate(state)));
-  state.seq = Math.max(state.seq, all.seq);
+/** A refusal gives up here what it names, or all that is queued when this device only reads: the server's values come back, and the rest of the queue goes on. */
+async function tookServersValues(current: Saved, { items = [], reason }: SyncError): Promise<boolean> {
+  const isNamed = (item: ItemId) => items.some((each) => item === each || item.startsWith(`${each}~`));
+  const isGivenUp = (item: ItemId) => (reason === READS_ONLY ? isUnsent(current, item) : isNamed(item) || (isDeletedUnsent(current, item) && placesAbove(current.replica, item).some(isNamed)));
+  if (!current.pending.some((change) => isGivenUp(change.item))) return false;
+  const [all, client] = await Promise.all([exchange(current, { since: 0, changes: [] }), thisClient(current)]).catch(() => [null, null]);
+  if (saved !== current) return true;
+  if (!all) return false;
+  const givenUp = new Set([...Object.keys(current.replica), ...current.pending.map((change) => change.item)].filter(isGivenUp));
+  current.pending = current.pending.filter((change) => !givenUp.has(change.item));
+  current.privateItems = current.privateItems?.filter((item) => !givenUp.has(item));
+  for (const item of givenUp) delete current.replica[item];
+  await take(current, all, client);
   write();
   showRemoteChanges();
   toast(noticeOfRefusal(reason));
-  if (reason === MANAGES_CLIENTS) askedWhoFor = null;
   again = true;
   return true;
+}
+
+/** With an item whose deletion is refused stays what was deleted under it. */
+function isDeletedUnsent(state: Saved, item: ItemId): boolean {
+  return state.pending.some((change) => change.item === item && change.field === "deleted" && change.value === true);
+}
+
+function placesAbove(replica: Replica, item: ItemId): ItemId[] {
+  const above: ItemId[] = [];
+  for (let parent = replica[item]?.parent?.value; typeof parent === "string" && !above.includes(parent); parent = replica[parent]?.parent?.value) above.push(parent);
+  return above;
 }
 
 /** Whether the server holds the item as it is here, a file, and so takes its bytes. */
@@ -306,7 +368,7 @@ async function settleFiles(current: Saved): Promise<void> {
   if (await uploadPendingFiles()) askForFileSizesAgain();
   if (saved !== current) return;
   await showFileSizes(current).catch(() => undefined);
-  await tellGoneFiles(current, current.replica, (item) => isUnsent(current, item)).catch((error) => console.warn("files of deleted items", error));
+  if (!isRestricted(current.client)) await tellGoneFiles(current, current.replica, (item) => isUnsent(current, item)).catch((error) => console.warn("files of deleted items", error));
 }
 
 async function showFileSizes(endpoint: Endpoint): Promise<void> {
@@ -363,11 +425,12 @@ function afterMerging(state: Saved, merged: Merged): void {
 
 /** Items this device made public that came back with items inside from a device that did not know yet. */
 function publishStranded(items: string[]): void {
-  for (const item of items) if (doc().items[item]) commitAndRender(makePublic(doc(), item), caretNow());
+  for (const item of items) if (doc().items[item] && refusalToWrite(doc(), item, thisDevice()) === null) commitAndRender(makePublic(doc(), item, mayTakeIdAgain), caretNow());
 }
 
 /** Puts private items back in the queue so the next round seals what this device has merged into them. */
-function queueReseal(state: Saved, roots: string[]): void {
+function queueReseal(state: Saved, opened: string[]): void {
+  const roots = opened.filter((root) => refusalToWrite(doc(), root, state.client) === null);
   for (const root of roots) {
     const note = state.replica[root]?.note;
     if (note) state.pending = latestPerField([...state.pending, { item: root, field: "note", value: note.value, clock: note.clock }]);
@@ -434,7 +497,7 @@ async function followOtherTab(): Promise<void> {
     takeOver(stored);
     showRemoteChanges();
     showQueueStatus();
-  } else if (absorbOtherTabs(stored).length > 0) {
+  } else if (absorbOtherTabs(stored)) {
     showRemoteChanges();
   }
 }
@@ -448,15 +511,27 @@ function takeOver(stored: Saved): void {
   clock = clockFor(stored);
 }
 
-/** Merges in what other tabs stored since this tab last read it; returns the field changes that won here. */
-function absorbOtherTabs(stored: Saved | null): Change[] {
-  if (!saved || !stored || stored.server !== saved.server) return [];
-  const theirs = allChanges(stored.replica);
+/** Merges in what other tabs stored since this tab last read it; returns whether anything is new here. Of a limited outline the later answer says what is held. */
+function absorbOtherTabs(stored: Saved | null): boolean {
+  if (!saved || !stored || stored.server !== saved.server) return false;
+  const [mine, theirs] = [allChanges(saved.replica), allChanges(stored.replica)];
   for (const change of theirs) clock!.observe(change.clock);
   takeTokenOf(saved, stored);
+  const isStoredLater = stored.seq > saved.seq || (stored.seq === saved.seq && (stored.limited === true || !saved.limited));
+  const latest = isStoredLater ? { held: theirs, limited: stored.limited, client: stored.client } : { held: mine, limited: saved.limited, client: saved.client };
+  const isTradedSince = hasOwnToken(saved) && !hasOwnToken(stored);
+  const hasOtherRights = latest.client !== undefined && !isTradedSince && takeRights(saved, latest.client);
+  if (hasOtherRights) askedWhoFor = null;
   saved.pending = latestPerField([...saved.pending, ...stored.pending]);
   saved.seq = Math.max(saved.seq, stored.seq);
-  return merge(saved.replica, theirs);
+  const accepted = merge(saved.replica, theirs);
+  if (!latest.limited) {
+    delete saved.limited;
+    return hasOtherRights || accepted.length > 0;
+  }
+  saved.limited = true;
+  const tookSomething = leaveOnlyReached(saved, latest.held);
+  return hasOtherRights || tookSomething || accepted.some((change) => saved!.replica[change.item]?.[change.field]?.clock === change.clock);
 }
 
 // ---- who this device is to the server (doc/adr/0129) --------------------------------------------
@@ -471,9 +546,10 @@ async function askWhoThisIs(current: Saved, accepted: Change[] = []): Promise<vo
   const triesForOwnToken = current.client?.id === SHARED && Date.now() >= nextTryForOwnToken;
   if (askedWhoFor === current.token && !triesForOwnToken && !accepted.some((change) => change.item === current.client?.id)) return;
   askedWhoFor = current.token;
+  const whenAsked = rightsTaken;
   const client = await thisClient(current).catch(() => undefined);
   if (client === undefined) askedWhoFor = null;
-  if (!client || saved !== current) return;
+  if (!client || saved !== current || rightsTaken !== whenAsked) return;
   knowThisDeviceAs(current, client);
   if (client.id === SHARED && Date.now() >= nextTryForOwnToken) {
     nextTryForOwnToken = Date.now() + OWN_TOKEN_RETRY_MS;
@@ -482,13 +558,22 @@ async function askWhoThisIs(current: Saved, accepted: Change[] = []): Promise<vo
 }
 
 function knowThisDeviceAs(current: Saved, client: ThisClient): void {
-  const before = current.client;
-  if (isRestricted(client)) setStatus("restricted");
-  if (before && JSON.stringify(before) === JSON.stringify(client)) return;
-  current.client = client;
+  if (JSON.stringify(current.client) === JSON.stringify(client)) return;
+  takeRights(current, client);
   write();
-  if (mayNotChangeClients(before) !== mayNotChangeClients(client)) state.history.reset(doc());
+  setStatus(status, statusDetail);
   render(caretNow());
+}
+
+let rightsTaken = 0;
+
+/** Undo starts over when this device may do more or less than before, so that no step crosses the change; returns whether it did. */
+function takeRights(current: Saved, client: ThisClient): boolean {
+  rightsTaken++;
+  const isOther = rightsOf(current.client) !== rightsOf(client);
+  current.client = client;
+  if (isOther) state.history.reset(doc());
+  return isOther;
 }
 
 function inOneTab(run: () => Promise<void>): Promise<void> {
@@ -497,7 +582,7 @@ function inOneTab(run: () => Promise<void>): Promise<void> {
 
 /** A device on the shared token adds a row for itself and trades the shared token for the row's. */
 async function getOwnToken(current: Saved): Promise<void> {
-  if (absorbOtherTabs(await loadSaved()).length > 0) showRemoteChanges();
+  if (absorbOtherTabs(await loadSaved())) showRemoteChanges();
   if (saved !== current || hasOwnToken(current)) return;
   current.ownRow = doc().items[current.ownRow ?? ""]?.parent === CLIENTS ? current.ownRow : addOwnRow();
   write();
@@ -532,27 +617,30 @@ function takeTokenOf(mine: Saved, theirs: Saved): void {
 
 // ---- connecting -------------------------------------------------------------------------
 
-type Connected = { outcome: "uploaded" } | { outcome: "joined"; replaced: Doc };
+type Connected = { outcome: "uploaded" } | { outcome: "joined"; replaced: Doc } | { outcome: "showing"; client: ThisClient } | { outcome: "would replace"; client: ThisClient };
 
 /**
  * Joins this device to a server. If the server already holds an outline, this
  * device switches to it and hands back the outline it replaced; otherwise this
- * device's outline is uploaded.
+ * device's outline is uploaded. A client that is limited or only reads always
+ * switches, and `mayReplace` says that this device's own items may go.
  */
-async function connect(endpoint: Endpoint): Promise<Connected> {
+async function connect(endpoint: Endpoint, mayReplace: boolean): Promise<Connected> {
   quietUntil = 0;
   askedWhoFor = null;
   nextTryForOwnToken = 0;
   const response = await exchange(endpoint, { since: 0, changes: [] });
-  const client = await thisClient(endpoint).catch(() => null);
-  if (response.limited || isRestricted(client ?? undefined)) throw new Error(STATUS_TEXT.restricted);
-  const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA };
+  const client = await thisClient(endpoint);
+  if (response.limited && !client) throw new Error("The server did not say what this device reaches; try again");
+  const restricted = client && isRestricted(client) ? client : null;
+  if (restricted && !mayReplace && holdsItemsOfItsOwn(doc())) return { outcome: "would replace", client: restricted };
+  const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA, ...(client ? { client } : {}), ...(response.limited ? { limited: true } : {}) };
   const newClock = clockFor(fresh);
   for (const change of response.changes) newClock.observe(change.clock);
   afterMerging(fresh, await mergeIncoming(fresh.replica, response.changes, keys()));
   const serverHasOutline = materialize(fresh.replica).items[ROOT].children.some((child) => child !== SETTINGS_ITEM && child !== BOOKMARKS);
   const mine = doc();
-  if (!serverHasOutline) {
+  if (!serverHasOutline && !restricted) {
     const upload = diff(emptyDoc(), withoutKeptAbouts(mine), fresh.replica, () => newClock.tick());
     merge(fresh.replica, upload);
     fresh.pending = upload;
@@ -561,9 +649,14 @@ async function connect(endpoint: Endpoint): Promise<Connected> {
   clock = newClock;
   pairedHere = fresh;
   write();
-  if (serverHasOutline) showRemoteChanges();
+  if (serverHasOutline || restricted) showRemoteChanges();
   await syncNow();
+  if (restricted) return { outcome: "showing", client: restricted };
   return serverHasOutline ? { outcome: "joined", replaced: mine } : { outcome: "uploaded" };
+}
+
+function holdsItemsOfItsOwn(shown: Doc): boolean {
+  return Object.keys(withoutKeptAbouts(shown).items).some((id) => id !== ROOT && !isKeptHeading(id));
 }
 
 /** A pairing code is traded once, so the token it gives stays in the field in case connecting fails after that. */
@@ -649,7 +742,7 @@ function forgetCopies(): void {
 
 /** Another tab may have written since this one last looked; its changes are merged in before this tab's state replaces it, and a pairing it made replaces this tab's. */
 async function storeSaved(): Promise<void> {
-  let fromTabs: Change[] = [];
+  let isNewFromTabs = false;
   let tookOver = false;
   let nowStored: Saved | null = null;
   await updateStored("sync", (stored) => {
@@ -659,7 +752,7 @@ async function storeSaved(): Promise<void> {
       tookOver = true;
       takeOver(withUnsentOf(saved, other));
     } else if (other && other.writeId !== knownWriteId) {
-      fromTabs = absorbOtherTabs(other);
+      isNewFromTabs = absorbOtherTabs(other);
     }
     knownWriteId = newDeviceId();
     saved.writeId = knownWriteId;
@@ -667,12 +760,12 @@ async function storeSaved(): Promise<void> {
   });
   if (nowStored === pairedHere) pairedHere = null;
   announceStored("sync");
-  if (tookOver || fromTabs.length > 0) showRemoteChanges();
+  if (tookOver || isNewFromTabs) showRemoteChanges();
   if (tookOver) showQueueStatus();
 }
 
 function withUnsentOf(mine: Saved, other: Saved): Saved {
-  if (other.server !== mine.server) return other;
+  if (other.server !== mine.server || isRestricted(other.client)) return other;
   queueCopied(other, mine.pending);
   rememberPrivate(other, mine.privateItems ?? []);
   return other;
@@ -690,7 +783,6 @@ const STATUS_TEXT: Record<Status, string> = {
   slow: SLOW_TEXT,
   refused: "The server refused this device's token. Pair it again with a code from a connected device.",
   rejected: "The server rejected some changes; they are kept here",
-  restricted: "This version of the app needs a client that reaches everything and writes",
   outdated: "This app is older than the outline. Reload it to sync again; edits made here are kept and sent then.",
 };
 
@@ -700,10 +792,27 @@ function setStatus(next: Status, detail = ""): void {
   const dot = $("sync-status");
   dot.hidden = next === "off";
   dot.dataset.status = next;
-  dot.title = lastSynced && next === "synced" ? `Synced at ${lastSynced.toLocaleTimeString()}` : detail || STATUS_TEXT[next];
-  $("sync-state").textContent = dot.title;
+  dot.title = lastSynced && next === "synced" ? syncedAt(lastSynced) : detail || STATUS_TEXT[next];
+  $("sync-state").textContent = replaceQuestion ?? dot.title;
   $("sync-dialog").dataset.connected = String(next !== "off");
   $("storage-info").textContent = saved ? `Synced with ${saved.server}` : "Stored only in this browser";
+}
+
+/** Stands in the dialog until it is answered, whatever the status does meanwhile. */
+let replaceQuestion: string | null = null;
+
+function syncedAt(time: Date): string {
+  const at = `Synced at ${time.toLocaleTimeString()}`;
+  const client = saved?.client;
+  return client && client.id !== SHARED ? `${at} as ${nameOf(client)}. ${rightsInWords(client, titleOf)}` : at;
+}
+
+function nameOf({ name }: ThisClient): string {
+  return plainText(name) || "Untitled";
+}
+
+function titleOf(id: ItemId): string {
+  return plainText(doc().items[id]?.text ?? "") || "Untitled";
 }
 
 /** Fills the dialog from a link that holds a pairing code; nothing connects without a tap, and a dialog closed without one forgets the link. */
@@ -751,12 +860,27 @@ function bindSyncDialog(): void {
   const server = $<HTMLInputElement>("sync-server");
   const token = $<HTMLInputElement>("sync-token");
   const hint = $("sync-hint").textContent;
+  const button = form.querySelector<HTMLButtonElement>("[type=submit]")!;
+  /** Asked about and not connected; its pairing code is spent, so the token stays here until it is used. */
+  let waiting: Endpoint | null = null;
+
+  const askToReplace = (endpoint: Endpoint, client: ThisClient): void => {
+    waiting = endpoint;
+    replaceQuestion = `This device's outline will be replaced by what ${nameOf(client)} reaches.`;
+    button.textContent = "Replace and connect";
+    setStatus(status, statusDetail);
+  };
+
+  const forgetQuestion = (): void => {
+    replaceQuestion = null;
+    button.textContent = "Connect";
+  };
 
   document.addEventListener("click", (event) => {
     if (!(event.target as Element).closest('[data-action="sync"], #sync-status')) return;
     $("menu").hidePopover();
-    server.value = saved?.server ?? server.value;
-    token.value = saved?.token ?? "";
+    server.value = (waiting ?? saved)?.server ?? server.value;
+    token.value = (waiting ?? saved)?.token ?? "";
     $("sync-hint").textContent = hint;
     setStatus(status, statusDetail);
     dialog.showModal();
@@ -764,14 +888,18 @@ function bindSyncDialog(): void {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = form.querySelector<HTMLButtonElement>("[type=submit]")!;
     button.disabled = true;
     $("sync-state").textContent = "Connecting…";
     try {
       token.value = await tokenFrom(server.value.trim(), token.value.trim());
-      const connected = await connect({ server: server.value.trim(), token: token.value });
+      const endpoint = { server: server.value.trim(), token: token.value };
+      const isAgreedTo = replaceQuestion !== null && JSON.stringify(waiting) === JSON.stringify(endpoint);
+      const connected = await connect(endpoint, isAgreedTo);
+      if (connected.outcome === "would replace") return askToReplace(endpoint, connected.client);
+      waiting = null;
       dialog.close();
       if (connected.outcome === "uploaded") toast("Connected: this outline is now synced");
+      else if (connected.outcome === "showing") toast(`Connected: showing what ${nameOf(connected.client)} reaches`);
       else if (connected.replaced.items[ROOT].children.length === 0) toast("Connected: showing the outline from the server");
       else toast("Connected: showing the outline from the server", { label: "Add mine back", run: () => addBack(connected.replaced) });
     } catch (error) {
@@ -788,5 +916,8 @@ function bindSyncDialog(): void {
     toast("Sync is off; the outline stays on this device");
   });
   $("sync-close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", forgetPairingLink);
+  dialog.addEventListener("close", () => {
+    forgetQuestion();
+    forgetPairingLink();
+  });
 }

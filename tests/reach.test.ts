@@ -156,7 +156,32 @@ describe("what a limited client is sent", () => {
     expect(await itemsReceived(token)).toEqual([]);
   });
 
-  it("is all it reaches once anything changed, and nothing while nothing did", async () => {
+  it("is nothing after a text change outside its reach", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const { seq } = await received(token);
+    await send(SHARED, change("diary", "text", "Journal"), change("projects", "note", "secret"));
+    expect(await received(token, seq)).toEqual({ seq: seq + 2, changes: [], schema: SCHEMA });
+  });
+
+  it("is all it reaches after a change to an item in it, to a name above it, to a place or a deletion anywhere and to its own row", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const row = change("agents", "text", "Bots");
+    const rule = change(`rule-${rules}`, "note", "why");
+    for (const told of [change("rose", "note", "red"), change("projects", "text", "Work"), change("hotel", "parent", "trip"), change("diary", "deleted", true), row, rule]) {
+      const { seq } = await received(token);
+      await send(SHARED, { ...told, clock: stampAt(++time) });
+      const after = await received(token, seq);
+      expect(after.limited, told.item).toBe(true);
+      expect([...new Set(after.changes.map((each) => each.item))].sort()).toEqual(["garden", "projects", "rose"]);
+    }
+  });
+
+  it("is all it reaches when it asks from the start, also when that is nothing", async () => {
+    const token = await clientWith({ rules: ["Only:"] });
+    expect(await received(token, 0)).toMatchObject({ changes: [], limited: true });
+  });
+
+  it("is all it reaches once an item came in, and nothing while nothing did", async () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
     const { seq } = await received(token);
     expect(await received(token, seq)).toEqual({ seq, changes: [], schema: SCHEMA });

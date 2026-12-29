@@ -256,6 +256,11 @@ export function isAboutItem(id: ItemId): boolean {
   return aboutOwner(id) !== undefined;
 }
 
+/** Help and the lines that explain a kept item: on no server, and no place for an item of the outline. */
+export function isMadeByTheApp(id: ItemId): boolean {
+  return id === HELP || isAboutItem(id);
+}
+
 export function isKeptHeading(id: ItemId): boolean {
   return keptItem(id) !== undefined;
 }
@@ -265,7 +270,7 @@ function isAboutHeading(id: ItemId): boolean {
 }
 
 function isFixedInPlace(id: ItemId): boolean {
-  return id === HELP || isAboutItem(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
+  return isMadeByTheApp(id) || (isKeptHeading(id) && keptItem(id)!.parent !== ROOT);
 }
 
 /** Why the item is read-only on this device though its outline would let it change, or null. */
@@ -278,7 +283,7 @@ export function setReadOnlyHere(rule: ReadOnlyHere): void {
 }
 
 export function isReadOnly(id: ItemId, part: Part): boolean {
-  if (id === HELP || isAboutItem(id) || readOnlyHere(id)) return true;
+  if (isMadeByTheApp(id) || readOnlyHere(id)) return true;
   if (isDefaultShortcutRow(id)) return part === "title" || (part === "note" && hasDefaultShortcutNote(id));
   return isKeptHeading(id) && (part === "title" || part === "note" || part === "completed");
 }
@@ -725,7 +730,7 @@ export function privateRootAbove(doc: Doc, id: ItemId): ItemId | null {
  * that starts with that item's id and "~", for one just made private or
  * moved in; elsewhere a public one, for one moved out. Links follow.
  */
-export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemId> } {
+export function withPrivateIds(doc: Doc, isFree = always): { doc: Doc; renamed: Map<ItemId, ItemId> } {
   const renamed = new Map<ItemId, ItemId>();
   const visit = (id: ItemId, root: ItemId | null) => {
     const rootHere = isPrivateRoot(doc.items, id) ? id : root;
@@ -733,7 +738,7 @@ export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemI
       if (isAboutItem(child)) continue;
       const keepsItsId = isKeptHeading(child) || isDefaultShortcutRow(child);
       if (!keepsItsId && rootHere && !child.startsWith(`${rootHere}~`)) renamed.set(child, `${rootHere}~${child}`);
-      else if (!keepsItsId && !rootHere && child.includes("~")) renamed.set(child, publicIdFor(doc, child));
+      else if (!keepsItsId && !rootHere && child.includes("~")) renamed.set(child, publicIdFor(doc, child, isFree));
       visit(child, rootHere);
     }
   };
@@ -741,13 +746,17 @@ export function withPrivateIds(doc: Doc): { doc: Doc; renamed: Map<ItemId, ItemI
   return { doc: renameItems(doc, renamed), renamed };
 }
 
+/** Whether an item may take an id that is in no outline here, which another item had. */
+type IsFree = (id: ItemId) => boolean;
+const always: IsFree = () => true;
+
 /** The item public again: its `private` property gone and everything under it with public ids. */
-export function makePublic(doc: Doc, id: ItemId): Doc {
+export function makePublic(doc: Doc, id: ItemId, isFree = always): Doc {
   const withoutLine = setItemProperty(doc, id, "private", "");
   const renamed = new Map<ItemId, ItemId>();
   const visit = (parent: ItemId) => {
     for (const child of withoutLine.items[parent].children) {
-      if (child.startsWith(`${id}~`)) renamed.set(child, publicIdFor(withoutLine, child));
+      if (child.startsWith(`${id}~`)) renamed.set(child, publicIdFor(withoutLine, child, isFree));
       visit(child);
     }
   };
@@ -756,9 +765,9 @@ export function makePublic(doc: Doc, id: ItemId): Doc {
 }
 
 /** The id an item had before it was made private, or a fresh one if that is taken. */
-function publicIdFor(doc: Doc, id: ItemId): ItemId {
+function publicIdFor(doc: Doc, id: ItemId, isFree: IsFree): ItemId {
   const original = id.slice(id.lastIndexOf("~") + 1);
-  return doc.items[original] ? newId() : original;
+  return doc.items[original] || !isFree(original) ? newId() : original;
 }
 
 function renameItems(doc: Doc, renamed: Map<ItemId, ItemId>): Doc {
@@ -1163,7 +1172,7 @@ export function split(
 
 export function indent(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
   const newParent = previousShownSibling(doc, id, filter);
-  if (!newParent || isKept(id) || isReadOnly(newParent, "children")) return doc;
+  if (!newParent || isKept(id) || isMadeByTheApp(newParent)) return doc;
   return edit(doc, (d) => {
     d.detach(id);
     d.write(newParent).collapsed = false;
@@ -1199,7 +1208,7 @@ export function moveDown(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
 /** Move `id` so it sits at `index` among `parent`'s current children. */
 export function moveTo(doc: Doc, id: ItemId, parent: ItemId, index: number): Doc {
   if (id === parent || isDescendant(doc, parent, id)) return doc;
-  if (movesKeptOut(id, parent) || isAboutItem(id) || isReadOnly(parent, "children")) return doc;
+  if (movesKeptOut(id, parent) || isAboutItem(id) || isMadeByTheApp(parent)) return doc;
   if (doc.items[id].parent === parent && keepsRowsInOrder(doc, parent)) return doc;
   return edit(doc, (d) => {
     const oldParent = d.read(id).parent!;

@@ -6,7 +6,6 @@ import { RunningServer, startSyncServer } from "./sync-server";
 const READ_ONLY = "Only a client that manages clients changes Clients";
 const LAST_STAYS = "The last client that manages clients stays";
 const NOT_PRIVATE = "Settings and Clients cannot be private; the sync server reads them";
-const RESTRICTED = "This version of the app needs a client that reaches everything and writes";
 const SLOW = "The server asked this device to slow down; changes are kept here";
 const OWN_ROW = /^\w+ on \w+$/;
 
@@ -139,44 +138,6 @@ test.describe("clients", { tag: "@phone" }, () => {
     await changeClient((await itemReading(one, "Agents")).id, "prop:manages", "yes");
     await pullNow(one);
     await expect(reason(one, "Agents")).toHaveText("A client that manages clients reaches everything; take manages or the limit away");
-  });
-
-  test("a device whose client is limited stops syncing, keeps its edits and goes on once the limit is lifted", async ({ browser }) => {
-    const one = await managingDevice(browser);
-    const two = await pairedDevice(browser, one);
-    const tablet = (await storedValue(two, "sync")).client.id;
-    for (const [field, value, limit, before] of [["prop:access", "read", "reads only", "garden"], ["rule", "Only: [[id:nowhere][it]]", "reaches nothing", "garden, prop:access"]]) {
-      await changeClient(tablet, field, value);
-      await pullNow(one);
-      await expect(line(one, "Tablet")).toHaveText(`Used just now · ${limit}Pair again`);
-      await pullNow(two);
-      await expectRestricted(two);
-      await clickEnd(two, before);
-      await two.keyboard.type(`, ${field}`);
-      await pullNow(two);
-      await expectRestricted(two);
-      expect((await storedValue(two, "sync")).pending).not.toEqual([]);
-
-      await changeClient(tablet, field, null);
-      await pullNow(two);
-      await synced(two);
-      await expect.poll(async () => (await storedValue(two, "sync")).pending).toEqual([]);
-    }
-    await one.goto("./#/");
-    await pullNow(one);
-    await expect(editor(one, "garden, prop:access, rule")).toBeVisible();
-  });
-
-  test("a device cannot connect as a client that is limited", async ({ browser }) => {
-    const one = await managingDevice(browser);
-    await addClient(one, "Tablet");
-    const code = await pairingCode(one, "Tablet");
-    await changeClient((await itemReading(one, "Tablet")).id, "prop:access", "read");
-    const two = await device(browser, "something else");
-    await fillSyncDialog(two, code);
-    await expect(two.locator("#sync-dialog")).toContainText(RESTRICTED);
-    await expect(editor(two, "something else")).toHaveCount(1);
-    expect(await storedValue(two, "sync")).toBeFalsy();
   });
 });
 
@@ -319,7 +280,8 @@ test("retiring the shared token before a client that manages is paired says what
 
 test("a second tab keeps its undo history when the first trades the shared token", async ({ browser }) => {
   const one = await device(browser, "garden");
-  await one.route("**/client", (route) => route.abort());
+  let asked = 0;
+  await one.route("**/client", (route) => (asked++ === 0 ? route.continue() : route.abort()));
   await connect(one, server.token);
   await synced(one);
   const tab = await one.context().newPage();
@@ -443,11 +405,6 @@ async function fillSyncDialog(page: Page, token: string): Promise<void> {
   await page.locator("#sync-server").fill(server.url);
   await page.locator("#sync-token").fill(token);
   await page.getByRole("button", { name: "Connect" }).click();
-}
-
-async function expectRestricted(page: Page): Promise<void> {
-  await expect(page.locator("#sync-status")).toHaveAttribute("data-status", "restricted");
-  await expect(page.locator("#sync-status")).toHaveAttribute("title", RESTRICTED);
 }
 
 async function ownToken(page: Page): Promise<void> {

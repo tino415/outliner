@@ -11,7 +11,9 @@ import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { isByTouch } from "./clicks";
 import { queryViewShown } from "./queryView";
-import { ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
+import { checksItemOf, ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
+import { isOutside } from "./clients";
+import { refusedAsReadOnly } from "./bookmarking";
 import { isLogbookItem } from "./logbook";
 import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
@@ -37,6 +39,7 @@ export function shownView(): View {
 const VIEW_PROPERTY: Record<View, string> = { tree: "", board: "board", sideways: "tree", map: "map" };
 
 export function showPageAs(view: View): void {
+  if (refusedAsReadOnly([state.zoom], "properties")) return;
   commitAndRender(setItemProperty(doc(), state.zoom, "view", VIEW_PROPERTY[view]), caretNow());
 }
 
@@ -107,6 +110,7 @@ export function toggleBoard(): void {
 /** Zooms into the Checks: child of the page, making it first when the page has none. */
 export function editChecksOfPage(): void {
   if (inChecks(doc(), state.zoom)) return;
+  if (!checksItemOf(doc(), state.zoom) && refusedAsReadOnly([state.zoom], "children")) return;
   const checks = ensureChecks(doc(), state.zoom);
   if (checks.doc !== doc()) commitAndRender(checks.doc, null);
   zoomTo(checks.id);
@@ -157,7 +161,7 @@ function columnHtml(id: ItemId): string {
   const item = doc().items[id];
   const cards = cardsOnBoard(id);
   return (
-    `<section class="item board-column${item.completed ? " completed" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
+    `<section class="item board-column${item.completed ? " completed" : ""}${isOutside(id) ? " outside" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
     `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children.filter(isNoLogbook))}</span>${propertyButton()}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
     `<ol class="board-cards">${cards.map(cardHtml).join("")}</ol>` +
     `<button type="button" class="board-new-card" data-board-new-card="${escape(id)}">+ Add a card</button></section>`
@@ -171,7 +175,7 @@ function cardHtml(id: ItemId): string {
   const inside = countInside(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
   const pictureOnly = showsInPlace(shownFile(id)) && children.length === 0;
-  const classes = ["item", "board-card", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...fileClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-card", isOutside(id) && "outside", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...fileClasses(id), cardType(id)?.rowClass];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
     `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
@@ -184,7 +188,7 @@ function cardHtml(id: ItemId): string {
 
 function cardChildHtml(id: ItemId): string {
   const item = doc().items[id];
-  const classes = ["item", "board-child", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...fileClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-child", isOutside(id) && "outside", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...fileClasses(id), cardType(id)?.rowClass];
   const toggle = isPictureOnCard(id) ? foldToggle(!item.collapsed) : "";
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
@@ -328,6 +332,7 @@ export function bindBoard(): void {
 }
 
 function addChild(parent: ItemId, index = doc().items[parent].children.length): void {
+  if (refusedAsReadOnly([parent], "children")) return;
   const created = insertShownChild(doc(), parent, index);
   commitAndRender(created.doc, { id: created.id, offset: 0 });
 }

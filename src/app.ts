@@ -2,7 +2,7 @@ import { bindAttachments } from "./attachments";
 import { dropFilesOfGoneItems, keepFilesForThisTab, makeNotedCopies, moveFilesByHash, queueFileCopies, storedFileBytes } from "./deviceFiles";
 import { attachmentsAsFileItems } from "./oldAttachments";
 import { pluginsMayHaveChanged } from "./pluginHost";
-import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, takeFileCopies, withSettingsItems, withPrivateIds, setReadOnlyHere } from "./model";
+import { Doc, ItemId, ROOT, SETTINGS_ITEM, ViewFilter, ROWS_IN_ORDER, isDescendant, isKept, keepsRowsInOrder, takeFileCopies, withPrivateIds, setReadOnlyHere } from "./model";
 import { Caret, History } from "./store";
 import { onOutdatedTab, onSaveFailed, warnWhenNearlyFull } from "./stateStore";
 import { copyUnsavedDoc, flushSave, isDocBehind, loadPrefs, onDocChangedInAnotherTab, saveDocSoon, savePrefs, storedDoc } from "./storage";
@@ -15,9 +15,9 @@ import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isSent, isSyncing, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
-import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep } from "./clientRules";
+import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
 import { migratedDoc } from "./migrations";
 import { enableRowSwipes, enableSiblingSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
@@ -122,7 +122,7 @@ export function start(): void {
   window.addEventListener("focus", renderIfTheDayChanged);
   onSaveFailed((what) => toast(`Could not save the ${what}: browser storage is full. Export a backup from the menu.`));
   onOutdatedTab(() => toast("This tab runs an older version and no longer saves", { label: "Reload", run: () => location.reload() }, { stays: true }));
-  setReadOnlyHere((id) => (mayNotChangeClients(thisDevice()) && id !== SETTINGS_ITEM && isReadByTheServer(doc(), id) ? READ_ONLY_CLIENTS : null));
+  setReadOnlyHere(whyReadOnlyHere);
   void warnWhenNearlyFull(storedFileBytes, () => toast("Browser storage is over 80% full. Export a backup from the menu and free some space.", undefined, { stays: true }));
   render(null);
   markFirstItemAndStayAtTheTop();
@@ -137,6 +137,13 @@ export function start(): void {
   bindCapture();
   captureFromAddress();
   pairFromAddress();
+}
+
+/** An item the current step makes is not in the outline yet; the step as a whole is asked about when it is committed. */
+function whyReadOnlyHere(id: ItemId): string | null {
+  if (!doc().items[id]) return null;
+  const isForManagers = mayNotChangeClients(thisDevice()) && id !== SETTINGS_ITEM && isReadByTheServer(doc(), id);
+  return refusalToWrite(doc(), id, thisDevice()) ?? (isForManagers ? READ_ONLY_CLIENTS : null);
 }
 
 /** Puts the files kept by hash under the items that hold them (doc/adr/0133), and lets go of those no item holds. An outline that could not be read says nothing of what it holds. */
@@ -254,7 +261,7 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
     drawRefused(refusal);
     return new Map();
   }
-  const { doc: withCopies, renamed } = withPrivateIds(next);
+  const { doc: withCopies, renamed } = withPrivateIds(next, mayTakeIdAgain);
   const { doc: named, copies } = takeFileCopies(withCopies);
   void queueFileCopies(copies);
   record(named);
@@ -264,8 +271,13 @@ function commitAs(origin: ChangeOrigin, next: Doc, record: (named: Doc) => void)
   return renamed;
 }
 
+/** Why `next` would not be committed, or null. */
+export function whyRefused(next: Doc): string | null {
+  return refusalHere(doc(), next);
+}
+
 function refusalHere(before: Doc, after: Doc): string | null {
-  return refusalOfStep(before, after, { own: thisDevice(), list: knownClientList() });
+  return refusalOfStep(before, after, { own: thisDevice(), list: knownClientList(), isGone: isGoneOnServer });
 }
 
 /** The rows may show what was typed, and the caller may be about to say that its change is done. */
@@ -319,7 +331,7 @@ function wentBackAsRefused(before: Doc, goBack: () => void): boolean {
 
 function afterHistoryJump(before: Doc, caret: Caret | null | undefined): void {
   if (caret === undefined) return;
-  state.history.keep(withSettingsItems(doc()));
+  state.history.keep(withSettingsItemsFor(thisDevice(), doc()));
   saveDocSoon(doc());
   changedHere(before, doc(), "history");
   if (caret && !doc().items[caret.id]) caret = null;

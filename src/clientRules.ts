@@ -1,5 +1,5 @@
-import { CLIENTS, Doc, Item, ItemId, SETTINGS_ITEM, isAboutItem, privateKeyOf, privateRootAbove, withItemsAdded, withKeptParts, withSettingsItems } from "./model";
-import { ClientList, LAST_MANAGING_CLIENT, MANAGES_CLIENTS, OUTSIDE_REACH, READS_ONLY, STAYS, ThisClient, readPairingCode } from "./sync/protocol";
+import { CLIENTS, Doc, Item, ItemId, SETTINGS_ITEM, isAboutItem, isMadeByTheApp, privateKeyOf, privateRootAbove, withItemsAdded, withKeptParts, withSettingsItems } from "./model";
+import { ClientList, LAST_MANAGING_CLIENT, MANAGES_CLIENTS, OUTSIDE_REACH, READS_ONLY, STAYS, ThisClient, isRestricted, readPairingCode } from "./sync/protocol";
 import { itemsLinkedIn, linksByTitle } from "./references";
 import { isLogbookItem } from "./logbook";
 import { EVERYTHING, NamedReach, countOfSubtrees, keepsFromManaging, named, reachOf, reaches, readsOnly, ruleIn } from "./sync/reach";
@@ -31,6 +31,8 @@ export interface KnownClients {
   /** What the server last said about this device; undefined when it never did. */
   own?: ThisClient;
   list: ClientList | null;
+  /** Whether the server holds the item as deleted, which only a client that reaches everything brings back. */
+  isGone?: (id: ItemId) => boolean;
 }
 
 export function mayNotChangeClients(own: ThisClient | undefined): boolean {
@@ -44,7 +46,9 @@ export function isUnderClients(doc: Doc, id: ItemId): boolean {
 }
 
 /** Why the server would refuse the step from `before` to `after`, or null. */
-export function refusalOfStep(before: Doc, after: Doc, { own, list }: KnownClients): string | null {
+export function refusalOfStep(before: Doc, after: Doc, { own, list, isGone }: KnownClients): string | null {
+  const refusedToThisDevice = own && isRestricted(own) ? refusalByReach(before, after, own, isGone) : null;
+  if (refusedToThisDevice) return refusedToThisDevice;
   if (mayNotChangeClients(own) && changesClients(before, after)) return READ_ONLY_CLIENTS;
   if (makesPrivate(before, after)) return NOT_PRIVATE;
   const paired = [...(list?.clients ?? []).filter((client) => client.paired).map((client) => client.id), ...(own ? [own.id] : [])];
@@ -97,6 +101,55 @@ function isPrivateHere(doc: Doc, id: ItemId): boolean {
 /** The server reads the rights of the clients from these, so they stay readable for it. */
 export function isReadByTheServer(doc: Doc, id: ItemId): boolean {
   return id === SETTINGS_ITEM || id === CLIENTS || isUnderClients(doc, id);
+}
+
+// ---- what this device may write -------------------------------------------------------------------
+
+/** Why the server would take no change to the item from this device, or null. */
+export function refusalToWrite(doc: Doc, id: ItemId, own: ThisClient | undefined): string | null {
+  if (own?.access === "read") return noticeOfRefusal(READS_ONLY);
+  return isOutsideReach(doc, id, own) ? noticeOfRefusal(OUTSIDE_REACH) : null;
+}
+
+/** An item the device holds only for its place on the path above what it reaches. */
+export function isOutsideReach(doc: Doc, id: ItemId, own: ThisClient | undefined): boolean {
+  const only = own?.reach?.only ?? "everything";
+  return only !== "everything" && !isMadeByTheApp(id) && !reaches({ only, except: [] }, (item) => doc.items[item]?.parent ?? undefined, id);
+}
+
+function refusalByReach(before: Doc, after: Doc, own: ThisClient, isGone: (id: ItemId) => boolean = () => false): string | null {
+  for (const id of new Set([...Object.keys(before.items), ...Object.keys(after.items)])) {
+    const [was, is] = [before.items[id], after.items[id]];
+    if (isMadeByTheApp(id) || sameButForFolding(was, is)) continue;
+    const refusal = [before, after].map((doc) => (doc.items[id] ? refusalToWrite(doc, id, own) : null)).find(Boolean);
+    if (refusal) return refusal;
+    const leavesItsPlace = was && was.parent !== is?.parent && isLinkedByOnly(own, id);
+    const comesBack = !was && own.reach !== undefined && isGone(id);
+    if (leavesItsPlace || comesBack) return noticeOfRefusal(OUTSIDE_REACH);
+  }
+  return null;
+}
+
+function isLinkedByOnly({ reach }: ThisClient, id: ItemId): boolean {
+  return reach !== undefined && reach.only !== "everything" && reach.only.includes(id);
+}
+
+/** A device whose row limits it makes no kept heading: one it lacks may be there, out of its reach. */
+export function withSettingsItemsFor(own: ThisClient | undefined, doc: Doc): Doc {
+  return isRestricted(own) ? doc : withSettingsItems(doc);
+}
+
+/** What the server lets the device do, compared to tell whether it changed. */
+export function rightsOf(own: ThisClient | undefined): string {
+  return JSON.stringify([mayNotChangeClients(own), own?.access, own?.reach]);
+}
+
+/** Such as "It reaches TODO: and Arguments, and reads and writes."; `titleOf` names an item the reach lists. */
+export function rightsInWords({ access, reach }: ThisClient, titleOf: (id: ItemId) => string): string {
+  const only = reach?.only ?? "everything";
+  const reached = only === "everything" ? only : only.length === 0 ? "nothing" : new Intl.ListFormat("en-GB").format(only.map(titleOf));
+  const leftOut = reach && reach.leftOut > 0 ? ` but ${countOfSubtrees(reach.leftOut)}` : "";
+  return `It reaches ${reached}${leftOut}, and ${access === "read" ? "only reads" : "reads and writes"}.`;
 }
 
 // ---- what a client reaches ---------------------------------------------------------------------
@@ -153,14 +206,15 @@ function isInsidePrivate(doc: Doc, id: ItemId): boolean {
 // ---- rows other tabs and devices add ---------------------------------------------------------
 
 /** The rows `after` has under Clients that `before` lacks, when that is all that differs; null otherwise. */
-export function onlyNewClients(before: Doc, received: Doc): Item[] | null {
-  const after = withKeptParts(received);
+export function onlyNewClients(before: Doc, incoming: Doc): Item[] | null {
+  const after = withKeptParts(incoming);
   const changed = Object.values(after.items).filter((item) => !sameItem(before.items[item.id], item) && item.id !== CLIENTS);
   const isNewRow = (item: Item) => !before.items[item.id] && item.parent === CLIENTS && item.children.length === 0;
   const nothingGone = Object.keys(before.items).every((id) => after.items[id]);
-  const known = before.items[CLIENTS];
+  const [known, received] = [before, after].map((doc) => doc.items[CLIENTS]);
+  if (!known || !received) return null;
   const added = new Set(changed.map((item) => item.id));
-  const headingKept = known !== undefined && sameButForFolding(known, { ...after.items[CLIENTS], children: after.items[CLIENTS]?.children.filter((id) => !added.has(id)) ?? [] });
+  const headingKept = sameButForFolding(known, { ...received, children: received.children.filter((id) => !added.has(id)) });
   return changed.length > 0 && nothingGone && headingKept && changed.every(isNewRow) ? changed : null;
 }
 

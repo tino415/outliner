@@ -9,6 +9,8 @@ import { Change, Field, FieldValue, Replica, effectiveParents } from "../src/syn
 
 const PATH_FIELDS: Field[] = ["text", "parent", "position"];
 const PLACE_FIELDS: Field[] = ["parent", "position", "deleted"];
+/** A change to one of these can take an item out of a reach or bring one in, wherever the item is. */
+const FIELDS_THAT_MOVE_A_REACH: Field[] = ["parent", "deleted"];
 
 /** The outline at one moment, with the tree its fields make. */
 export class Snapshot {
@@ -61,6 +63,7 @@ export class Snapshot {
 export class Reached {
   private reach: Reach;
   private items?: ItemId[];
+  private path?: ItemId[];
 
   constructor(
     private outline: Snapshot,
@@ -80,6 +83,13 @@ export class Reached {
   /** Every field of what is reached, and of the items on the path above it only what names and places them. */
   changes(): Change[] {
     return [...this.reachedItems().flatMap((item) => this.outline.changesOf(item)), ...this.pathItems().flatMap((item) => this.outline.changesOf(item, PATH_FIELDS))];
+  }
+
+  /** Whether what the client holds may differ after the change; `row` is its own row under Clients. */
+  isToldOf({ item, field }: Change, row: ItemId): boolean {
+    if (FIELDS_THAT_MOVE_A_REACH.includes(field) || this.has(item)) return true;
+    if (item === row || this.outline.isAbove(row, item)) return true;
+    return PATH_FIELDS.includes(field) && this.pathItems().includes(item);
   }
 
   /** The items of a batch that keep the client from sending it, `next` being the outline as the batch leaves it. */
@@ -112,6 +122,10 @@ export class Reached {
   }
 
   private pathItems(): ItemId[] {
+    return (this.path ??= this.itemsAboveReached());
+  }
+
+  private itemsAboveReached(): ItemId[] {
     const reached = new Set(this.reachedItems());
     const path = new Set<ItemId>();
     for (const item of reached) {

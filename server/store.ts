@@ -203,12 +203,15 @@ export class Store {
     });
   }
 
-  /** What is newer than `since`, or for a limited client all it reaches once anything is. */
+  /** What is newer than `since`, or for a limited client all it reaches once any of that may have changed. */
   answerTo(client: ThisClient, since: number): SyncResponse {
     const answer = { seq: this.latestSeq(), schema: this.schema() };
     if (since >= answer.seq) return { ...answer, changes: [] };
+    const newer = this.changesAfter(since);
     const reached = this.reachedBy(client);
-    return reached ? { ...answer, changes: reached.changes(), limited: true } : { ...answer, changes: this.changesAfter(since) };
+    if (!reached) return { ...answer, changes: newer };
+    if (since > 0 && !newer.some((change) => reached.isToldOf(change, client.id))) return { ...answer, changes: [] };
+    return { ...answer, changes: reached.changes(), limited: true };
   }
 
   /** The part of the outline a limited client reaches, or null for a client that reaches all of it. */

@@ -838,6 +838,7 @@ export const actions = {
   }),
 
   duplicate: onItem((c) => {
+    if (refusedAsReadOnly([doc().items[c.id].parent!], "children")) return;
     const result = duplicate(doc(), c.id);
     commitAndRender(result.doc, { id: result.id, offset: c.start });
   }),
@@ -870,6 +871,7 @@ export const actions = {
   toggleInside: inPlace((c) => foldEverythingInside(c, collapsesInsideNext(c.id))),
 
   newFirstChild: inPlace((c) => {
+    if (refusedAsReadOnly([c.id], "children")) return;
     const created = insertShownChild(doc(), c.id, 0);
     commitAndRender(created.doc, startOf(created.id));
   }),
@@ -906,6 +908,8 @@ export const actions = {
   mirrorHere: inPlace((c) => {
     if (c.inNote) return;
     const at = c.id;
+    const item = doc().items[at];
+    if (refusedAsReadOnly([isBlank(item) ? at : item.parent!], "children")) return;
     openPalette({
       placeholder: "Mirror…",
       hint: "Shows the item here, live and read-only; edit it where it lives",
