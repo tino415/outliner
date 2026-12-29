@@ -17,14 +17,14 @@ export interface Left {
  * Cuts `replica`, into which `answer` is merged already, down to what the
  * answer holds and what this device made and has not sent. An item on the path
  * above the reach keeps what the answer says of it and its folding here. Of an
- * item deleted here only that is kept.
+ * item the server holds as deleted only that is kept.
  */
 export function leaveOnlyWhatIsReached(replica: Replica, pending: Change[], answer: Change[], only: NamedReach["only"]): Left {
   const answered = emptyReplica();
   merge(answered, answer);
   const parents = effectiveParents(answered);
   const parentOf = (item: ItemId) => parents.get(item) ?? placeBeforeDeletion(answered, item);
-  const isInReach = (item: ItemId) => (item === ROOT || Boolean(answered[item])) && reaches({ only, except: [] }, parentOf, item);
+  const isInReach = (item: ItemId) => (item === ROOT || Boolean(answered[item])) && reaches({ only, except: [] }, withoutCycles(parentOf), item);
 
   const unsent = new Set(pending.map(({ item, field, clock }) => keyOf(item, field, clock)));
   const isMadeHere = (item: ItemId) => Object.entries(replica[item]).every(([field, written]) => unsent.has(keyOf(item, field, written!.clock)));
@@ -39,7 +39,8 @@ export function leaveOnlyWhatIsReached(replica: Replica, pending: Change[], answ
   let tookSomething = false;
   for (const item of lost) {
     const { collapsed, ...held } = replica[item];
-    const left = answered[item] ?? (held.deleted?.value === true ? { deleted: held.deleted } : null);
+    const isDeletedOnServer = held.deleted?.value === true && !unsent.has(keyOf(item, "deleted", held.deleted.clock));
+    const left = answered[item] ?? (isDeletedOnServer ? { deleted: held.deleted } : null);
     if (left) replica[item] = { ...left, ...(answered[item] && collapsed ? { collapsed } : {}) };
     else delete replica[item];
     tookSomething ||= held.deleted?.value !== true && valuesIn(held) !== valuesIn(left ?? {});
@@ -51,6 +52,12 @@ export function leaveOnlyWhatIsReached(replica: Replica, pending: Change[], answ
 function placeBeforeDeletion(replica: Replica, item: ItemId): ItemId | undefined {
   const { parent, deleted } = replica[item] ?? {};
   return deleted?.value === true && typeof parent?.value === "string" ? parent.value : undefined;
+}
+
+/** Crossing moves of items deleted since can leave them in a cycle, which ends here where it would start over. */
+function withoutCycles(parentOf: (item: ItemId) => ItemId | undefined): (item: ItemId) => ItemId | undefined {
+  const passed = new Set<ItemId>();
+  return (item) => (passed.has(item) ? undefined : (passed.add(item), parentOf(item)));
 }
 
 function privateRootOf(item: ItemId): ItemId {

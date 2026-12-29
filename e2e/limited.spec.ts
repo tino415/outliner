@@ -326,6 +326,21 @@ test("a capture makes its missing target page inside the reach", async ({ browse
   await expect.poll(async () => (await onServer()).changes.some(({ field, value }) => field === "text" && value === "milk")).toBe(true);
 });
 
+test("a capture whose path leads through a place outside is refused, and files nowhere else", async ({ browser }) => {
+  await onServer(...item("template", "todo", "Secret", "d"), change("template", "prop:capture", "Work / Hidden / TODO:"));
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await page.goto("./?capture&text=milk");
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(page.locator("#capture-refusal")).toHaveText(OUTSIDE);
+  await expect(row(page, "milk")).toHaveCount(0);
+});
+
+test("a device that reaches a part and only reads shows no item grey", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO], { access: "read" });
+  await expect(editor(page, "Work")).toBeVisible();
+  expect(await isGrey(page, "Work")).toBe(false);
+});
+
 test("several lines pasted inside the reach keep their nesting and notes", async ({ browser }) => {
   const page = await limitedDevice(browser, [ONLY_TODO]);
   await clickEnd(page, "call the vet");

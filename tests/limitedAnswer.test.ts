@@ -79,6 +79,18 @@ describe("what a limited answer leaves on the device", () => {
     expect(tookSomething).toBe(false);
   });
 
+  it("forgets an unsent deletion of an item that left the reach, so that the item shows when it returns", () => {
+    const { replica, pending } = after({ held: [...path, ...todo, ...call], unsent: [change("call", "deleted", true)], answer: [...path, ...todo] });
+    expect(replica.call).toBeUndefined();
+    expect(pending).toEqual([]);
+  });
+
+  it("ends when items deleted since hang under each other", () => {
+    const crossed = [...item("one", "two"), ...item("two", "one"), change("one", "deleted", true), change("two", "deleted", true)];
+    const { replica } = after({ held: [...path, ...todo], answer: [...path, ...todo, ...crossed] });
+    expect(Object.keys(replica).sort()).toEqual(["one", "todo", "two", "work"]);
+  });
+
   it("is all of the answer for a reach that only leaves something out", () => {
     const { replica } = after({ held: [...path, ...todo, ...item("secret", ROOT)], answer: [...path, ...todo], only: "everything" });
     expect(Object.keys(replica).sort()).toEqual(["todo", "work"]);

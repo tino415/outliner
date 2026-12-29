@@ -46,8 +46,8 @@ holds items, the Sync dialog says so and waits for a second tap. Connecting asks
 the server who the device is first, and fails when it gets no answer.
 
 **A limited device makes no kept headings.** Settings may be there, outside its
-reach. The device runs on the built-in shortcuts and has no bookmarks, templates
-or plugins.
+reach. The device runs on the built-in shortcuts and lacks the bookmarks,
+templates and plugins kept there. Those in what it reaches work as anywhere.
 
 **The undo steps from before a change of rights are gone**, since they would
 bring back what the device may no longer hold or write.

@@ -546,9 +546,10 @@ async function askWhoThisIs(current: Saved, accepted: Change[] = []): Promise<vo
   const triesForOwnToken = current.client?.id === SHARED && Date.now() >= nextTryForOwnToken;
   if (askedWhoFor === current.token && !triesForOwnToken && !accepted.some((change) => change.item === current.client?.id)) return;
   askedWhoFor = current.token;
+  const whenAsked = rightsTaken;
   const client = await thisClient(current).catch(() => undefined);
   if (client === undefined) askedWhoFor = null;
-  if (!client || saved !== current) return;
+  if (!client || saved !== current || rightsTaken !== whenAsked) return;
   knowThisDeviceAs(current, client);
   if (client.id === SHARED && Date.now() >= nextTryForOwnToken) {
     nextTryForOwnToken = Date.now() + OWN_TOKEN_RETRY_MS;
@@ -564,8 +565,11 @@ function knowThisDeviceAs(current: Saved, client: ThisClient): void {
   render(caretNow());
 }
 
+let rightsTaken = 0;
+
 /** Undo starts over when this device may do more or less than before, so that no step crosses the change; returns whether it did. */
 function takeRights(current: Saved, client: ThisClient): boolean {
+  rightsTaken++;
   const isOther = rightsOf(current.client) !== rightsOf(client);
   current.client = client;
   if (isOther) state.history.reset(doc());
@@ -627,6 +631,7 @@ async function connect(endpoint: Endpoint, mayReplace: boolean): Promise<Connect
   nextTryForOwnToken = 0;
   const response = await exchange(endpoint, { since: 0, changes: [] });
   const client = await thisClient(endpoint);
+  if (response.limited && !client) throw new Error("The server did not say what this device reaches; try again");
   const restricted = client && isRestricted(client) ? client : null;
   if (restricted && !mayReplace && holdsItemsOfItsOwn(doc())) return { outcome: "would replace", client: restricted };
   const fresh: Saved = { ...endpoint, device: newDeviceId(), seq: response.seq, replica: {}, pending: [], schema: SCHEMA, ...(client ? { client } : {}), ...(response.limited ? { limited: true } : {}) };

@@ -137,6 +137,7 @@ function placementOf(written: string | undefined): Template["at"] {
   return placement === "top" || placement === "bottom" ? placement : undefined;
 }
 
+/** A path that leads into an item that takes no children here ends at that item. */
 function targetOf(doc: Doc, path: string): { doc: Doc; target: ItemId; created: boolean } {
   if (doc.items[path.trim()]) return { doc, target: path.trim(), created: false };
   let current = doc;
@@ -150,6 +151,7 @@ function targetOf(doc: Doc, path: string): { doc: Doc; target: ItemId; created: 
       continue;
     }
     const added = insertChild(current, at, newChildIndex(current, at), step);
+    if (added.id === at) return { doc: current, target: at, created: false };
     current = added.doc;
     at = added.id;
   }

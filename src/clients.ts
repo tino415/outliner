@@ -30,9 +30,9 @@ export function knownClientList(): ClientList | null {
   return syncEndpoint()?.token === listOf ? list : null;
 }
 
-/** Whether the item, or the one a mirror shows, is here only for its name and place above what this device reaches. */
+/** Whether the item, or the one a mirror shows, stands out as one this device may not change; where it may change none, no item does. */
 export function isOutside(id: ItemId): boolean {
-  return isOutsideReach(doc(), liveMirrorTarget(doc(), id) ?? id, thisDevice());
+  return thisDevice()?.access !== "read" && isOutsideReach(doc(), liveMirrorTarget(doc(), id) ?? id, thisDevice());
 }
 
 export function appAddress(): string {
