@@ -49,7 +49,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
 
     await clickEnd(page, "Work");
     await page.keyboard.type(" at home");
-    await expect(page.locator("#toast")).toContainText(OUTSIDE);
+    await expect(page.locator("#toast")).toHaveText(OUTSIDE);
     await expect(editor(page, "Work")).toBeVisible();
 
     await clickEnd(page, "call the vet");
@@ -65,7 +65,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
     const shown = await page.locator(".tree .item").count();
     await clickEnd(page, "Work");
     await page.keyboard.press("Enter");
-    await expect(page.locator("#toast")).toContainText(OUTSIDE);
+    await expect(page.locator("#toast")).toHaveText(OUTSIDE);
     await expect(page.locator(".tree .item")).toHaveCount(shown);
     await pullNow(page);
     await synced(page);
@@ -100,7 +100,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
 
     await page.context().setOffline(false);
     await pullNow(page);
-    await expect(page.locator("#toast")).toContainText(OUTSIDE);
+    await expect(page.locator("#toast")).toHaveText(OUTSIDE);
     await synced(page);
     await expect(row(page, "Arguments")).toHaveCount(0);
     await expect.poll(async () => (await fromServer("call")).text).toBe("call the vet today");
@@ -114,7 +114,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
     const { seq } = await onServer();
     await clickEnd(page, "garden");
     await page.keyboard.type(" shed");
-    await expect(page.locator("#toast")).toContainText(READS_ONLY);
+    await expect(page.locator("#toast")).toHaveText(READS_ONLY);
     await expect(editor(page, "garden")).toBeVisible();
     expect(await isGrey(page, "garden")).toBe(false);
 
@@ -187,7 +187,7 @@ test.describe("a limited device", { tag: "@phone" }, () => {
     await hit.click();
     await page.keyboard.press("End");
     await page.keyboard.type(" at home");
-    await expect(page.locator("#toast")).toContainText(OUTSIDE);
+    await expect(page.locator("#toast")).toHaveText(OUTSIDE);
     await expect(hit).toHaveText("Work");
   });
 
@@ -200,10 +200,11 @@ test.describe("a limited device", { tag: "@phone" }, () => {
     await pullNow(page);
     await expect.poll(async () => (await storedValue(page, "sync")).client.access).toBe("read");
     await synced(page);
-    await clickEnd(page, "call the vet today");
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect(editor(page, "call the vet today")).toBeVisible();
     await expect(page.locator("#toast")).toBeHidden();
+    await clickEnd(page, "call the vet today");
+    for (let press = 0; press < 10; press++) await page.keyboard.press("ControlOrMeta+z");
+    expect(await page.locator("#toast").isVisible()).toBe(false);
+    await expect(editor(page, "call the vet today")).toBeVisible();
   });
 
   test("keeps the text of a capture the server would refuse in the open dialog", async ({ browser }) => {
@@ -262,7 +263,7 @@ test("a deletion refused for what is left out under it brings the item and what 
   const page = await limitedDevice(browser, ["Except: [[id:primer][buy primer]]"]);
   await clickEnd(page, "TODO:");
   await page.keyboard.press("ControlOrMeta+Shift+Backspace");
-  await expect(page.locator("#toast")).toContainText(OUTSIDE);
+  await expect(page.locator("#toast")).toHaveText(OUTSIDE);
   await synced(page);
   await expect(editor(page, "TODO:")).toBeVisible();
   await expect(editor(page, "call the vet")).toBeVisible();
@@ -273,7 +274,7 @@ test("bookmarking and the list of bookmarks show the notice on a device that doe
   const page = await limitedDevice(browser, [ONLY_TODO]);
   await page.goto("./#/todo");
   await runCommand(page, "bookmark this page");
-  await expect(page.locator("#toast")).toContainText(OUTSIDE);
+  await expect(page.locator("#toast")).toHaveText(OUTSIDE);
   await expect(row(page, "Bookmarks")).toHaveCount(0);
   await expect(page.locator("#title")).toHaveText("TODO:");
 });
