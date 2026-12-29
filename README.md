@@ -25,7 +25,7 @@ These run in the `app` container too (`podman compose exec app …`):
 npx tsc --noEmit
 npx vitest run              # tree operations, import/export, inline rendering
 npm run build               # the browser tests run against the build
-npm run check               # all of it: build, unit suite, every Playwright project, unlisted skips
+npm run check               # all of it: ADR check, build, unit suite, every Playwright project, unlisted skips
 npx playwright test         # desktop Chromium, phone, iPhone (WebKit), Firefox, desktop Safari (WebKit)
 ```
 
