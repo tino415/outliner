@@ -36,7 +36,8 @@ is gitignored.
   `main`. After another PR merges, rebase and let CI run again.
 - Branches are named `feature/<name>`, or `docs/<name>` when the change touches
   only `.md` files. CI treats a `docs/` branch as documentation only: it runs
-  just the Markdown format check and fails if the branch changes anything else.
+  just the Markdown format check and the ADR check, and fails if the branch
+  changes anything else.
 - A worktree's own compose stack runs with
   `podman compose -p <worktree dir> -f compose.worktree.yaml up -d`, which
   publishes no ports.
@@ -61,13 +62,14 @@ is gitignored.
 ## Tests
 
 - The merge gate is `npm run check` in the `app` container, one run at a
-  time on the machine: build, stylelint on the CSS, unit suite, and every
+  time on the machine: the ADR check, build, stylelint on the CSS, unit suite, and every
   Playwright project (desktop, phone, iPhone, Firefox, desktop WebKit). It fails on a
   skipped test that is not in `expectedSkips` in `e2e/skip-gate.ts`, and on
   `test.only`. Do not merge on anything less.
-- CI (`.github/workflows/ci.yaml`) runs `npm run check:docs` (prettier on
-  `**/*.md`) and `npm run check:ci`, the check without the timed `performance`
-  project, which the shared runner is too slow for, in the Playwright image. A
+- CI (`.github/workflows/ci.yaml`) runs `npm run check:docs` (the ADR check, then prettier on
+  `**/*.md`) and `npm run check:ci`, the check without the ADR check, which
+  `check:docs` ran, and without the timed `performance` project, which the
+  shared runner is too slow for, in the Playwright image. A
   PR from a `docs/*` branch may change only Markdown and runs only
   `npm run check:docs`. `ci-passed` is the one GitHub check a merge needs,
   beside the merge gate above: it passes when `scope` passed and either the
