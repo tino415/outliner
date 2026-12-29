@@ -18,11 +18,11 @@ import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } 
 import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
-import { migratedDoc } from "./migrations";
+import { liftWhatChanged, migratedDoc } from "./migrations";
 import { shapeRefusalOfStep } from "./checks";
 import { enableRowSwipes, enableSiblingSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
-import { rememberPressTypes } from "./clicks";
+import { rememberPresses } from "./clicks";
 import { StoredWidth, enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
 import { bindCapture, captureFromAddress } from "./capturing";
@@ -108,7 +108,7 @@ export function start(): void {
   enableBulletHandles(ui.board, bullets, boardDrops);
   enableRowSwipes(ui.tree);
   enableSiblingSwipes($("page-bar"));
-  rememberPressTypes();
+  rememberPresses();
   enableTapToMark([ui.tree, ui.board]);
   enableColumnScroll(ui.page, ui.columnsHead, numbersWidthInPrefs);
   onDocChangedInAnotherTab((incoming) => {
@@ -285,9 +285,9 @@ function commitAs(origin: ChangeOrigin, next: Doc, wrongShapes: WrongShapes, rec
   return renamed;
 }
 
-/** Why the step to `next` would be refused, or null when it may be taken. */
+/** Why the step to `next` would be refused, or null when it may be taken. A tag beside a link is no part of its shape, as it becomes a property once the row is left. */
 export function refusalOf(next: Doc): string | null {
-  return refusalByServer(next) ?? shapeRefusalOfStep(doc(), next);
+  return refusalByServer(next) ?? shapeRefusalOfStep(doc(), liftWhatChanged(doc(), next));
 }
 
 export function refusalByServer(next: Doc): string | null {

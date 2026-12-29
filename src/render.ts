@@ -352,13 +352,13 @@ function renderItem(id: ItemId): HTMLLIElement {
   const noteOpen = item.note !== "" || state.openNotes.has(id);
   const cells = cellsOf(id);
   const results = ownFormulaResults(id);
-  const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + mirroredChildrenHtml(doc(), id, filter()) : null;
+  const rowProblem = problemInCheckRow(doc(), id) || refusalOfShortcutRow(doc(), id) || problemInClientRow(doc(), id) || problemWithShape(doc(), id);
+  const mirror = isMirror(doc(), id) ? mirrorTextHtml(doc(), id) + problemLineHtml(item, rowProblem) + mirroredChildrenHtml(doc(), id, filter()) : null;
   const code = mirror === null ? codeShownFor(item) : null;
   const type = mirror === null ? shownType(item, code) : null;
   const foldedCode = code !== null && item.collapsed;
   const foldedCount = hasChildren && !expanded && !cut && mirror === null ? foldedCountLabel(item, shown) : foldedCode && !hasChildren ? lineCountLabel(code) : "";
   const breaking = problemsOfItem(doc(), id);
-  const rowProblem = problemInCheckRow(doc(), id) || refusalOfShortcutRow(doc(), id) || problemInClientRow(doc(), id) || problemWithShape(doc(), id);
   const clientLine = mirror === null ? clientLineHtml(id) : "";
   const sizeLabel = mirror === null ? fileLabel(file) : "";
   const displayState = `${dayRendered} ${hasChildren} ${expanded} ${foldedCount} ${inside} ${cells} ${[...results].map(([key, cell]) => `${key}=${cell.text}${cell.error ?? ""}`).join(" ")} ${mirror ?? ""} ${[...breaking].join("|")} ${rowProblem} ${sizeLabel} ${code ? "code" : ""} ${type?.name ?? ""} ${clientLine}`;
@@ -464,7 +464,7 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
   return row;
 }
 
-function problemLineHtml(item: Item, problem: string): string {
+export function problemLineHtml(item: Item, problem: string): string {
   const saidInNote = problem === item.note.trim();
   return problem === "" || saidInNote ? "" : `<div class="row-problem">${escape(problem)}</div>`;
 }

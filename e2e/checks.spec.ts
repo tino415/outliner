@@ -198,6 +198,138 @@ test("under a board with children: link, leaving one card for another keeps the 
   await expect(cards.last()).toBeFocused();
 });
 
+const TAKES_ONLY_LINKS = "Reading list takes only links, each one link to an item or one web address";
+
+test("one plain line pasted into a link is refused, and a pasted address is not", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "Firefox ignores clipboardData on a synthetic paste event");
+  const list = "Reading list\n  Checks:\n    children: link\n  [[Garden]]\nGarden";
+  await freshOutline(page, list);
+  await clickEnd(page, "[[Garden]]");
+  expect(await pasteOneLine(page, " and the shed")).toBe("refused");
+  await expect(toast(page).locator("span")).toHaveText(TAKES_ONLY_LINKS);
+  await expectOutline(page, list);
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(await pasteOneLine(page, "https://example.org")).toBe("left to the browser");
+});
+
+test("one plain line pasted into an empty row that takes a link is refused, and into a half-typed one is not", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "Firefox ignores clipboardData on a synthetic paste event");
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  [[Garden]]\nGarden");
+  await clickEnd(page, "[[Garden]]");
+  await page.keyboard.press("Enter");
+  expect(await pasteOneLine(page, "the shed")).toBe("refused");
+  await expect(toast(page).locator("span")).toHaveText(TAKES_ONLY_LINKS);
+  await page.keyboard.type("https:/");
+  expect(await pasteOneLine(page, "/example.org")).toBe("left to the browser");
+});
+
+test("a pasted address with a tag is a link, as it is once typed", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "Firefox ignores clipboardData on a synthetic paste event");
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  [[Garden]]\nGarden");
+  await clickEnd(page, "[[Garden]]");
+  expect(await pasteOneLine(page, " #read")).toBe("left to the browser");
+  await page.keyboard.press("Enter");
+  expect(await pasteOneLine(page, "https://example.org #read")).toBe("left to the browser");
+});
+
+test("the button right under a line that turns red takes the click that left the line", async ({ page }) => {
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  [[Garden]]\nGarden");
+  await page.goto("./#/i0");
+  await clickEnd(page, "[[Garden]]");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("read this");
+  await page.locator("#add-item").click();
+  await expect(row(page, "read this").locator(".row-problem")).toHaveText(TAKES_ONLY_LINKS);
+  await expect(page.locator("#tree > .item:last-child > .row > .body > .text")).toHaveText("");
+  await expect(page.locator("#tree > .item:last-child > .row > .body > .text")).toBeFocused();
+});
+
+/** A synthetic paste types nothing, so what tells is whether the app stopped it. */
+function pasteOneLine(page: Page, text: string): Promise<"refused" | "left to the browser"> {
+  return page.evaluate((text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+    return document.activeElement!.dispatchEvent(paste) ? "left to the browser" : "refused";
+  }, text);
+}
+
+test("a mirror among links says under its name why it is red", { tag: "@phone" }, async ({ page }) => {
+  await freshOutline(page, "Reading list\n  Checks:\n    children: link\n  shown | :mirror: i4\nGarden\n  Tomatoes");
+  const mirror = page.locator("#tree .item.mirror");
+  await expect(mirror).toHaveClass(/check-bad/);
+  await expect(mirror.locator(".row-problem")).toHaveText(TAKES_ONLY_LINKS);
+  const [name, reason, child] = await Promise.all([".mirror-text", ".row-problem", ".mirror-children"].map((part) => mirror.locator(part).boundingBox()));
+  expect(reason!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+  expect(child!.y).toBeGreaterThanOrEqual(reason!.y + reason!.height);
+});
+
+test.describe("a board whose cards are links", () => {
+  const DOING_TAKES_ONLY_LINKS = "Doing takes only links, each one link to an item or one web address";
+  const card = (page: Page, title: string) => page.locator("#board .board-card").filter({ has: page.locator(".text", { hasText: title }) });
+
+  test("shows a wrong card red, with the reason under its name", { tag: "@phone" }, async ({ page }) => {
+    await freshOutline(page, "Tasks | :view: board\n  Doing\n    Checks:\n      children: link\n    read this\n    [[Garden]]\nGarden");
+    await page.goto("./#/i0");
+    await expect(card(page, "read this")).toHaveClass(/check-bad/);
+    await expect(card(page, "read this").locator(".row-problem")).toHaveText(DOING_TAKES_ONLY_LINKS);
+    await expect(card(page, "Garden")).not.toHaveClass(/check-bad/);
+    await expect(page.locator("#board .row-problem")).toHaveCount(1);
+  });
+
+  test("shows a typed card red once it is left for another, which keeps the caret, and right again as a link", async ({ page }) => {
+    await freshOutline(page, "Tasks | :view: board\n  Doing\n    Checks:\n      children: link\n    https://example.org\n    two");
+    await page.goto("./#/i0");
+    const typed = page.locator("#board .board-card").first();
+    const other = page.locator("#board .board-card").last();
+    await typed.locator(".text").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("see ");
+    await expect(typed.locator(".row-problem")).toHaveCount(0);
+    await other.locator(".text").click();
+    await expect(typed).toHaveClass(/check-bad/);
+    await expect(typed.locator(".row-problem")).toHaveText(DOING_TAKES_ONLY_LINKS);
+    await expect(other.locator(".text")).toBeFocused();
+
+    await typed.locator(".text").focus();
+    await page.keyboard.press("Home");
+    for (let each = 0; each < "see ".length; each++) await page.keyboard.press("Delete");
+    await other.locator(".text").click();
+    await expect(typed).not.toHaveClass(/check-bad/);
+    await expect(typed.locator(".row-problem")).toHaveCount(0);
+  });
+
+  test("a new card is added by the click that leaves a card turning red", async ({ page }) => {
+    await freshOutline(page, "Tasks | :view: board\n  Doing\n    Checks:\n      children: link\n    https://example.org");
+    await page.goto("./#/i0");
+    const cards = page.locator("#board .board-card");
+    await cards.first().locator(".text").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("see ");
+    await page.getByRole("button", { name: "+ Add a card" }).click();
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first().locator(".row-problem")).toHaveText(DOING_TAKES_ONLY_LINKS);
+    await expect(cards.last().locator(".text")).toBeFocused();
+  });
+
+  test("names a renamed column in the reason of its cards", async ({ page }) => {
+    await freshOutline(page, "Tasks | :view: board\n  Doing\n    Checks:\n      children: link\n    one\n    two");
+    await page.goto("./#/i0");
+    await page.locator("#board .board-column-head .text").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" now");
+    await page.locator("#board .board-card .text").first().click();
+    await expect(page.locator("#board .board-card .row-problem").last()).toHaveText("Doing now takes only links, each one link to an item or one web address");
+  });
+
+  test("shows a wrong column and a wrong row on a card red too", async ({ page }) => {
+    await freshOutline(page, "Tasks | :view: board\n  Checks:\n    children: link\n  Doing\n    Cards\n      Checks:\n        children: link\n      read this\n");
+    await page.goto("./#/i0");
+    await expect(page.locator("#board .board-column > .row > .row-problem")).toHaveText("Tasks takes only links, each one link to an item or one web address");
+    await expect(page.locator("#board .board-child.check-bad > .row > .row-problem")).toHaveText("Cards takes only links, each one link to an item or one web address");
+  });
+});
+
 test("under Checks: children is offered as a key, and link as its shape", async ({ page }) => {
   await freshOutline(page, "Reading list\n  Checks:");
   await clickEnd(page, "Checks:");

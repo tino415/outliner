@@ -4,14 +4,14 @@ import { Doc, Item, ItemId, ROOT, ViewFilter, indexInParent, insertShownChild, i
 import { countLabel } from "./counts";
 import { escape, renderTextOf } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
-import { bulletMark, inResults, ownFormulaResults, typeFieldsHtml } from "./render";
+import { bulletMark, inResults, ownFormulaResults, problemLineHtml, typeFieldsHtml } from "./render";
 import { typeOf } from "./nodeTypes";
 import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { isByTouch } from "./clicks";
 import { queryViewShown } from "./queryView";
-import { checksItemOf, ensureChecks, inChecks, isChecksItem, problemsOfItem } from "./checks";
+import { checksItemOf, ensureChecks, inChecks, isChecksItem, problemWithShape, problemsOfItem } from "./checks";
 import { isOutside } from "./clients";
 import { refusedAsReadOnly } from "./bookmarking";
 import { isLogbookItem } from "./logbook";
@@ -161,8 +161,8 @@ function columnHtml(id: ItemId): string {
   const item = doc().items[id];
   const cards = cardsOnBoard(id);
   return (
-    `<section class="item board-column${item.completed ? " completed" : ""}${isOutside(id) ? " outside" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
-    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children.filter(isNoLogbook))}</span>${propertyButton()}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
+    `<section class="item board-column${problemWithShape(doc(), id) ? " check-bad" : ""}${item.completed ? " completed" : ""}${isOutside(id) ? " outside" : ""}${state.results?.matches.has(id) ? " match" : ""}" data-id="${escape(id)}">` +
+    `<div class="row board-column-head">${bullet(id)}${textEditor(id)}<span class="board-count">${countLabel(doc(), item.children.filter(isNoLogbook))}</span>${propertyButton()}${reasonLine(id)}${typeFieldsHtml(item, isMirror(doc(), id) ? null : typeOf(item))}${chips(id)}${noteEditor(id)}</div>` +
     `<ol class="board-cards">${cards.map(cardHtml).join("")}</ol>` +
     `<button type="button" class="board-new-card" data-board-new-card="${escape(id)}">+ Add a card</button></section>`
   );
@@ -175,10 +175,10 @@ function cardHtml(id: ItemId): string {
   const inside = countInside(id);
   const expanded = children.length > 0 && (Boolean(state.results) || !item.collapsed);
   const pictureOnly = showsInPlace(shownFile(id)) && children.length === 0;
-  const classes = ["item", "board-card", isOutside(id) && "outside", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...fileClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-card", isOutside(id) && "outside", problemWithShape(doc(), id) && "check-bad", state.results?.matches.has(id) && "match", item.completed && "completed", inside > 0 && "has-children", inside > 0 && !expanded && "folded", ...fileClasses(id), cardType(id)?.rowClass];
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
-    `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
+    `${foldToggle(pictureOnly ? !item.collapsed : expanded)}${bullet(id)}${textEditor(id)}${propertyButton()}${reasonLine(id)}${typeFieldsHtml(item, cardType(id))}${chips(id)}${noteEditor(id)}` +
     (expanded ? "" : insideLink(id, inside)) +
     `</div>` +
     (expanded ? `<ol class="board-children">${children.map(cardChildHtml).join("")}</ol>` : "") +
@@ -188,14 +188,31 @@ function cardHtml(id: ItemId): string {
 
 function cardChildHtml(id: ItemId): string {
   const item = doc().items[id];
-  const classes = ["item", "board-child", isOutside(id) && "outside", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...fileClasses(id), cardType(id)?.rowClass];
+  const classes = ["item", "board-child", isOutside(id) && "outside", problemWithShape(doc(), id) && "check-bad", isLogbookItem(item) && "logbook", item.completed && "completed", state.results?.matches.has(id) && "match", ...fileClasses(id), cardType(id)?.rowClass];
   const toggle = isPictureOnCard(id) ? foldToggle(!item.collapsed) : "";
   return (
     `<li class="${classes.filter(Boolean).join(" ")}" data-id="${escape(id)}"><div class="row">` +
-    `${toggle}${bullet(id)}${textEditor(id)}${typeFieldsHtml(item, cardType(id))}${propertyButton()}${chips(id)}${noteEditor(id)}` +
+    `${toggle}${bullet(id)}${textEditor(id)}${propertyButton()}${reasonLine(id)}${typeFieldsHtml(item, cardType(id))}${chips(id)}${noteEditor(id)}` +
     insideLink(id, countInside(id)) +
     `</div></li>`
   );
+}
+
+function reasonLine(id: ItemId): string {
+  return problemLineHtml(doc().items[id], problemWithShape(doc(), id));
+}
+
+/** Changes the item and its children, whose reasons name it, where they stand: drawing the board anew would take the focus from the card entered. */
+export function showShapeProblemsOnBoard(id: ItemId): void {
+  for (const each of [id, ...(doc().items[id]?.children ?? [])]) showShapeProblem(each);
+}
+
+function showShapeProblem(id: ItemId): void {
+  const shown = ui.board.querySelector<HTMLElement>(`.item[data-id="${CSS.escape(id)}"]`);
+  if (!shown) return;
+  shown.classList.toggle("check-bad", problemWithShape(doc(), id) !== "");
+  shown.querySelector(":scope > .row > .row-problem")?.remove();
+  shown.querySelector(":scope > .row > .prop-add")!.insertAdjacentHTML("afterend", reasonLine(id));
 }
 
 function chips(id: ItemId): string {

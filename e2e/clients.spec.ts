@@ -331,7 +331,7 @@ test("of two devices that delete each other's row offline, the second to sync is
   await expect(row(one, "Laptop")).toHaveCount(1);
 });
 
-test("a plugin's change to a client row on a device that does not manage records nothing", async ({ browser }) => {
+test("a plugin's change to a client row on a device that does not manage records nothing and says why", async ({ browser }) => {
   const plugin = ["Tools | :plugin: tools", "```js", 'outline.command("Shout", async (item) => { await outline.setText(item.id, item.text.toUpperCase()); outline.toast("shouted " + item.text) })', "```"].join("; ");
   const two = await pairedDevice(browser, await managingDevice(browser, `garden\n${plugin}`));
   await approvePlugin(two);
@@ -341,7 +341,7 @@ test("a plugin's change to a client row on a device that does not manage records
 
   await openClients(two);
   await runShout(two, "Tablet");
-  await expect(two.locator("#toast")).toContainText("tools: shouted Tablet");
+  await expect(two.locator("#toast")).toContainText("tools: Only a client that manages clients changes Clients");
   await expect(row(two, "Tablet")).toHaveCount(1);
   expect((await storedValue(two, "sync")).pending).toEqual([]);
 });

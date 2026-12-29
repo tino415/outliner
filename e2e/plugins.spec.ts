@@ -91,6 +91,52 @@ async function approveAll(page: Page) {
   await page.keyboard.press("Escape");
 }
 
+const FILER = [
+  "Filer | :plugin: filer",
+  "```js",
+  'outline.command("Add", async (item) => { await outline.add(item, "read this"); outline.toast("added") })',
+  'outline.command("Ask", async (item) => { try { await outline.add(item, "read this") } catch (error) { outline.toast("told: " + error.message) } })',
+  'outline.command("Link", async (item) => { const id = await outline.add(item, "https://example.org"); outline.toast("read " + (await outline.item(id)).text) })',
+  'outline.command("Tag", async (item) => { const read = await outline.item(item); await outline.setText(item, read.text + " #read"); outline.toast("tagged") })',
+  'outline.on("completed", async ({ item }) => { await outline.setText(item, "read this"); outline.toast("renamed") })',
+  "```",
+].join("; ");
+
+test("a plugin whose change is refused is told why, and nothing changes", async ({ page }) => {
+  const REFUSED = "Reading list takes only links, each one link to an item or one web address";
+  const list = "Reading list\n  Checks:\n    children: link\n  [[Filer]]";
+  await freshOutline(page, `${FILER}\n${list}`);
+  await approveAll(page);
+
+  await runCommand(page, "Reading list", "filer: add");
+  await expect(page.locator("#toast span")).toHaveText(`filer: ${REFUSED}`);
+  await runCommand(page, "Reading list", "filer: ask");
+  await expect(page.locator("#toast span")).toHaveText(`filer: told: ${REFUSED}`);
+  await expectOutline(page, `Filer\n${list}`);
+
+  await runCommand(page, "Reading list", "filer: link");
+  await expect(page.locator("#toast span")).toHaveText("filer: read https://example.org");
+  await expectOutline(page, `Filer\n${list}\n  https://example.org`);
+
+  await runCommand(page, "https://example.org", "filer: tag");
+  await expect(page.locator("#toast span")).toHaveText("filer: tagged");
+
+  await runCommand(page, "[[Filer]]", "complete / uncomplete");
+  await expect(page.locator("#toast span")).toHaveText(`filer: ${REFUSED}`);
+  await expect(editor(page, "[[Filer]]")).toBeVisible();
+});
+
+test("a plugin that writes to a read-only item is told so", async ({ page }) => {
+  await freshOutline(page, `${FILER}\nGarden`);
+  await approveAll(page);
+  await page.goto("./#/bookmarks");
+  for (const command of ["filer: add", "filer: tag"]) {
+    await runCommand(page, "About Bookmarks", command);
+    await expect(page.locator("#toast span")).toHaveText("filer: About Bookmarks is read-only");
+    await page.locator("#toast span").waitFor({ state: "hidden" });
+  }
+});
+
 const COMPLETES = [
   "Completes | :plugin: completes",
   "```js",

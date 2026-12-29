@@ -8,7 +8,8 @@
   [60](0060-bookmarks-are-the-children-of-a-system-item.md), that any other
   child of Bookmarks is its own destination
 - **Applies to:** `src/checks.ts`, `src/bookmarks.ts`, `src/app.ts`,
-  `src/capturing.ts`, `src/editing.ts`, `src/render.ts`, `cli/run.ts`
+  `src/capturing.ts`, `src/editing.ts`, `src/render.ts`, `src/board.ts`,
+  `src/pluginHost.ts`, `cli/run.ts`
 
 ## Context
 
@@ -33,16 +34,22 @@ above it is red and asks nothing. The children further down are free, and the
 function compares the outline before and after a step. The app asks it in
 `commitAs`, beside the limits of a client (ADR 129), and the CLI in
 `Outline.save`, so a toast and a command say the same sentence and nothing
-changes. An edit made in the row passes, because a half-typed link is not a link
-yet, and the row says what is wrong once the caret leaves it.
+changes. A plugin's call fails with that sentence, as one that writes to a
+read-only item does, so a plugin never gets the id of an item that was not
+added, and one that does not catch it shows it as a toast. What is typed in the
+row passes, because a half-typed link is not a link yet, and the row says what
+is wrong once the caret leaves it. One line pasted into the row is refused when
+it turns a right child wrong, an empty one included; pasted into a half-typed
+link it passes, and so does text dragged into the row.
 
 **A wrong child is shown, never repaired.** One that was there before the row,
-or that arrives by sync, is red with the reason under its name; a mirror is red
-alone, and a card on a board shows nothing. It can be retyped, moved away and
-deleted; a step that makes a second one, such as Duplicate or Enter in its
-middle, is refused. A page that is imported, copied or made public comes with
-the children it had. Undo and redo are not asked. An
-empty title passes, as an empty value does, but a mirror does not.
+or that arrives by sync, is red with the reason under its name, a mirror and a
+column, a card or a row of a card on a board included. A row of a query's
+results shows nothing. It can be retyped, moved away and deleted; a step that
+makes a second one, such as Duplicate or Enter in its middle, is refused. A
+page that is imported, copied or made public comes with the children it had.
+Undo and redo are not asked. An empty title passes, as an empty value does, but
+a mirror does not.
 
 **Only a link is a bookmark.** A plain item, a query, a mirror and an empty item
 under Bookmarks are not in the jump palette, and their digit opens nothing.
