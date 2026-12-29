@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from "@playwright/test";
-import { clickEnd, expectOutline, freshOutline, row } from "./helpers";
+import { animationsEnded, clickEnd, expectOutline, freshOutline, row } from "./helpers";
 
 function helpRow(page: Page, label: string | RegExp) {
   return page.locator("#help-grid .help-label").filter({ hasText: label });
@@ -67,6 +67,7 @@ test("a row added after d shows before it, and dragging it below d is refused", 
   await addKeyRow(page, "key.Ctrl.j.i", "key.Ctrl.j.i.d", "c");
   const texts = page.locator("#tree .row .text");
   await expect(texts).toHaveText(["c", "d", "i"]);
+  await animationsEnded(page.locator("#tree"));
   const from = (await row(page, "c").locator(".bullet").boundingBox())!;
   const to = (await rowWithId(page, "key.Ctrl.j.i.i").boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
