@@ -79,7 +79,8 @@ import { setQuery, zoomTo } from "./navigation";
 import { END, drawTitle, editorFor, focusCaret, itemElementFor, render, replayAnimation, rowShowsOpenedNote, textEditorFor, titleFor, treeEditors } from "./render";
 import { toast, toastWithUndo } from "./chrome";
 import { refreshAfterNoteEdit } from "./columns";
-import { boardShown, filterForMoving, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove } from "./board";
+import { boardShown, filterForMoving, foldShows, foldsInsideShow, isColumn, isCard, joinStaysInColumn, moveSideways, otherColumns, pageAbove, showShapeProblemsOnBoard } from "./board";
+import { onceThePressHasClicked } from "./clicks";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
 import { mapDrawsChildrenOf } from "./mapView";
 
@@ -160,7 +161,7 @@ export function bindEditorEvents(): void {
     if (editor) liftTypedLists(editor.dataset.id!);
     if (editor) liftTypedTags(editor.dataset.id!);
     if (editor) liftTypedCode(editor.dataset.id!);
-    if (editor && showsReasonsOnceLeft(editor.dataset.id!)) renderUnlessAPickerOpens();
+    if (editor) showReasonsOnceLeft(editor.dataset.id!);
     const item = editor && doc().items[editor.dataset.id!];
     if (!editor || !item || isMirrorText(editor)) return;
     if (isNoteEditor(editor) && codeNodeOf(item)) return renderAfterThisEvent();
@@ -242,9 +243,15 @@ export function bindEditorEvents(): void {
       return;
     }
     const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!editor || isNoteEditor(editor) || !pastesAsItems(text)) return;
+    if (!editor || isNoteEditor(editor)) return;
+    if (pastesAsItems(text)) {
+      event.preventDefault();
+      return pasteLines(editor.dataset.id!, text);
+    }
+    const refusal = refusalOfPastedLine(editorContext(editor), text);
+    if (!refusal) return;
     event.preventDefault();
-    pasteLines(editor.dataset.id!, text);
+    toast(refusal);
   });
 
   for (const outline of [ui.tree, ui.board]) {
@@ -268,6 +275,12 @@ export function bindEditorEvents(): void {
 /** One line goes into the text it is pasted in, unless it is a file, which only an item can be. */
 function pastesAsItems(text: string): boolean {
   return text.includes("\n") || (text.includes("](file:") && Object.values(parseIndentedText(text).items).some((item) => item.fileFrom));
+}
+
+/** A pasted line that turns a right child wrong is refused; typed letters are not, since a half-typed link is wrong on its way. */
+function refusalOfPastedLine({ editor, id, start, end }: EditorContext, line: string): string | null {
+  const title = editor.textContent ?? "";
+  return refusalOf(setText(doc(), id, title.slice(0, start) + line + title.slice(end)));
 }
 
 /** A browser hands over a copied picture as image.png. */
@@ -516,16 +529,17 @@ function renderAfterThisEvent(): void {
   queueMicrotask(() => render(null));
 }
 
-/** Cards and query rows show no shape, and drawing them anew would take the focus from the one entered. */
-function showsReasonsOnceLeft(id: ItemId): boolean {
-  if ([isUnderShortcuts, isCheckRow, isUnderClients].some((showsItsReason) => showsItsReason(doc(), id))) return true;
-  return !ui.tree.hidden && bearsOnAShape(doc(), id);
+/** Query rows show no shape, and drawing them anew would take the focus from the one entered. */
+function showReasonsOnceLeft(id: ItemId): void {
+  if ([isUnderShortcuts, isCheckRow, isUnderClients].some((showsItsReason) => showsItsReason(doc(), id))) unlessAPickerOpens(() => render(null));
+  else if (boardShown()) unlessAPickerOpens(() => onceThePressHasClicked(() => showShapeProblemsOnBoard(id)));
+  else if (!ui.tree.hidden && bearsOnAShape(doc(), id)) unlessAPickerOpens(() => onceThePressHasClicked(() => render(null)));
 }
 
 /** What is picked goes into the editor that was left, so its row stays as it is until then. */
-function renderUnlessAPickerOpens(): void {
+function unlessAPickerOpens(draw: () => void): void {
   queueMicrotask(() => {
-    if (!document.querySelector("dialog[open]")) render(null);
+    if (!document.querySelector("dialog[open]")) draw();
   });
 }
 

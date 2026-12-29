@@ -1973,6 +1973,7 @@ code {
 
 .board-column-head .type-field,
 .board-column-head .props,
+.board-column-head .row-problem,
 .board-column-head .note {
   grid-column: 2 / -1;
   font-size: 0.86em;
@@ -2054,7 +2055,7 @@ code {
   padding: 7px 4px 7px 0;
 }
 
-.board-card > .row > :is(.type-field, .props, .note, .board-inside) {
+.board-card > .row > :is(.type-field, .props, .note, .row-problem, .board-inside) {
   grid-column: 3;
   font-size: 0.86em;
 }
@@ -2077,7 +2078,7 @@ code {
   column-gap: 2px;
 }
 
-.board-child > .row > :is(.type-field, .props, .note, .board-inside) {
+.board-child > .row > :is(.type-field, .props, .note, .row-problem, .board-inside) {
   grid-column: 2;
   font-size: 0.9em;
 }

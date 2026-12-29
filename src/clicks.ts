@@ -20,10 +20,24 @@ function swallowNext(type: "click" | "mousedown"): void {
   setTimeout(stopSwallowing, 400);
 }
 
+const PRESS_ENDS = ["mouseup", "dragend"];
+let isPressed = false;
 let lastPressType = "";
 
-export function rememberPressTypes(): void {
+export function rememberPresses(): void {
   addEventListener("pointerdown", (event) => (lastPressType = event.pointerType), { capture: true });
+  addEventListener("mousedown", () => (isPressed = true), { capture: true });
+  for (const end of PRESS_ENDS) addEventListener(end, () => (isPressed = false), { capture: true });
+}
+
+/** What moves away under a pressed pointer loses its click, so a change that moves things waits for it. */
+export function onceThePressHasClicked(change: () => void): void {
+  if (!isPressed) return change();
+  const afterTheClick = () => {
+    for (const end of PRESS_ENDS) removeEventListener(end, afterTheClick, { capture: true });
+    setTimeout(change);
+  };
+  for (const end of PRESS_ENDS) addEventListener(end, afterTheClick, { capture: true });
 }
 
 /** Safari sends a click as a plain MouseEvent, so the pointer that pressed is remembered from its pointerdown. */

@@ -115,8 +115,9 @@ are fixed, as `logging`, `view` or a template's `at`, is checked the same way
 where it applies, unless a `Checks:` names its key (doc/adr/0111). A row
 `children: link` under `Checks:` says what the direct children are: each one
 link to an item or one web address (doc/adr/0135). An action that puts anything
-else there is refused, in the app and by the CLI, and a child typed or synced
-there shows red. Bookmarks has that rule without a row. A board's Checks button and
+else there is refused, in the app and by the CLI, one line pasted into a link
+included, and a child typed or synced there shows red, on a board too. Bookmarks
+has that rule without a row. A board's Checks button and
 Ctrl-K, Edit checks of this page, zoom into the page's `Checks:` child, making
 it when it is missing.
 ⋯ → Columns (Ctrl-J C) shows the page's properties as columns, each
@@ -502,7 +503,9 @@ edited and what is under it:
 - `outline.toast(message)`
 
 Each takes an item as the action got it or its id, and returns a promise; a
-failed call shows its error as a toast, awaited or not.
+failed call shows its error as a toast, awaited or not. A change the outline
+refuses, such as a plain item under Bookmarks or a line in Help, fails its call
+with the reason (doc/adr/0135).
 
 `outline.on(event, handler)` runs a handler by itself when an item is
 `added`, `moved`, `completed` (or reopened) or `changed` (text, note or a

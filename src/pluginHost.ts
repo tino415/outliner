@@ -1,8 +1,8 @@
-import { $, ChangeOrigin, commitAndRender, commitFromEventHandler, doc, onChangeHere, state } from "./app";
+import { $, ChangeOrigin, commitAndRender, commitFromEventHandler, doc, onChangeHere, refusalOf, state } from "./app";
 import { editorOf } from "./editing";
 import { problemWith } from "./checks";
 import { liftWhatChanged } from "./migrations";
-import { Doc, ItemId, insertChild, isDescendant, newChildIndex, setFlags, setItemProperty, setNote, setText } from "./model";
+import { Doc, ItemId, Part, insertChild, isDescendant, isReadOnly, newChildIndex, readOnlyNotice, setFlags, setItemProperty, setNote, setText } from "./model";
 import { propertiesOf, propertyKey } from "./notes";
 import { Plugin, TRUST_KEY, approvalOf, isApproved, listenedEvents, pluginsIn } from "./plugins";
 import { EVENT_NAMES, EventName, OutlineEvent, eventsBetween, isEventName } from "./events";
@@ -164,8 +164,15 @@ function perform(call: Call, plugin: Plugin): unknown {
     return id;
   };
   const readable = (id: unknown): ItemId => (scope && typeof id === "string" && active!.readable.includes(id) && doc().items[id] ? id : reachable(id));
+  const writable = (id: unknown, part: Part): ItemId => {
+    const reached = reachable(id);
+    if (isReadOnly(reached, part)) throw new Error(readOnlyNotice(reached));
+    return reached;
+  };
   const change = (next: Doc) => {
     const lifted = liftWhatChanged(doc(), next, editorOf(document.activeElement)?.dataset.id);
+    const refusal = refusalOf(lifted);
+    if (refusal) throw new Error(refusal);
     if (active?.joining) active.joining.version = commitFromEventHandler(lifted, active.joining.version);
     else commitAndRender(lifted, null);
   };
@@ -174,12 +181,12 @@ function perform(call: Call, plugin: Plugin): unknown {
     case "item":
       return itemAsSeen(readable(call.args[0]));
     case "complete": {
-      const id = reachable(call.args[0]);
+      const id = writable(call.args[0], "completed");
       change(setFlags(doc(), id, { completed: call.args[1] !== false }));
       return null;
     }
     case "setProperty": {
-      const id = reachable(call.args[0]);
+      const id = writable(call.args[0], "properties");
       const key = propertyKey(text(call.args[1]));
       if (!key) throw new Error("a property key is up to 64 letters, digits, - or _");
       refuseGuarded([key]);
@@ -189,19 +196,19 @@ function perform(call: Call, plugin: Plugin): unknown {
       return null;
     }
     case "setText": {
-      const id = reachable(call.args[0]);
+      const id = writable(call.args[0], "title");
       change(setText(doc(), id, text(call.args[1])));
       return null;
     }
     case "setNote": {
-      const id = reachable(call.args[0]);
+      const id = writable(call.args[0], "note");
       const note = text(call.args[1]);
       refuseGuarded([...propertiesOf(note).keys()]);
       change(setNote(doc(), id, note));
       return null;
     }
     case "add": {
-      const parent = reachable(call.args[0]);
+      const parent = writable(call.args[0], "children");
       const created = insertChild(doc(), parent, newChildIndex(doc(), parent), text(call.args[1]));
       change(created.doc);
       return created.id;
