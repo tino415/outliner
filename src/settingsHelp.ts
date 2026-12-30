@@ -371,7 +371,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   {
     slug: "read",
     title: "Read",
-    does: "Shows a page as a document: items with children are headings, notes are whole paragraphs",
+    does: "Shows a page as a document: items with children other than a Logbook are headings, notes are whole paragraphs",
     writes: [
       { text: "The pages under it are in Read too, except a page with another view or with columns, and the pages under that one" },
       { text: "Every key, tap and swipe of the outline works there; a phone draws no bullets, a mouse finds one beside the row it points at" },

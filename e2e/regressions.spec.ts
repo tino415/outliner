@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { animationsEnded, caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedTexts, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
+import { Page, expect, test } from "@playwright/test";
+import { animationsEnded, caret, choose, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedTexts, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -1627,5 +1627,55 @@ test.describe("keys on Tree and Map pages", { tag: "@keys" }, () => {
     await expect(page.locator("#menu")).toBeHidden();
     await expect(page.locator("#item-menu [data-item-action]").first()).toBeFocused();
     await expect(page.locator("#tree .item.marked")).toHaveCount(0);
+  });
+});
+
+test.describe("a Read page", () => {
+  const REPORT = `
+Report | :view: read
+  Paint
+    Logbook:
+      Primed the wall
+  Findings
+    Contrast
+      Check the greys
+  Budget`;
+
+  async function openReport(page: Page) {
+    await freshOutline(page, REPORT);
+    await page.evaluate(() => (location.hash = "#/i0"));
+    await expect(page.locator("#title")).toHaveText("Report");
+    await expect(page.locator(".page.with-read")).toBeVisible();
+    await animationsEnded(page.locator("#tree"));
+  }
+
+  const weightOf = (page: Page, title: string) => editor(page, title).evaluate((text) => getComputedStyle(text).fontWeight);
+  const arrowOf = (page: Page, title: string) => row(page, title).locator(".toggle");
+  const bulletOf = (page: Page, title: string) => row(page, title).locator(".bullet");
+
+  test("shows an item with only a Logbook as a list item, and its Logbook too", { tag: "@phone" }, async ({ page }) => {
+    await openReport(page);
+    expect(await weightOf(page, "Paint")).toBe("400");
+    expect(await weightOf(page, "Logbook:")).toBe("400");
+  });
+
+  test("folds a Logbook away with the arrow of its item", { tag: "@phone" }, async ({ page, isMobile }) => {
+    await openReport(page);
+    await expect(editor(page, "Logbook:")).toBeVisible();
+    await choose(arrowOf(page, "Paint"), isMobile);
+    await expect(editor(page, "Logbook:")).toHaveCount(0);
+  });
+
+  test("keeps a heading whose only item is completed and hidden, without an arrow", { tag: "@phone" }, async ({ page, isMobile }) => {
+    await openReport(page);
+    if (isMobile) await tapToEdit(editor(page, "Check the greys"));
+    else await editor(page, "Check the greys").click();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await openMenu(page);
+    await page.locator('[data-action="toggle-completed"]').click();
+    await page.keyboard.press("Escape");
+    await expect(editor(page, "Check the greys")).toHaveCount(0);
+    expect(await weightOf(page, "Contrast")).toBe("650");
+    await expect(arrowOf(page, "Contrast")).toBeHidden();
   });
 });

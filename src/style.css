@@ -4509,32 +4509,32 @@ body.reading-aloud .toast {
   color: var(--note);
 }
 
-.with-read .item:where(.has-children, :has(> .row .note:not([hidden]))) > .row .text {
+.with-read .item:where(.heading, :has(> .row .note:not([hidden]))) > .row .text {
   font-weight: 650;
 }
 
-.with-read .tree > .item.has-children {
+.with-read .tree > .item.heading {
   margin-top: 26px;
 }
 
-.with-read .tree > .item.has-children > .row .text {
+.with-read .tree > .item.heading > .row .text {
   font-size: 1.4em;
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
-.with-read .tree > .item > .children > .item.has-children {
+.with-read .tree > .item > .children > .item.heading {
   margin-top: 14px;
   padding-top: var(--rule-gap);
   border-top: 1px solid var(--border);
 }
 
-.with-read .tree > .item > .children > .item.has-children > .swipe-band {
+.with-read .tree > .item > .children > .item.heading > .swipe-band {
   top: var(--rule-gap);
 }
 
-.with-read .tree > .item > .children > .item.has-children > .row .text {
+.with-read .tree > .item > .children > .item.heading > .row .text {
   font-size: 1.12em;
 }
 
@@ -4543,13 +4543,13 @@ body.reading-aloud .toast {
   border-left: 2px solid var(--border);
 }
 
-/* An item with neither children nor a note is a list item, the one kind of row that draws a dot. */
-.with-read .item:not(.has-children, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row {
+/* An item with neither a note nor children other than a Logbook is a list item, the one kind of row that draws a dot. */
+.with-read .item:not(.heading, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row {
   --row-padding: 3px;
   padding-left: 18px;
 }
 
-.with-read .item:not(.has-children, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row::before {
+.with-read .item:not(.heading, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .row::before {
   content: "";
   position: absolute;
   left: 5px;
@@ -4558,6 +4558,11 @@ body.reading-aloud .toast {
   height: 5px;
   border-radius: 50%;
   background: var(--muted);
+}
+
+.with-read .item:not(.heading, .mirror, .attachment, .code-node, :has(> .row .note:not([hidden]))) > .children {
+  padding-left: 18px;
+  border-left: 0;
 }
 
 .with-read :is(.quote, .annotation) > .row {
