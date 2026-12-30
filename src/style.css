@@ -6,6 +6,7 @@
   --surface-2: light-dark(#eeebe4, #292a30);
   --fg: light-dark(#23262c, #e8e6e1);
   --muted: light-dark(#8a877f, #8e8d88);
+  --note: light-dark(#66635b, #a5a49e);
   --faint: light-dark(#bab5aa, #55565c);
   --guide: light-dark(#e3dfd6, #2b2c32);
   --bullet: light-dark(#4b4f58, #c7c5bf);
@@ -705,7 +706,7 @@ kbd {
 .note {
   font-size: 0.875em;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--note);
   padding: 1px 0 3px;
 }
 
@@ -1981,7 +1982,7 @@ code {
 }
 
 .board-column-head .note {
-  color: var(--muted);
+  color: var(--note);
   font-weight: 400;
 }
 
