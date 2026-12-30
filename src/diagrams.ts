@@ -1,4 +1,5 @@
 import type { CodeNode } from "./codeNodes";
+import { withDrawingId, zoomWithTwoFingers } from "./drawingZoom";
 import { escape } from "./inline";
 
 /*
@@ -86,9 +87,10 @@ function show(drawable: HTMLElement, drawing: Drawing | null): void {
 
 /** Each box gets ids of its own, since an arrowhead's url(#id) finds the first copy, which may be hidden. */
 function placeDrawing(drawable: HTMLElement, box: HTMLElement, svg: string): void {
-  box.innerHTML = svg.replace(DRAWING_ID, nextDrawingId());
+  box.innerHTML = withDrawingId(svg, DRAWN_AS, nextDrawingId());
   const width = box.querySelector("svg")?.viewBox.baseVal?.width;
   drawable.style.setProperty("--drawing-width", width ? `${width}px` : "");
+  if (!drawable.closest(".viewer")) zoomWithTwoFingers(box);
 }
 
 function diagramTheme(): DiagramTheme {
@@ -116,7 +118,6 @@ export async function drawDiagram(code: string, theme: DiagramTheme): Promise<Dr
 
 /** The id Mermaid writes on a drawing and as the prefix of every id inside it, replaced by one of the box's own when shown. */
 const DRAWN_AS = "outliner-diagram-0";
-const DRAWING_ID = new RegExp(`\\b${DRAWN_AS}(?!\\d)`, "g");
 
 let drawingIds = 0;
 
