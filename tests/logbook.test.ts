@@ -5,6 +5,7 @@ import { noteRefusal, withMovesLogged, withNoteLogged } from "../src/logbook";
 
 const AT = new Date("2026-12-09T14:03:00Z");
 const LATER = new Date("2026-12-10T08:30:00Z");
+const SEALED = `🔒private:1:personal:${"A".repeat(40)}`;
 
 const plain = parseIndentedText("Board\n  Inbox:\n    card\n      Why\n  Next:\n  Done:\n  Checks:\n  _settings\n  Logbook:\nElsewhere");
 const board = setItemProperty(plain, id(plain, "Board"), "logging", "moves");
@@ -86,12 +87,27 @@ describe("the logbook", () => {
     const after = moved(inside, "card", "Next:");
     expect(logbookOf(after, "card").lines[0].properties).toEqual({ entered: "2026-12-09 14:03Z" });
   });
+
+  it("a move of a card whose Logbook is sealed writes no line", () => {
+    const logged = moved(board, "card", "Next:");
+    const sealed = setNote(logged, logbookOf(logged, "card").logbook.id, SEALED);
+    const next = moveTo(sealed, id(sealed, "card"), id(sealed, "Done:"), 0);
+    expect(withMovesLogged(sealed, next, LATER)).toBe(next);
+  });
+
+  it("a move of a card whose private Logbook is open here writes its line inside it", () => {
+    const logged = moved(board, "card", "Next:");
+    const logbook = logbookOf(logged, "card").logbook.id;
+    const open = setItemProperty(logged, logbook, "private", "personal");
+    const { lines } = logbookOf(moved(open, "card", "Done:", LATER), "card");
+    expect(lines[0].text).toBe("Done:");
+    expect(lines[0].id.startsWith(`${logbook}~`)).toBe(true);
+  });
 });
 
 describe("a note logged on an item", () => {
   const NOTED = new Date("2026-12-25T14:03:20Z");
   const EARLIER = parseIndentedText("card\n  Logbook:\n    Next:\n  Why\n  Logbook:\n    Old");
-  const SEALED = `🔒private:1:personal:${"A".repeat(40)}`;
 
   it("goes into a new Logbook, last and folded, as a line with the time", () => {
     const { doc, line } = withNoteLogged(board, id(board, "card"), "  Waiting for finance ", NOTED);

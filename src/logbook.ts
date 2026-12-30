@@ -57,7 +57,7 @@ function entersAState(doc: Doc, { event, id, to }: OutlineEvent): boolean {
   if (event !== "added" && event !== "moved") return false;
   const item = doc.items[id];
   if (event === "added" && isBlank(item)) return false;
-  return !isSealed(item.note) && !isMarker(item) && isState(doc, to!);
+  return !sealedForNotes(doc, id) && !isMarker(item) && isState(doc, to!);
 }
 
 function isState(doc: Doc, id: ItemId): boolean {

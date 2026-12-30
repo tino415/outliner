@@ -256,9 +256,11 @@ child, folded and muted like `Checks:`, newest line first. A line is titled
 with the state entered and carries `:entered:`, the time in UTC to the
 minute, and `:from:`, a link to the parent it left; an added item has no
 `:from:`, and a blank one waits for its first move. `:logging: nil` on a
-column skips it. The device that moves the item writes the line in the same
-change, so undo takes both back, and the CLI writes one too. Nothing is
-pruned: a line is an item to delete, and a deleted card takes its log along.
+column skips it. An encrypted item, or one whose Logbook is encrypted, gets
+no line from a device without the key. The device that moves the item writes
+the line in the same change, so undo takes both back, and the CLI writes one
+too. Nothing is pruned: a line is an item to delete, and a deleted card takes
+its log along.
 
 "Log a note…" (Ctrl-J Z, the item menu, the palette) asks for one line and
 puts it first in the item's `Logbook:`, with `:noted:`, the time in UTC to

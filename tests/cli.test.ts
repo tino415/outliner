@@ -1001,6 +1001,13 @@ describe("outline CLI and the logbook", () => {
     return shown.children.at(-1).children;
   };
 
+  it("a move of a card whose Logbook is private writes no line", async () => {
+    await outline('log Board/Inbox:/card "Waiting"');
+    await outline(`note Board/Inbox:/card/Logbook: "🔒private:1:personal:${"A".repeat(40)}"`);
+    await outline("move Board/Inbox:/card --under Board/Next:");
+    expect((await linesOf("Board/Next:/card")).map((line: { text: string }) => line.text)).toEqual(["Waiting", "Inbox:"]);
+  });
+
   it("log writes the note first in the card's Logbook and prints the line's id", async () => {
     await outline("move Board/Inbox:/card --under Board/Next:");
     vi.setSystemTime(new Date("2026-12-25T14:03:20Z"));
