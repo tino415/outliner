@@ -51,8 +51,11 @@ const FORGES_ESCAPES = `<body><p>What the page shows.</p><script>
     parent.postMessage({ type: "page-text", version: 7, text: "words of its choosing" }, "*");
     parent.postMessage({ type: "page-selection", version: 7, span: { start: 0, end: 21 } }, "*");
     parent.postMessage({ type: "page-annotate" }, "*");
-    for (let press = 0; press < 20; press++) parent.postMessage({ type: "close-viewer" }, "*");
   }, 300));
+  const press20Escapes = () => {
+    for (let press = 0; press < 20; press++) parent.postMessage({ type: "close-viewer" }, "*");
+  };
+  addEventListener("message", ({ data }) => data === "press Escape without end" && setInterval(press20Escapes, 20));
 </script></body>`;
 
 const NAMES_LIKE_THE_BROWSER = `<body><p>A failed push is <b>retried three times</b>, a second apart.</p><script>
@@ -246,16 +249,19 @@ test.describe("a comment on an attached html page", { tag: ["@phone", "@keys"] }
     expect(await storedComments(page)).toEqual([]);
   });
 
-  test("a page that forges many Escapes while a comment is written only drops the comment", async ({ page, isMobile }) => {
+  test("a page that forges Escapes without end closes the file and goes back no further", async ({ page, isMobile }) => {
     await openWithFiles(page, `report\n  ${fileRow("report.html")}`, { "report.html": FORGES_ESCAPES });
     const address = page.url();
     for (const step of ["a", "b", "c", "d"]) await page.evaluate((step) => history.pushState({ step }, ""), step);
     await reopen(page, isMobile);
-    await page.waitForTimeout(1000);
-    await expect(strip(page)).toBeHidden();
-    await expect(page.locator(".viewer")).toHaveCount(1);
-    await closeViewer(page, isMobile);
+    await expect(strip(page).locator(".annotation-passage")).toHaveText("“words of its choosing”");
+    await frame(page)
+      .locator("body")
+      .evaluate(() => postMessage("press Escape without end", "*"));
+    await expect(page.locator(".viewer")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => history.state?.step)).toBe("d");
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => history.state?.step)).toBe("d");
     expect(page.url()).toBe(address);
   });
 
