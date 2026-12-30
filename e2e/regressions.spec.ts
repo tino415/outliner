@@ -1346,6 +1346,37 @@ test("on a desktop a click on a board card's text edits it at once", async ({ pa
   await expect(text).toBeFocused();
 });
 
+test.describe("code on a board", { tag: "@phone" }, () => {
+  const longCommand = `\`\`\`sh; ${"npx playwright test --project=phone ".repeat(4)}; \`\`\``;
+  const longDiagram = "```mermaid; graph LR; A[Write the test] --> B[See it fail] --> C[Fix the style] --> D[See it pass] --> E[Open the PR]; ```";
+  const code = ".note.code";
+  const drawing = ".drawn > .diagram";
+
+  for (const { name, cards, codeOn, scroller } of [
+    { name: "code in an open card", cards: `write\n      command | ${longCommand}`, codeOn: ".board-child", scroller: code },
+    { name: "a card that is code", cards: `command | ${longCommand}`, codeOn: ".board-card", scroller: code },
+    { name: "a drawn diagram in an open card", cards: `write\n      flow | ${longDiagram}`, codeOn: ".board-child", scroller: drawing },
+    { name: "a card that is a drawn diagram", cards: `flow | ${longDiagram}`, codeOn: ".board-card", scroller: drawing },
+  ]) {
+    test(`${name} scrolls sideways under its title and leaves the column as wide as the others`, async ({ page }) => {
+      await freshOutline(page, `Project | :view: board\n  To do\n    ${cards}\n  Doing\n    test`);
+      await row(page, "Project").locator(".bullet").click();
+      const [withCode, without] = [page.locator(".board-column").first(), page.locator(".board-column").last()];
+      const node = withCode.locator(`${codeOn} > .row`);
+      const box = node.locator(scroller);
+      await expect(box).toBeVisible();
+      expect((await withCode.boundingBox())!.width).toBe((await without.boundingBox())!.width);
+
+      const [boxAt, titleAt, cardAt] = [(await box.boundingBox())!, (await node.locator(":scope > .text").boundingBox())!, (await withCode.locator(".board-card").boundingBox())!];
+      expect(boxAt.x).toBeCloseTo(titleAt.x, 0);
+      expect(boxAt.y).toBeGreaterThanOrEqual(titleAt.y + titleAt.height);
+      expect(boxAt.x + boxAt.width).toBeLessThanOrEqual(cardAt.x + cardAt.width);
+
+      expect(await box.evaluate((element) => (element.scrollBy(40, 0), element.scrollLeft))).toBe(40);
+    });
+  }
+});
+
 test.describe("Arrow Up back to the first card keeps the caret below the sticky headers", { tag: "@keys" }, () => {
   const titles = Array.from({ length: 40 }, (_, index) => `card ${index + 1}`);
 

@@ -2060,6 +2060,11 @@ code {
   font-size: 0.86em;
 }
 
+.board-card > .row > .code-wrap {
+  grid-column: 3;
+  min-width: 0;
+}
+
 .board-card .toggle {
   height: calc(var(--line) * 1em);
 }
@@ -2081,6 +2086,11 @@ code {
 .board-child > .row > :is(.type-field, .props, .note, .row-problem, .board-inside) {
   grid-column: 2;
   font-size: 0.9em;
+}
+
+.board-child > .row > .code-wrap {
+  grid-column: 2;
+  min-width: 0;
 }
 
 .board-child .bullet {
