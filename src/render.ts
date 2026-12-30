@@ -99,6 +99,7 @@ export function render(request: FocusRequest): void {
 function renderHead(): void {
   const item = doc().items[state.zoom];
   ui.title.dataset.id = item.id;
+  if (ui.titleNote.dataset.id !== item.id) forgetDiagram(ui.titleNote.parentElement!);
   ui.titleNote.dataset.id = item.id;
   renderTitle(item);
   renderTitleState(item.id);

@@ -1,4 +1,4 @@
-import { Page, expect, test } from "@playwright/test";
+import { Locator, Page, expect, test } from "@playwright/test";
 import { editor, freshOutline, openMenu, row } from "./helpers";
 
 const FLOW = "flow | ```mermaid; graph TD; A --> B; ```\nnext";
@@ -75,6 +75,169 @@ test("in the Tree the code of a drawn diagram takes no room", async ({ page }) =
   await page.keyboard.press("Escape");
   await expect(page.locator("#tree.sideways .drawable.drawn svg")).toBeVisible();
   expect(await page.locator("#tree.sideways .drawable .note.code").evaluate((code) => code.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+});
+
+test.describe("an opened page's diagram", () => {
+  const TALK = "talk | ```mermaid; sequenceDiagram; Phone->>Server: sign in; Server->>Database: look up; Database->>Archive: copy; ```";
+  const LAPTOP = { width: 1400, height: 795 };
+  const TABLET_UPRIGHT = { width: 875, height: 1320 };
+  const PHONE_UPRIGHT = { width: 412, height: 839 };
+  const opened = (page: Page) => page.locator(".page-head > .drawable");
+  const openedCode = (page: Page) => page.locator("#title-note");
+
+  async function openTalk(page: Page, viewport: { width: number; height: number }, outline = TALK) {
+    await page.setViewportSize(viewport);
+    await freshOutline(page, `${outline}\nnext`);
+    await openPage(page, "i0");
+    await expect(opened(page).locator(".diagram svg")).toBeVisible();
+  }
+
+  async function openPage(page: Page, id: string) {
+    await page.evaluate((hash) => (location.hash = hash), `#/${id}`);
+    await expect(openedCode(page)).toHaveAttribute("data-id", id);
+  }
+
+  async function chooseView(page: Page, name: string) {
+    await openMenu(page);
+    await page.locator("#view-choice").getByRole("radio", { name, exact: true }).click();
+    await page.keyboard.press("Escape");
+  }
+
+  async function widthOf(locator: Locator): Promise<number> {
+    return locator.evaluate((element) => element.getBoundingClientRect().width);
+  }
+
+  async function sizes(page: Page) {
+    return opened(page)
+      .locator(".diagram")
+      .evaluate((box) => {
+        const drawing = box.querySelector("svg")!;
+        return {
+          own: drawing.viewBox.baseVal.width,
+          shown: drawing.getBoundingClientRect().width,
+          scrolls: box.scrollWidth > box.clientWidth,
+          pageScrolls: document.scrollingElement!.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+  }
+
+  test("wider than the column shows whole at its own size in a wide window", { tag: "@keys" }, async ({ page }) => {
+    await openTalk(page, LAPTOP);
+    const { own, shown, scrolls, pageScrolls } = await sizes(page);
+    expect(own).toBeGreaterThan(await widthOf(page.locator(".title-line")));
+    expect(shown).toBeCloseTo(own, 0);
+    expect(scrolls).toBe(false);
+    expect(pageScrolls).toBe(false);
+  });
+
+  test("that fits at three quarters of its size or more shrinks to fit and does not scroll", { tag: ["@keys", "@phone"] }, async ({ page }) => {
+    await openTalk(page, TABLET_UPRIGHT);
+    const { own, shown, scrolls, pageScrolls } = await sizes(page);
+    expect(shown).toBeLessThan(own);
+    expect(shown).toBeGreaterThanOrEqual(0.75 * own);
+    expect(shown).toBeGreaterThan(await widthOf(page.locator(".title-line")));
+    expect(scrolls).toBe(false);
+    expect(pageScrolls).toBe(false);
+  });
+
+  test("that shrinks leaves no blank band when its code fixes the drawing's height", async ({ page }) => {
+    await openTalk(page, TABLET_UPRIGHT, TALK.replace("sequenceDiagram", '%%{init: {"sequence": {"useMaxWidth": false}}}%%; sequenceDiagram'));
+    const drawing = opened(page).locator(".diagram svg");
+    const own = await drawing.evaluate((svg: SVGSVGElement) => svg.viewBox.baseVal.width / svg.viewBox.baseVal.height);
+    const shown = (await drawing.boundingBox())!;
+    expect(shown.width / shown.height).toBeCloseTo(own, 1);
+  });
+
+  test("opens its code on a click in a box as wide as the drawing's", async ({ page }) => {
+    await openTalk(page, LAPTOP);
+    const drawingBox = await widthOf(opened(page).locator(".diagram"));
+    expect(drawingBox).toBeGreaterThan(await widthOf(page.locator(".title-line")));
+    await opened(page).locator(".diagram svg").click();
+    expect(await focusedIsCode(page)).toBe(true);
+    expect(await widthOf(openedCode(page))).toBeCloseTo(drawingBox, 0);
+  });
+
+  test("keeps its box wide through a mistake in the code, and a broken diagram opened next has the column's width", async ({ page }) => {
+    await openTalk(page, LAPTOP, `${TALK}\nbroken | \`\`\`mermaid; graph TD; A -->; \`\`\``);
+    const column = await widthOf(page.locator(".title-line"));
+    await opened(page).locator(".diagram svg").click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Phone->>");
+    await expect(opened(page).locator(".diagram-error")).toBeVisible();
+    expect(await widthOf(openedCode(page))).toBeGreaterThan(column);
+
+    await openPage(page, "i1");
+    await expect(opened(page).locator(".diagram-error")).toBeVisible();
+    expect(await widthOf(opened(page))).toBeCloseTo(column, 0);
+  });
+
+  test("gives its box the column's width again once its code is emptied", async ({ page }) => {
+    await openTalk(page, LAPTOP);
+    await opened(page).locator(".diagram svg").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await expect(opened(page).locator(".diagram svg")).toHaveCount(0);
+    expect(await widthOf(opened(page))).toBeCloseTo(await widthOf(page.locator(".title-line")), 0);
+  });
+
+  test("that would shrink more keeps its own size and scrolls, and the page does not", { tag: "@phone" }, async ({ page }) => {
+    await openTalk(page, PHONE_UPRIGHT);
+    const { own, shown, scrolls, pageScrolls } = await sizes(page);
+    expect(shown).toBeCloseTo(own, 0);
+    expect(scrolls).toBe(true);
+    expect(pageScrolls).toBe(false);
+  });
+
+  test("leaves a diagram in a row inside the column in a wide window", async ({ page }) => {
+    await page.setViewportSize(LAPTOP);
+    await freshOutline(page, `${TALK}\nnext`);
+    await expect(drawable(page, "talk").locator(".diagram svg")).toBeVisible();
+    const box = drawable(page, "talk").locator(".diagram");
+    expect(await widthOf(box)).toBeLessThanOrEqual(await widthOf(page.locator("#tree")));
+    expect(await box.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  });
+
+  test("has a language button that opens the list of languages, with the code closed and with it open", async ({ page }) => {
+    await openTalk(page, LAPTOP);
+    const languages = page.locator("#palette input");
+    const button = page.locator("#title-code-language");
+    const besideDrawing = await button.boundingBox();
+    await button.click();
+    await expect(languages).toHaveAttribute("placeholder", "Language…");
+    await page.keyboard.press("Escape");
+    await expect(languages).toBeHidden();
+
+    await opened(page).locator(".diagram svg").click();
+    expect(await focusedIsCode(page)).toBe(true);
+    expect(await button.boundingBox()).toEqual(besideDrawing);
+    await button.click();
+    await expect(languages).toHaveAttribute("placeholder", "Language…");
+  });
+
+  for (const view of ["Tree", "Map"]) {
+    test(`stays inside the title's node on a ${view} page`, async ({ page }) => {
+      await openTalk(page, LAPTOP, `${TALK}\n  child`);
+      await chooseView(page, view);
+      await expect(page.locator(".page:is(.with-sideways, .with-map)")).toBeVisible();
+      const node = (await page.locator(".page-head").boundingBox())!;
+      const box = (await opened(page).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(node.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(node.x + node.width);
+    });
+  }
+
+  test("stays wide on a Board page and while a search is on", async ({ page }) => {
+    await openTalk(page, LAPTOP, `${TALK}\n  child`);
+    const wide = await widthOf(opened(page));
+    expect(wide).toBeGreaterThan(await widthOf(page.locator(".title-line")));
+    await page.locator("#search").fill("child");
+    await expect(page.locator(".page.with-search-summary")).toBeVisible();
+    expect(await widthOf(opened(page))).toBeCloseTo(wide, 0);
+    await page.locator("#search").fill("");
+    await chooseView(page, "Board");
+    await expect(page.locator(".page.with-board")).toBeVisible();
+    expect(await widthOf(opened(page))).toBeCloseTo(wide, 0);
+  });
 });
 
 test.describe("a part of Mermaid that cannot be fetched", { tag: "@keys" }, () => {
