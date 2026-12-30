@@ -78,12 +78,14 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   {
     key: "view",
     place: "page",
-    meaning: "How the page shows; without it, as an outline",
+    meaning: "How the page shows; without it, in Read under a page shown in Read, else as an outline",
     section: "boards",
     values: [
       { value: "board", meaning: "shows the page as a board: its children are columns, theirs cards" },
       { value: "tree", meaning: "draws the page sideways as a tree", section: "tree-and-map" },
       { value: "map", meaning: "draws the page around its title as a map", section: "tree-and-map" },
+      { value: "read", meaning: "shows the page, and the pages under it, as headings and whole notes", section: "read" },
+      { value: "outline", meaning: "keeps the page an outline under a page shown in Read", section: "read" },
     ],
     fixed: true,
   },
@@ -365,6 +367,16 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     slug: "tree-and-map",
     title: "Tree and map",
     does: "Draws a page sideways as a tree, or around its title as a map",
+  },
+  {
+    slug: "read",
+    title: "Read",
+    does: "Shows a page as a document: items with children are headings, notes are whole paragraphs",
+    writes: [
+      { text: "The pages under it are in Read too, except one with a view or columns of its own, and those under a page with another view" },
+      { text: "Every key, tap and swipe of the outline works there; a phone draws no bullets, a mouse finds one beside the row it points at" },
+    ],
+    example: [{ text: "Report  `view: read`", children: [{ text: "Findings", children: [{ text: "Notes are cut at three lines" }] }, { text: "Numbers  `view: outline`" }] }],
   },
   {
     slug: "query-views",

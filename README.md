@@ -99,8 +99,9 @@ with what it does; a setting's values come with a line each, then About
 on hover, and typing `:logging: ` in a note offers its values the same way. Typing a line
 `:calories: 350 kcal` into a note still works: it becomes a property when
 the note is left. Exports write properties as such lines, as org mode does.
-A note longer than three lines is cut in a list. Opening its item shows it
-whole under the title, except on a page shown as a tree or a map.
+A note longer than three lines is cut in a list, except on a page shown in
+Read. Opening its item shows it whole under the title, except on a page shown
+as a tree or a map.
 A note is prose: list lines and headings typed in it become child items when
 the note is left, and a title stops at 200 characters, with a counter from 180
 (doc/adr/0069).
@@ -270,12 +271,29 @@ an item whose Logbook is private when this device has no key for it, and
 anything inside a Logbook take none. A board draws no `Logbook:` as a column or
 a card.
 
+## Read view
+
+Read in the View row of the ⋯ menu, or "Show this page in Read" in the
+palette, shows the page as a document (doc/adr/0136): items with children are
+headings, notes are whole paragraphs, and an item with neither is a list item.
+It sets the page's `view` property to `read`, and `outline set ITEM view read`
+does the same from a shell. The rows are the outline's, so typing, keys,
+swipes, search and selection work as in the outline. The arrow at the right of
+a heading folds it. A bullet shows only beside the row under the mouse; on a
+touch screen, Zoom in is in the item menu.
+
+A page opened from a Read page is in Read too, unless it, or a page between
+them, has a view of its own, or it has `columns`. Outline in the View row
+clears the property, or sets it to `outline` where the page would otherwise
+take Read from a page above.
+
 ## Tree view
 
 Tree in the View row of the ⋯ menu, or "Show this page as a tree" in the
 palette, draws the page sideways: the title at the left, each level of
 children to the right of its parent, joined by lines (doc/adr/0082). It sets
-the page's `view` property to `tree`; Outline in the View row clears it. The
+the page's `view` property to `tree`; Outline in the View row clears it, or sets
+it to `outline` under a page shown in Read. The
 nodes are the outline's rows, so typing, Enter, Tab, Shift-Tab, folding and
 selection work as in the outline. A node shows its title, chips and up to
 three lines of its note, without columns. The round button at a node's right

@@ -1060,6 +1060,19 @@ export function isMap(item: Item): boolean {
   return item.properties.view?.toLowerCase() === "map";
 }
 
+/** A page read as a document. It is the one view a page without a view or columns of its own takes from the nearest page above that has a view. */
+export function isRead(doc: Doc, page: ItemId): boolean {
+  const { view, columns } = doc.items[page].properties;
+  if (view) return view.toLowerCase() === "read";
+  return !columns && nearestViewAbove(doc, page)?.toLowerCase() === "read";
+}
+
+function nearestViewAbove(doc: Doc, page: ItemId): string | undefined {
+  return ancestors(doc, page)
+    .map((id) => doc.items[id].properties.view)
+    .findLast(Boolean);
+}
+
 export function setCollapsed(doc: Doc, id: ItemId, collapsed: boolean): Doc {
   if (doc.items[id].collapsed === collapsed) return doc;
   return edit(doc, (d) => {

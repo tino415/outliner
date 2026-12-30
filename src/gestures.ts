@@ -1,6 +1,6 @@
 import { ItemId, ROOT, SiblingStep, toggleCompleted, isShown } from "./model";
 import { commitAndRender, doc, filter, state } from "./app";
-import { openItemMenu, siblingStepLabel, toastWithUndo } from "./chrome";
+import { menuPlaceIn, openItemMenu, siblingStepLabel, toastWithUndo } from "./chrome";
 import { siblingPage, zoomToSibling } from "./navigation";
 import { flashRow } from "./render";
 import { swallowNextClick } from "./clicks";
@@ -169,7 +169,7 @@ function showBand(item: HTMLElement, row: HTMLElement): HTMLElement {
 
 function perform(action: SwipeAction, id: ItemId, row: HTMLElement): void {
   if (action === "menu") {
-    openItemMenu(id, row.querySelector<HTMLElement>(".bullet")!, true);
+    openItemMenu(id, menuPlaceIn(row), true);
     return;
   }
   if (refusedAsReadOnly([id], "completed")) return;

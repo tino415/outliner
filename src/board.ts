@@ -1,6 +1,6 @@
 import { caretNow } from "./editing";
 import { Focus, commitAndRender, doc, filter, state, ui } from "./app";
-import { Doc, Item, ItemId, ROOT, ViewFilter, indexInParent, insertShownChild, isBoard, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
+import { Doc, Item, ItemId, ROOT, ViewFilter, indexInParent, insertShownChild, isBoard, isRead, moveTo, newChildIndex, setItemProperty, shownChildren } from "./model";
 import { countLabel } from "./counts";
 import { escape, renderTextOf } from "./inline";
 import { propertyChipsHtml } from "./propertyChips";
@@ -19,6 +19,7 @@ import { isSettingsItem } from "./insertLists";
 import { zoomTo } from "./navigation";
 import { sidewaysShown } from "./sideways";
 import { mapShown } from "./mapView";
+import { readShown } from "./readView";
 import { FileItem, fileOf, showsInPlace } from "./fileItems";
 
 /*
@@ -27,20 +28,28 @@ import { FileItem, fileOf, showsInPlace } from "./fileItems";
  * edited in place; moving one to another column moves it in the outline.
  */
 
-/** How the page is shown: `tree` is the outline, `sideways` the tree laid out from the title to the right, `map` the branches all around the title. */
-export type View = "tree" | "board" | "sideways" | "map";
+/** How the page is shown: `tree` is the outline, `sideways` the tree laid out from the title to the right, `map` the branches all around the title, `read` a document of headings and whole notes. */
+export type View = "tree" | "board" | "sideways" | "map" | "read";
 
 export function shownView(): View {
   if (boardShown()) return "board";
   if (mapShown()) return "map";
-  return sidewaysShown() ? "sideways" : "tree";
+  if (sidewaysShown()) return "sideways";
+  return readShown() ? "read" : "tree";
 }
 
-const VIEW_PROPERTY: Record<View, string> = { tree: "", board: "board", sideways: "tree", map: "map" };
+const VIEW_PROPERTY: Record<Exclude<View, "tree">, string> = { board: "board", sideways: "tree", map: "map", read: "read" };
 
 export function showPageAs(view: View): void {
+  if (view === "read" && isRead(doc(), state.zoom)) return;
   if (refusedAsReadOnly([state.zoom], "properties")) return;
-  commitAndRender(setItemProperty(doc(), state.zoom, "view", VIEW_PROPERTY[view]), caretNow());
+  const property = view === "tree" ? propertyOfOutline(doc(), state.zoom) : VIEW_PROPERTY[view];
+  commitAndRender(setItemProperty(doc(), state.zoom, "view", property), caretNow());
+}
+
+/** A page is an outline without a `view`, except where it would then take Read from a page above. */
+function propertyOfOutline(doc: Doc, page: ItemId): string {
+  return isRead(setItemProperty(doc, page, "view", ""), page) ? "outline" : "";
 }
 
 export function boardShown(): boolean {

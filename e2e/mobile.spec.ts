@@ -190,6 +190,23 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
     await expect(page.locator("#item-menu-title")).toHaveText("leaf");
   });
 
+  test("on a Read page a swipe to the left opens the item menu level with that row, and its Zoom in opens the item", async ({ page }) => {
+    const wideEnoughForAMenuBesideTheRow = { width: 844, height: 1000 };
+    await page.setViewportSize(wideEnoughForAMenuBesideTheRow);
+    await freshOutline(page, "Report | :view: read\n  Findings\n    Contrast\n  Next steps\n    Paint");
+    await page.evaluate(() => (location.hash = "#/i0"));
+    await expect(page.locator(".page.with-read")).toBeVisible();
+    await swipe(page, "Next steps", -120);
+    await expect(page.locator("#item-menu-title")).toHaveText("Next steps");
+    const menu = await boxAfterAnimations(page.locator("#item-menu"));
+    const swiped = await boxAfterAnimations(row(page, "Next steps"));
+    expect(menu.y).toBeGreaterThanOrEqual(swiped.y);
+    expect(menu.y).toBeLessThan(swiped.y + swiped.height);
+    // A click, as Chrome swallows a tap that follows a swipe long enough to open the menu.
+    await page.locator('[data-item-action="zoom"]').click();
+    await expect(page.locator("#title")).toHaveText("Next steps");
+  });
+
   test("a tap right after a swipe is not swallowed", async ({ page }) => {
     // 60 px is past the slop but short of the threshold: long enough to start a swipe, too slow for Chrome to treat the
     // next tap as stopping a fling, which it would swallow by itself. Folding reacts to the click, unlike editing.
@@ -199,9 +216,8 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
     await expectOutline(page, "task\nparent");
   });
 
-  test("the swipe band lies under the row being swiped, not under its children", async ({ page }) => {
-    await freshOutline(page, "first\nsecond\n  child a\n  child b\nthird");
-    const box = (await editor(page, "second").boundingBox())!;
+  async function expectBandUnderTheSwipedRow(page: Page, title: string) {
+    const box = (await editor(page, title).boundingBox())!;
     const point = { x: box.x + 30, y: box.y + box.height / 2 };
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
@@ -209,10 +225,22 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: point.x + step * 10, y: point.y }] });
     }
     const band = (await page.locator(".swipe-band").boundingBox())!;
-    const swiped = (await row(page, "second").boundingBox())!;
+    const swiped = (await row(page, title).boundingBox())!;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     expect(Math.abs(band.y - swiped.y)).toBeLessThan(2);
     expect(Math.abs(band.height - swiped.height)).toBeLessThan(2);
+  }
+
+  test("the swipe band lies under the row being swiped, not under its children", async ({ page }) => {
+    await freshOutline(page, "first\nsecond\n  child a\n  child b\nthird");
+    await expectBandUnderTheSwipedRow(page, "second");
+  });
+
+  test("on a Read page the swipe band lies under a second heading, not under the rule above it", async ({ page }) => {
+    await freshOutline(page, "Report | :view: read\n  Findings\n    Bullets\n      Dots");
+    await page.evaluate(() => (location.hash = "#/i0"));
+    await expect(page.locator(".page.with-read")).toBeVisible();
+    await expectBandUnderTheSwipedRow(page, "Bullets");
   });
 
   test("a short swipe does nothing and tapping still edits", async ({ page }) => {

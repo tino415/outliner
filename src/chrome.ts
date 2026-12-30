@@ -518,8 +518,15 @@ function openItemMenuOnTheMark(button: HTMLElement): void {
     if (!state.selection && focusLeftWith(menu) && doc().items[id]) markItem(id, { scroll: false });
   };
   menu.addEventListener("toggle", markAgain);
-  const bullet = textEditorFor(id)?.closest(".row")?.querySelector<HTMLElement>(".bullet");
-  openItemMenu(id, bullet ?? button, true);
+  const row = textEditorFor(id)?.closest<HTMLElement>(".row");
+  openItemMenu(id, row ? menuPlaceIn(row) : button, true);
+}
+
+/** The item menu opens at the row's bullet, or beside its text where the view draws no bullet. */
+export function menuPlaceIn(row: HTMLElement): HTMLElement {
+  const bullet = row.querySelector<HTMLElement>(".bullet");
+  const isDrawn = bullet !== null && bullet.getClientRects().length > 0;
+  return isDrawn ? bullet : row.querySelector<HTMLElement>(".text")!;
 }
 
 /** Nothing took the focus while the menu was open: it is on the page, or still on the closing menu. */

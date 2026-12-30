@@ -142,3 +142,4 @@ file that says so.
 133. [An attached file is the item itself, its bytes kept under the item's id](0133-an-attached-file-is-the-item-itself.md) (supersedes 28, 56 and parts of 72, 91 and 132)
 134. [The app holds and changes only what its client reaches](0134-the-app-holds-and-changes-only-what-its-client-reaches.md) (extends 132, amends parts of 11, 129 and 132)
 135. [A children: row under Checks: says what the children of its parent are](0135-a-children-row-says-what-the-children-are.md) (extends 71 and 125, supersedes part of 60)
+136. [A Read view shows a page as headings and whole notes](0136-a-read-view-shows-a-page-as-headings-and-whole-notes.md) (supersedes part of 131)
