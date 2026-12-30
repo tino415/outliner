@@ -78,7 +78,7 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   {
     key: "view",
     place: "page",
-    meaning: "How the page shows; without it, in Read under a page shown in Read, else as an outline",
+    meaning: "How the page shows; without it and without columns, in Read when the nearest page above with either is in Read, else as an outline",
     section: "boards",
     values: [
       { value: "board", meaning: "shows the page as a board: its children are columns, theirs cards" },
@@ -373,7 +373,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     title: "Read",
     does: "Shows a page as a document: items with children are headings, notes are whole paragraphs",
     writes: [
-      { text: "The pages under it are in Read too, except one with a view or columns of its own, and those under a page with another view" },
+      { text: "The pages under it are in Read too, except a page with another view or with columns, and the pages under that one" },
       { text: "Every key, tap and swipe of the outline works there; a phone draws no bullets, a mouse finds one beside the row it points at" },
     ],
     example: [{ text: "Report  `view: read`", children: [{ text: "Findings", children: [{ text: "Notes are cut at three lines" }] }, { text: "Numbers  `view: outline`" }] }],
