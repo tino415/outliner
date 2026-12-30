@@ -146,17 +146,21 @@ test("the item menu stays open after a real long press ends, and its actions lea
   await expect(page.locator("#toolbar")).toBeHidden();
 });
 
-async function swipe(page: import("@playwright/test").Page, text: string, distance: number) {
+async function swipe(page: Page, text: string, distance: number) {
+  await swipeWithoutRest(page, text, distance);
+  await page.waitForTimeout(250);
+}
+
+async function swipeWithoutRest(page: Page, text: string, distance: number, down = 0) {
   const box = (await editor(page, text).boundingBox())!;
   const y = box.y + box.height / 2;
   const x = distance > 0 ? box.x + 30 : box.x + box.width - 10;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   for (let step = 1; step <= 8; step++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (distance * step) / 8, y }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (distance * step) / 8, y: y + down }] });
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForTimeout(250);
 }
 
 test.describe("swipes on rows", { tag: "@touch" }, () => {
@@ -202,19 +206,22 @@ test.describe("swipes on rows", { tag: "@touch" }, () => {
     const swiped = await boxAfterAnimations(row(page, "Next steps"));
     expect(menu.y).toBeGreaterThanOrEqual(swiped.y);
     expect(menu.y).toBeLessThan(swiped.y + swiped.height);
-    // A click, as Chrome swallows a tap that follows a swipe long enough to open the menu.
-    await page.locator('[data-item-action="zoom"]').click();
+    await page.locator('[data-item-action="zoom"]').tap();
     await expect(page.locator("#title")).toHaveText("Next steps");
   });
 
-  test("a tap right after a swipe is not swallowed", async ({ page }) => {
-    // 60 px is past the slop but short of the threshold: long enough to start a swipe, too slow for Chrome to treat the
-    // next tap as stopping a fling, which it would swallow by itself. Folding reacts to the click, unlike editing.
-    await freshOutline(page, "task\nparent\n  child");
-    await swipe(page, "task", 60);
-    await row(page, "parent").locator(".toggle").tap();
-    await expectOutline(page, "task\nparent");
-  });
+  for (const { kind, down } of [
+    { kind: "straight", down: 0 },
+    { kind: "slanted", down: 15 },
+  ]) {
+    test(`a tap right after a ${kind} swipe is not swallowed`, async ({ page }) => {
+      // Folding reacts to the click, unlike editing.
+      await freshOutline(page, "task\nparent\n  child");
+      await swipeWithoutRest(page, "task", 200, down);
+      await row(page, "parent").locator(".toggle").tap();
+      await expectOutline(page, "task [x]\nparent");
+    });
+  }
 
   async function expectBandUnderTheSwipedRow(page: Page, title: string) {
     const box = (await editor(page, title).boundingBox())!;
