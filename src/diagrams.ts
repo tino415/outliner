@@ -49,6 +49,7 @@ export function forgetDiagram(drawable: HTMLElement): void {
   window.clearTimeout(redrawTimers.get(drawable));
   shownKeys.delete(drawable);
   drawable.classList.remove("drawn");
+  drawable.style.removeProperty("--drawing-width");
   drawable.querySelector(":scope > .diagram")?.replaceChildren();
 }
 
@@ -74,21 +75,20 @@ function fillDiagram(drawable: HTMLElement): void {
 function show(drawable: HTMLElement, drawing: Drawing | null): void {
   const box = drawable.querySelector<HTMLElement>(":scope > .diagram")!;
   drawable.classList.toggle("drawn", drawing !== null && "svg" in drawing);
-  if (drawing === null) return box.replaceChildren();
-  if ("svg" in drawing) showAtNaturalWidth(box, drawing.svg);
+  if (drawing === null) {
+    drawable.style.removeProperty("--drawing-width");
+    return box.replaceChildren();
+  }
+  if ("svg" in drawing) placeDrawing(drawable, box, drawing.svg);
   else if ("error" in drawing) box.innerHTML = `<div class="diagram-error">${escape(drawing.error)}</div>`;
   else box.innerHTML = `<div class="diagram-offline">Offline: the diagram draws next time the app opens online</div>`;
 }
 
-/**
- * Mermaid sizes a drawing to the width of its box; at its own width a wide one scrolls as wide code does.
- * Each box gets ids of its own, since an arrowhead's url(#id) finds the first copy, which may be hidden.
- */
-function showAtNaturalWidth(box: HTMLElement, svg: string): void {
+/** Each box gets ids of its own, since an arrowhead's url(#id) finds the first copy, which may be hidden. */
+function placeDrawing(drawable: HTMLElement, box: HTMLElement, svg: string): void {
   box.innerHTML = svg.replace(DRAWING_ID, nextDrawingId());
-  const drawing = box.querySelector("svg");
-  const width = drawing?.viewBox.baseVal?.width;
-  if (drawing && width) drawing.style.width = `${width}px`;
+  const width = box.querySelector("svg")?.viewBox.baseVal?.width;
+  drawable.style.setProperty("--drawing-width", width ? `${width}px` : "");
 }
 
 function diagramTheme(): DiagramTheme {
