@@ -1163,6 +1163,21 @@ test.describe("columns on a phone", { tag: "@touch" }, () => {
       await expect(page.locator("#item-menu")).toBeHidden();
     });
 
+    test("a tap right after a drag on the numbers is not swallowed", async ({ page }) => {
+      await openDay(page, EIGHT_COLUMNS);
+      const box = (await row(page, "Oats").locator(".cells").boundingBox())!;
+      const x = box.x + box.width - 30;
+      const y = box.y + box.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 8; step++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - step * 15, y }] });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await row(page, "Lunch").locator(".toggle").tap();
+      await expect(editor(page, "Rice")).toBeHidden();
+    });
+
     test("a swipe right that starts on a title still completes the row", async ({ page }) => {
       await openDay(page, EIGHT_COLUMNS);
       const box = (await editor(page, "Oats").boundingBox())!;

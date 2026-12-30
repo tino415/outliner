@@ -92,7 +92,9 @@ is gitignored.
 - Real touch input goes through the Chrome DevTools protocol
   (`Input.dispatchTouchEvent`), so touch tests skip outside Chromium.
   Chrome itself swallows a tap that follows a fast swipe (it stops the
-  fling); swipe tests that tap afterwards use a slow, short swipe.
+  fling), so a new swipe calls `keepChromeFromFlinging`. A test cannot
+  show that its listener comes too late: headless Chromium accepts one
+  added during the touch, Chrome on Android does not.
 - A test must fail against the old code before it counts. Check that it
   exercises the broken path: a click-swallowing bug is invisible to a test
   that only checks focus, which comes from pointerdown.

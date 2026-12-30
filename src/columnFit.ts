@@ -1,6 +1,6 @@
 import { ItemId } from "./model";
 import { Cell, Column } from "./properties";
-import { swallowNextClick } from "./clicks";
+import { keepChromeFromFlinging, swallowNextClick } from "./clicks";
 
 /*
  * On a phone a column is as wide as its widest value, and columns that need more than half the page
@@ -94,6 +94,7 @@ export function scrollingNumbersLeft(inside: Element): number {
 
 export function enableColumnScroll(page: HTMLElement, head: HTMLElement, numbersWidth: StoredWidth): void {
   place = { page, head, numbersWidth };
+  keepChromeFromFlinging(page, () => isSideways);
   page.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
     if (target.closest(".columns-grip")) return followGrip(event);
@@ -135,6 +136,8 @@ export function columnsWindow(widths: number[], room: number, chosen: number | n
   return { needed, window, range: needed - window };
 }
 
+let isSideways = false;
+
 function followDrag(start: PointerEvent): void {
   const startShift = shift;
   let dragging = false;
@@ -145,7 +148,8 @@ function followDrag(start: PointerEvent): void {
     const dy = event.clientY - start.clientY;
     if (!dragging) {
       if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) return stop();
-      if (Math.abs(dx) < SLOP || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      isSideways = Math.abs(dx) >= SLOP && Math.abs(dx) > Math.abs(dy);
+      if (!isSideways || Math.abs(dx) < 2 * Math.abs(dy)) return;
       dragging = true;
     }
     shiftColumnsTo(startShift - dx);
@@ -158,6 +162,7 @@ function followDrag(start: PointerEvent): void {
   };
 
   const stop = () => {
+    isSideways = false;
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);

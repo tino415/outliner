@@ -444,6 +444,14 @@ test.describe("swipes on the bottom bar", { tag: "@touch" }, () => {
     await expect(band(page)).toHaveCount(0);
   });
 
+  test("leave the tap after them alone", async ({ page }) => {
+    await openTrip(page, "Book");
+    await swipe(page, -120);
+    await expect(title(page)).toHaveText("Pay");
+    await tool(page, "Menu").tap();
+    await expect(page.locator("#menu")).toBeVisible();
+  });
+
   test("open nothing when short", async ({ page }) => {
     await openTrip(page, "Book");
     await swipe(page, -40);

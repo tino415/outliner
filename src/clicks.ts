@@ -20,6 +20,11 @@ function swallowNext(type: "click" | "mousedown"): void {
   setTimeout(stopSwallowing, 400);
 }
 
+/** Chrome flings after a swipe and swallows the tap that stops the fling. Only a listener that was there before the touch may prevent it. */
+export function keepChromeFromFlinging(swiped: HTMLElement, isSideways: () => boolean): void {
+  swiped.addEventListener("touchmove", (event) => isSideways() && event.preventDefault(), { passive: false });
+}
+
 const PRESS_ENDS = ["mouseup", "dragend"];
 let isPressed = false;
 let lastPressType = "";

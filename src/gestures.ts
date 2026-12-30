@@ -3,7 +3,7 @@ import { commitAndRender, doc, filter, state } from "./app";
 import { menuPlaceIn, openItemMenu, siblingStepLabel, toastWithUndo } from "./chrome";
 import { siblingPage, zoomToSibling } from "./navigation";
 import { flashRow } from "./render";
-import { swallowNextClick } from "./clicks";
+import { keepChromeFromFlinging, swallowNextClick } from "./clicks";
 import { refusedAsReadOnly } from "./bookmarking";
 import { columnsScrollUnder } from "./columnFit";
 import { sidewaysShown } from "./sideways";
@@ -27,6 +27,8 @@ const LABELS: Record<SwipeAction, string> = {
 };
 
 export function enableRowSwipes(tree: HTMLElement): void {
+  keepChromeFromFlinging(tree, () => isSideways);
+
   tree.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "touch" || !event.isPrimary || state.results || sidewaysShown() || mapShown()) return;
     if (event.clientX < SCREEN_EDGE || event.clientX > window.innerWidth - SCREEN_EDGE) return;
@@ -38,12 +40,16 @@ export function enableRowSwipes(tree: HTMLElement): void {
 }
 
 export function enableSiblingSwipes(bar: HTMLElement): void {
+  keepChromeFromFlinging(bar, () => isSideways);
+
   bar.addEventListener("pointerdown", (event) => {
     if (event.pointerType !== "touch" || !event.isPrimary || state.zoom === ROOT) return;
     if (event.clientX < SCREEN_EDGE || event.clientX > window.innerWidth - SCREEN_EDGE) return;
     followSiblingSwipe(event, bar);
   });
 }
+
+let isSideways = false;
 
 function followSiblingSwipe(start: PointerEvent, bar: HTMLElement): void {
   let band: HTMLElement | null = null;
@@ -56,7 +62,8 @@ function followSiblingSwipe(start: PointerEvent, bar: HTMLElement): void {
     const dy = event.clientY - start.clientY;
     if (!band) {
       if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) return stop();
-      if (Math.abs(dx) < SLOP || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      isSideways = Math.abs(dx) >= SLOP && Math.abs(dx) > Math.abs(dy);
+      if (!isSideways || Math.abs(dx) < 2 * Math.abs(dy)) return;
       band = showSiblingBand(bar);
     }
     const previous = step;
@@ -81,6 +88,7 @@ function followSiblingSwipe(start: PointerEvent, bar: HTMLElement): void {
   };
 
   const stop = () => {
+    isSideways = false;
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end, true);
     window.removeEventListener("pointercancel", end, true);
@@ -113,7 +121,8 @@ function followSwipe(start: PointerEvent, row: HTMLElement): void {
     const dy = event.clientY - start.clientY;
     if (!band) {
       if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) return stop();
-      if (Math.abs(dx) < SLOP || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      isSideways = Math.abs(dx) >= SLOP && Math.abs(dx) > Math.abs(dy);
+      if (!isSideways || Math.abs(dx) < 2 * Math.abs(dy)) return;
       band = showBand(item, row);
     }
     const previous = action;
@@ -139,6 +148,7 @@ function followSwipe(start: PointerEvent, row: HTMLElement): void {
   };
 
   const stop = () => {
+    isSideways = false;
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);
