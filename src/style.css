@@ -4433,7 +4433,7 @@ body.reading-aloud .toast {
   }
 }
 
-/* ---- the Read view (doc/adr/0136): the same rows, read as a document ------------- */
+/* ---- the Read view (doc/adr/0136, 0138): the same rows, read as a document ------- */
 
 .page.with-read {
   --text-edge: calc(var(--bullet-col) - 2px);
@@ -4578,20 +4578,18 @@ body.reading-aloud .toast {
 }
 
 /* The bullet waits in the margin for the mouse, and stays there while it is dragged. */
-@media (hover: hover) {
-  .with-read .item:not(.mirror) > .row > .bullet {
-    display: grid;
-    position: absolute;
-    right: 100%;
-    top: var(--row-padding);
-    width: var(--bullet-col);
-    visibility: hidden;
-  }
+.with-hovering-pointer .with-read .item:not(.mirror) > .row > .bullet {
+  display: grid;
+  position: absolute;
+  right: 100%;
+  top: var(--row-padding);
+  width: var(--bullet-col);
+  visibility: hidden;
+}
 
-  .with-read .item > .row:hover > .bullet,
-  .with-read .item.drag-source > .row > .bullet {
-    visibility: visible;
-  }
+.with-hovering-pointer .with-read .item > .row:hover > .bullet,
+.with-hovering-pointer .with-read .item.drag-source > .row > .bullet {
+  visibility: visible;
 }
 
 @media (pointer: coarse) {

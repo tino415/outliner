@@ -1,5 +1,5 @@
 import { Page, expect, test } from "@playwright/test";
-import { animationsEnded, caret, choose, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedTexts, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
+import { animationsEnded, boxAfterAnimations, caret, choose, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedTexts, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -1677,5 +1677,44 @@ Report | :view: read
     await expect(editor(page, "Check the greys")).toHaveCount(0);
     expect(await weightOf(page, "Contrast")).toBe("650");
     await expect(arrowOf(page, "Contrast")).toBeHidden();
+  });
+
+  test("shows the bullet of the row under a mouse until a tap, and again once the mouse moves", { tag: "@touch" }, async ({ page }) => {
+    await openReport(page);
+    await editor(page, "Budget").hover();
+    await expect(bulletOf(page, "Budget")).toBeVisible();
+    await editor(page, "Contrast").tap();
+    await expect(page.locator("#tree .bullet").filter({ visible: true })).toHaveCount(0);
+
+    const { x, y } = (await editor(page, "Budget").boundingBox())!;
+    await page.mouse.move(x + 4, y + 4);
+    await expect(bulletOf(page, "Budget")).toBeVisible();
+    await bulletOf(page, "Budget").click();
+    await expect(page.locator("#title")).toHaveText("Budget");
+  });
+
+  test("opens the item menu level with the row when a finger holds the bullet a mouse left there", { tag: "@touch" }, async ({ page }) => {
+    const wideEnoughForAMenuBesideTheRow = { width: 844, height: 1000 };
+    await page.setViewportSize(wideEnoughForAMenuBesideTheRow);
+    await openReport(page);
+    await editor(page, "Budget").hover();
+    const bullet = bulletOf(page, "Budget");
+    await expect(bullet).toBeVisible();
+    const finger = { pointerType: "touch", pointerId: 7, isPrimary: true, button: 0 };
+    await bullet.dispatchEvent("pointerdown", finger);
+    await page.waitForTimeout(600);
+    await bullet.dispatchEvent("pointerup", finger);
+    await expect(page.locator("#item-menu-title")).toHaveText("Budget");
+    const [menu, held] = [await boxAfterAnimations(page.locator("#item-menu")), (await row(page, "Budget").boundingBox())!];
+    expect(menu.y).toBeGreaterThanOrEqual(held.y);
+    expect(menu.y).toBeLessThan(held.y + held.height);
+  });
+
+  test("puts away the bullet of the row under the mouse when that row is touched", async ({ page }) => {
+    await openReport(page);
+    await editor(page, "Budget").hover();
+    await expect(bulletOf(page, "Budget")).toBeVisible();
+    await editor(page, "Budget").dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7, isPrimary: true, button: 0 });
+    await expect(bulletOf(page, "Budget")).toBeHidden();
   });
 });

@@ -14,7 +14,7 @@ import { mapDrops, mapShown } from "./mapView";
 import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
-import { applyAppearance, bindChrome, openItemMenu, renderSiblingSteps, toast } from "./chrome";
+import { applyAppearance, bindChrome, menuPlaceIn, openItemMenu, renderSiblingSteps, toast } from "./chrome";
 import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
@@ -22,7 +22,7 @@ import { liftWhatChanged, migratedDoc } from "./migrations";
 import { shapeRefusalOfStep } from "./checks";
 import { enableRowSwipes, enableSiblingSwipes } from "./gestures";
 import { enableTapToMark } from "./tapToMark";
-import { rememberPresses } from "./clicks";
+import { markHoveringPointer, rememberPresses } from "./clicks";
 import { StoredWidth, enableColumnScroll } from "./columnFit";
 import { bindCompletion } from "./completion";
 import { bindCapture, captureFromAddress } from "./capturing";
@@ -101,7 +101,7 @@ export function start(): void {
       commitAndRender(next, null);
       flashRow(id);
     },
-    openMenu: openItemMenu,
+    openMenu: (id: ItemId, bullet: HTMLElement, byTouch: boolean) => openItemMenu(id, menuPlaceIn(bullet.closest<HTMLElement>(".row")!, bullet), byTouch),
     shiftSelect: (rowEditor: HTMLElement) => shiftClickRow(rowEditor) || startSelection(rowEditor.dataset.id!, rowEditor.dataset.id!),
   };
   enableBulletHandles(ui.tree, bullets, dropsOfShownView(treeDrops(ui.tree)));
@@ -109,6 +109,7 @@ export function start(): void {
   enableRowSwipes(ui.tree);
   enableSiblingSwipes($("page-bar"));
   rememberPresses();
+  markHoveringPointer();
   enableTapToMark([ui.tree, ui.board]);
   enableColumnScroll(ui.page, ui.columnsHead, numbersWidthInPrefs);
   onDocChangedInAnotherTab((incoming) => {

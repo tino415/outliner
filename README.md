@@ -274,8 +274,8 @@ a card.
 ## Read view
 
 Read in the View row of the ⋯ menu, or "Show this page in Read" in the
-palette, shows the page as a document (doc/adr/0136): items with children other
-than a Logbook are headings, notes are whole paragraphs, and an item with
+palette, shows the page as a document (doc/adr/0136, 0138): items with children
+other than a Logbook are headings, notes are whole paragraphs, and an item with
 neither is a list item. It sets the page's `view` property to `read`, and
 `outline set ITEM view read` does the same from a shell. The rows are the
 outline's, so typing, keys, swipes, search and selection work as in the

@@ -374,7 +374,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     does: "Shows a page as a document: items with children other than a Logbook are headings, notes are whole paragraphs",
     writes: [
       { text: "The pages under it are in Read too, except a page with another view or with columns, and the pages under that one" },
-      { text: "Every key, tap and swipe of the outline works there; a phone draws no bullets, a mouse finds one beside the row it points at" },
+      { text: "Every key, tap and swipe of the outline works there; a finger finds no bullets, a mouse finds one beside the row it points at" },
     ],
     example: [{ text: "Report  `view: read`", children: [{ text: "Findings", children: [{ text: "Notes are cut at three lines" }] }, { text: "Numbers  `view: outline`" }] }],
   },
