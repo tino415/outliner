@@ -142,7 +142,7 @@ export async function reloadOnceStored(page: Page, text: string): Promise<void> 
   await page.reload();
 }
 
-function storedTexts(doc: { items: Record<string, { text: string }> } | null): string[] {
+export function storedTexts(doc: { items: Record<string, { text: string }> } | null): string[] {
   return Object.values(doc?.items ?? {}).map((item) => item.text);
 }
 

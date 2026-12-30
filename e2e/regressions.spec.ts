@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { animationsEnded, caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
+import { animationsEnded, caret, clickEnd, editor, expectOutline, freshOutline, outlineText, pasteImage, row, storedTexts, storedValue, storeValue, tapToEdit, openMenu } from "./helpers";
 import { startSyncServer } from "./sync-server";
 
 async function selectDown(page: import("@playwright/test").Page, from: string, steps: number) {
@@ -818,18 +818,17 @@ test("a board searched for a tag keeps the distance between its columns", { tag:
 });
 
 test("an outline too big for localStorage is saved and survives a reload", async ({ page }) => {
-  test.setTimeout(150_000);
   await freshOutline(page, "first");
-  const lines = Array.from({ length: 3000 }, (_, i) => `item ${i} ${"lorem ipsum ".repeat(45)}`).join("\n");
+  const lines = Array.from({ length: 300 }, (_, i) => `item ${i} ${"lorem ipsum ".repeat(450)}`).join("\n");
   for (const name of ["one.txt", "two.txt", "three.txt", "four.txt"]) {
     await page.locator("#import-file").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(lines) });
-    await expect(page.locator("#toast")).toContainText(`Imported 3000 items from ${name}`);
+    await expect(page.locator("#toast")).toContainText(`Imported 300 items from ${name}`);
   }
-  await page.waitForTimeout(600);
+  await expect.poll(async () => storedTexts(await storedValue(page, "doc")).filter((text) => text.startsWith("item ")).length).toBe(1200);
   await expect(page.locator("#toast")).not.toContainText("Could not save");
 
   await page.reload();
-  await expect(page.locator(".tree .text", { hasText: "item 2999 " }).first()).toBeAttached();
+  await expect(page.locator(".tree .text", { hasText: "item 299 " })).toHaveCount(4);
   await expect(row(page, "first")).toBeVisible();
 });
 
