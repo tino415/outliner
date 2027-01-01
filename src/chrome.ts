@@ -523,8 +523,7 @@ function openItemMenuOnTheMark(button: HTMLElement): void {
 }
 
 /** The item menu opens at the row's bullet, or beside its text where the view draws no bullet. */
-export function menuPlaceIn(row: HTMLElement): HTMLElement {
-  const bullet = row.querySelector<HTMLElement>(".bullet");
+export function menuPlaceIn(row: HTMLElement, bullet = row.querySelector<HTMLElement>(".bullet")): HTMLElement {
   const isDrawn = bullet !== null && bullet.getClientRects().length > 0;
   return isDrawn ? bullet : row.querySelector<HTMLElement>(".text")!;
 }

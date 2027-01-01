@@ -47,4 +47,14 @@ describe("isRead", () => {
     expect(readsAs(doc, "Findings")).toBe(false);
     expect(readsAs(setItemProperty(doc, idOf(doc, "Findings"), "view", "read"), "Findings")).toBe(true);
   });
+
+  it("is false under a section with `columns` that lies between them", () => {
+    const doc = outlineWith({ Report: ["view", "read"], Findings: ["columns", "hours"] });
+    expect(readsAs(doc, "Contrast")).toBe(false);
+  });
+
+  it("is true under a section with `view: read` beside its `columns`", () => {
+    const doc = outlineWith({ Findings: ["columns", "hours"] });
+    expect(readsAs(setItemProperty(doc, idOf(doc, "Findings"), "view", "read"), "Contrast")).toBe(true);
+  });
 });

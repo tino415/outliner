@@ -35,6 +35,12 @@ export function rememberPresses(): void {
   for (const end of PRESS_ENDS) addEventListener(end, () => (isPressed = false), { capture: true });
 }
 
+/** A finger sets :hover as well, and a tablet can have a mouse beside it, so the style asks which pointer came last. */
+export function markHoveringPointer(): void {
+  const mark = (event: PointerEvent) => document.body.classList.toggle("with-hovering-pointer", event.pointerType !== "touch");
+  for (const type of ["pointermove", "pointerdown"] as const) addEventListener(type, mark, { capture: true });
+}
+
 /** What moves away under a pressed pointer loses its click, so a change that moves things waits for it. */
 export function onceThePressHasClicked(change: () => void): void {
   if (!isPressed) return change();

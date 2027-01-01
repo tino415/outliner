@@ -274,18 +274,18 @@ a card.
 ## Read view
 
 Read in the View row of the ⋯ menu, or "Show this page in Read" in the
-palette, shows the page as a document (doc/adr/0136): items with children are
-headings, notes are whole paragraphs, and an item with neither is a list item.
-It sets the page's `view` property to `read`, and `outline set ITEM view read`
-does the same from a shell. The rows are the outline's, so typing, keys,
-swipes, search and selection work as in the outline. The arrow at the right of
-a heading folds it. A bullet shows only beside the row under the mouse; on a
-touch screen, Zoom in is in the item menu.
+palette, shows the page as a document (doc/adr/0136, 0138): items with children
+other than a Logbook are headings, notes are whole paragraphs, and an item with
+neither is a list item. It sets the page's `view` property to `read`, and
+`outline set ITEM view read` does the same from a shell. The rows are the
+outline's, so typing, keys, swipes, search and selection work as in the
+outline. The arrow at the right of a heading folds it. A bullet shows only
+beside the row under the mouse; on a touch screen, Zoom in is in the item menu.
 
 A page opened from a Read page is in Read too, unless it, or a page between
-them, has a view of its own, or it has `columns`. Outline in the View row
-clears the property, or sets it to `outline` where the page would otherwise
-take Read from a page above.
+them, has a view of its own or `columns`. Outline in the View row clears the
+property, or sets it to `outline` where the page would otherwise take Read
+from a page above.
 
 ## Tree view
 

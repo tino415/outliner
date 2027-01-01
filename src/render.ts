@@ -389,6 +389,7 @@ function renderItem(id: ItemId): HTMLLIElement {
   li.classList.toggle("outside", isOutside(id));
   li.classList.toggle("check-bad", rowProblem !== "");
   li.classList.toggle("has-children", hasChildren);
+  li.classList.toggle("heading", isHeading(item));
   li.classList.toggle("folded", hasChildren && !expanded && !cut);
   li.classList.toggle("cut", cut);
   li.classList.toggle("image-child", mirror === null && file?.image === true);
@@ -416,6 +417,10 @@ function renderItem(id: ItemId): HTMLLIElement {
     list?.remove();
   }
   return li;
+}
+
+function isHeading(item: Item): boolean {
+  return !isLogbookItem(item) && item.children.some((child) => !isLogbookItem(doc().items[child]));
 }
 
 /** A code node the editor cannot show as code, a sealed one, is drawn as a plain row. */
