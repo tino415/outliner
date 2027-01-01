@@ -145,3 +145,4 @@ file that says so.
 136. [A Read view shows a page as headings and whole notes](0136-a-read-view-shows-a-page-as-headings-and-whole-notes.md) (supersedes part of 131)
 137. [An opened page's diagram uses the window's width](0137-an-opened-pages-diagram-uses-the-windows-width.md) (extends 117 and 131, supersedes part of 117)
 138. [Read asks the nearest view or columns, the Logbook and the last pointer](0138-read-asks-the-nearest-view-or-columns-the-logbook-and-the-last-pointer.md) (supersedes part of 136)
+139. [Two fingers on a diagram open it in the viewer](0139-two-fingers-on-a-diagram-open-it-in-the-viewer.md) (extends 72, 117 and 137, supersedes part of 117)

@@ -10,6 +10,7 @@ import { isPageName, isVideoName, typeFromName } from "./fileItems";
 import { Surroundings, bindDeviceFiles, blobFor, sizeHere } from "./deviceFiles";
 import { SLOW_TEXT } from "./syncing";
 import { toast } from "./chrome";
+import { CLOSE_BUTTON, closeViewer, showUntilEscapeOrBack, zoomable } from "./viewer";
 
 /*
  * Files on the page: the pictures, players and names of file items
@@ -189,7 +190,7 @@ function download(url: string, name: string): void {
 
 // ---- the viewers -------------------------------------------------------------------------
 
-let closeViewer: (() => void) | null = null;
+const LARGEST_OF_FIRST_SIZE = 8;
 
 function showViewer(url: string, name: string): void {
   if (closeViewer) return;
@@ -199,41 +200,7 @@ function showViewer(url: string, name: string): void {
   const picture = Object.assign(document.createElement("img"), { src: url, alt: name });
   viewer.append(picture);
   const closeAndGoBack = showUntilEscapeOrBack(viewer);
-
-  const view = { scale: 1, x: 0, y: 0 };
-  const paint = () => (picture.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`);
-  const zoomBy = (factor: number) => {
-    view.scale = Math.min(8, Math.max(1, view.scale * factor));
-    keepOnScreen();
-  };
-  const keepOnScreen = () => {
-    const reachX = (picture.offsetWidth * (view.scale - 1)) / 2;
-    const reachY = (picture.offsetHeight * (view.scale - 1)) / 2;
-    view.x = Math.min(reachX, Math.max(-reachX, view.x));
-    view.y = Math.min(reachY, Math.max(-reachY, view.y));
-    paint();
-  };
-  viewer.addEventListener("wheel", (event) => {
-    event.preventDefault();
-    zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
-  }, { passive: false });
-
-  const pointers = new Map<number, { x: number; y: number }>();
-  picture.addEventListener("pointerdown", (event) => {
-    picture.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  });
-  picture.addEventListener("pointermove", (event) => {
-    const before = pointers.get(event.pointerId);
-    if (!before) return;
-    const others = [...pointers].filter(([id]) => id !== event.pointerId).map(([, point]) => point);
-    if (others.length === 1) zoomBy(Math.hypot(event.clientX - others[0].x, event.clientY - others[0].y) / Math.hypot(before.x - others[0].x, before.y - others[0].y));
-    else if (view.scale > 1) Object.assign(view, { x: view.x + event.clientX - before.x, y: view.y + event.clientY - before.y });
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    keepOnScreen();
-  });
-  for (const type of ["pointerup", "pointercancel"]) picture.addEventListener(type, (event) => pointers.delete((event as PointerEvent).pointerId));
-
+  zoomable(viewer, picture, () => LARGEST_OF_FIRST_SIZE * picture.offsetWidth);
   viewer.addEventListener("click", (event) => event.target === viewer && closeAndGoBack());
 }
 
@@ -447,7 +414,7 @@ function viewerWithBar(name: string, buttonsBeforeDownload: string): HTMLElement
     `<span class="viewer-name"></span>` +
     buttonsBeforeDownload +
     `<button class="link-button viewer-download" type="button">Download</button>` +
-    `<button class="icon-button viewer-close" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>`;
+    CLOSE_BUTTON;
   bar.querySelector(".viewer-name")!.textContent = name;
   viewer.append(bar);
   return viewer;
@@ -489,36 +456,4 @@ function dataUrlOf(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-}
-
-/** Back closes the viewer, unless it only leaves a step the viewer pushed on top of its own, such as a comment being written. */
-function showUntilEscapeOrBack(viewer: HTMLElement, onClose: () => void = () => {}): () => void {
-  document.body.append(viewer);
-  const opened = `${Date.now()}-${Math.random()}`;
-  history.pushState({ viewer: opened }, "");
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeAndGoBack();
-  };
-  const remove = () => {
-    viewer.remove();
-    document.removeEventListener("keydown", closeOnEscape, true);
-    window.removeEventListener("popstate", removeUnlessStillOpened);
-    onClose();
-    closeViewer = null;
-  };
-  const removeUnlessStillOpened = () => {
-    if (history.state?.viewer !== opened) remove();
-  };
-  const closeAndGoBack = () => {
-    const stepsOnTop = history.state?.viewer === opened && history.state.annotating ? 1 : 0;
-    remove();
-    history.go(-1 - stepsOnTop);
-  };
-  document.addEventListener("keydown", closeOnEscape, true);
-  window.addEventListener("popstate", removeUnlessStillOpened);
-  closeViewer = remove;
-  return closeAndGoBack;
 }

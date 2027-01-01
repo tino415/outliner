@@ -1004,11 +1004,52 @@ code {
 
 .viewer img {
   max-width: 100vw;
-  max-height: 100vh;
+  max-height: 100dvh;
   object-fit: contain;
   touch-action: none;
   user-select: none;
   -webkit-user-drag: none;
+}
+
+.viewer:not(.viewer-page) {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.viewer-drawing {
+  width: min(var(--own-width) * 1px, 100vw - 24px, (100dvh - 24px) * var(--own-width) / var(--own-height));
+  background: var(--code-bg);
+}
+
+.viewer-drawing::before {
+  position: absolute;
+  z-index: -1;
+  inset: -12px;
+  background: inherit;
+  content: "";
+}
+
+.viewer-drawing > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none !important;
+}
+
+.viewer .settling {
+  transition: transform 0.18s ease-out;
+}
+
+.viewer > .viewer-close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
 }
 
 .viewer.viewer-page {
@@ -1038,7 +1079,7 @@ code {
   white-space: nowrap;
 }
 
-.viewer-bar .icon-button svg {
+.viewer-close svg {
   fill: none;
   stroke: currentColor;
 }

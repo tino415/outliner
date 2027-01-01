@@ -13,8 +13,8 @@ export const test = base.extend({
 
 async function withWebKitPageThatKeepsBlobs(playwright: PlaywrightWorkerArgs["playwright"], testInfo: TestInfo, use: (page: Page) => Promise<void>): Promise<void> {
   const profile = mkdtempSync(join(tmpdir(), "outliner-webkit-"));
-  const { baseURL, viewport, userAgent, deviceScaleFactor } = testInfo.project.use;
-  const context = await playwright.webkit.launchPersistentContext(profile, { baseURL, viewport, userAgent, deviceScaleFactor });
+  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+  const context = await playwright.webkit.launchPersistentContext(profile, { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
   try {
     await use(context.pages()[0] ?? (await context.newPage()));
   } finally {

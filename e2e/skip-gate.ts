@@ -18,6 +18,7 @@ export const expectedSkips: { title: string; skippedIn: string[] }[] = [
   { title: "a finger dragged sideways across a node scrolls the page and completes nothing", skippedIn: ["iphone"] },
   { title: "a finger dragged sideways across a map node scrolls the map and completes nothing", skippedIn: ["iphone"] },
   { title: "on a touch tablet the path card stays clear of the right safe area", skippedIn: ["iphone"] },
+  { title: "real fingers on a drawing", skippedIn: ["iphone"] },
 ];
 
 export default class SkipGate implements Reporter {
