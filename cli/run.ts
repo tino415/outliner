@@ -13,7 +13,7 @@ import {
   readOnlyNotice,
   withSettingsItems,
   withoutKeptAbouts,
-  withoutHelp,
+  withoutPagesMadeHere,
   ancestors,
   childrenInOrder,
   indexInParent,
@@ -644,7 +644,7 @@ class Outline {
     for (const change of changes) clock.observe(change.clock);
     const fetched = materialize(replica);
     if (limited) return new Outline(endpoint, replica, clock, fetched);
-    const withList = withoutHelp(withSettingsItems(fetched));
+    const withList = withoutPagesMadeHere(withSettingsItems(fetched));
     await new Outline(endpoint, replica, clock, fetched).send(withList).catch(unlessItOnlyReads);
     return new Outline(endpoint, replica, clock, withList);
   }

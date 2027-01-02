@@ -5,7 +5,8 @@ import { run } from "../cli/run";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { SCHEMA } from "../src/migrations";
 import { keyFromText } from "../src/sync/privacy";
-import { Change } from "../src/sync/replica";
+import { emptiedAfter } from "../src/sync/clock";
+import { Change, Replica } from "../src/sync/replica";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -247,6 +248,94 @@ test("a device that joined keeps the synced outline after turning sync off and r
   await two.reload();
   await expectOutline(two, "a remote\nb");
 });
+
+test("undo brings an item back after the round that sent its deletion", async ({ browser }) => {
+  const one = await device(browser, "a\nb\nc");
+  await connect(one);
+  await synced(one);
+  await deleteRow(one, "b");
+  await expect.poll(async () => (await heldFields(one, "b")).deletedBy).toBeTruthy();
+  await one.keyboard.press("ControlOrMeta+z");
+  await expectOutline(one, "a\nb\nc");
+  await synced(one);
+  await expectOutline(one, "a\nb\nc");
+});
+
+test("undo works after the emptying of a long deleted item arrives", async ({ browser }) => {
+  const one = await device(browser, "a\nlong gone\nb");
+  await connect(one);
+  await synced(one);
+  await deleteRow(one, "long gone");
+  await expect.poll(async () => (await heldFields(one, "long gone")).deletedBy).toBeTruthy();
+  await deleteRow(one, "b");
+  await synced(one);
+  const { item, clock } = await heldFields(one, "long gone");
+  await one.route("**/sync", async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { changes: Change[] };
+    await route.fulfill({ response, json: { ...answer, changes: [...answer.changes, { item, field: "text", value: "", clock: emptiedAfter(clock) }] } });
+  });
+  await syncNow(one);
+  await expect.poll(async () => (await storedValue(one, "sync")).replica[item].text.value).toBe("");
+  await one.keyboard.press("ControlOrMeta+z");
+  await expectOutline(one, "a\nb");
+  await one.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("an item that is back gets its content again when its emptying arrives from elsewhere", async ({ browser }) => {
+  const one = await device(browser, "a\nb");
+  await connect(one);
+  await synced(one);
+  await deleteRow(one, "b");
+  const { item } = await heldFields(one, "b");
+  await one.keyboard.press("ControlOrMeta+z");
+  await expectOutline(one, "a\nb");
+  await synced(one);
+  const text = async () => (await storedValue(one, "sync")).replica[item].text as { value: string; clock: string };
+  const before = (await text()).clock;
+  await one.route("**/sync", async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as { changes: Change[] };
+    await route.fulfill({ response, json: { ...answer, changes: [...answer.changes, { item, field: "text", value: "", clock: emptiedAfter(before) }] } });
+  });
+  await syncNow(one);
+  await expect.poll(async () => (await text()).clock).not.toBe(before);
+  await expect.poll(async () => (await text()).value).toBe("b");
+  await one.unrouteAll({ behavior: "ignoreErrors" });
+  await synced(one);
+  await one.reload();
+  await expectOutline(one, "a\nb");
+  expect((await run(["show"], { OUTLINE_SERVER: server.url, OUTLINE_TOKEN: server.token })).output).toContain("b");
+});
+
+test("a device whose clock runs ahead empties nothing early", async ({ browser }) => {
+  const one = await device(browser, "a\nb");
+  await connect(one);
+  await synced(one);
+  await deleteRow(one, "b");
+  const { item } = await heldFields(one, "b");
+  await synced(one);
+  await one.clock.install({ time: Date.now() + 40 * 24 * 60 * 60 * 1000 });
+  await one.reload();
+  await synced(one);
+  await expect.poll(async () => (await storedValue(one, "sync")).replica[item].text.value).toBe("b");
+  await syncNow(one);
+  await synced(one);
+  expect((await storedValue(one, "sync")).replica[item].text.value).toBe("b");
+});
+
+async function deleteRow(page: Page, text: string): Promise<void> {
+  await clickEnd(page, text);
+  await page.keyboard.press("ControlOrMeta+Shift+Backspace");
+  await expect(row(page, text)).toHaveCount(0);
+}
+
+/** What the browser's replica holds of the item with that title, with the id and the clock of its deletion. */
+async function heldFields(page: Page, text: string): Promise<{ item: string; clock: string; deletedBy: unknown }> {
+  const replica = (await storedValue(page, "sync")).replica as Replica;
+  const [item, fields] = Object.entries(replica).find(([, { text: title }]) => title?.value === text)!;
+  return { item, clock: fields.deleted?.clock ?? "", deletedBy: fields.deletedBy?.value };
+}
 
 test("two tabs of one browser offline keep both tabs' edits", async ({ browser }) => {
   const tabA = await device(browser, "a\nb");

@@ -5,6 +5,7 @@ import { parseIndentedText } from "../src/transfer";
 import { Change, Replica, diff, materialize, merge } from "../src/sync/replica";
 import { keyFromText, keyText, mergeIncoming, newKey, openIncoming, sealOutgoing, sealedIn } from "../src/sync/privacy";
 import { SCHEMA } from "../src/migrations";
+import { emptied } from "../src/trash";
 
 function idOf(doc: Doc, text: string) {
   return Object.values(doc.items).find((item) => item.text === text)!.id;
@@ -166,6 +167,43 @@ describe("private items at the sync boundary", () => {
     expect(reseal).toEqual([idOf(mac.doc(), "Journal")]);
     const { reseal: nothing } = await mergeIncoming(phone.replica, fromPhone.changes, keyring);
     expect(nothing).toEqual([]);
+  });
+
+  it("empties what was deleted inside one on each device alike, sealed once by each", async () => {
+    const phone = device("phone", journal());
+    const journalId = idOf(phone.doc(), "Journal");
+    phone.edit(remove(phone.doc(), idOf(phone.doc(), "secret one")));
+    const first = await sealOutgoing(allOf(phone.replica), phone.replica, keyring, phone.stamp);
+    const mac = device("mac");
+    await mergeIncoming(mac.replica, first.changes, keyring);
+
+    const server: Replica = {};
+    merge(server, first.changes);
+    for (const each of [phone, mac]) {
+      const gone = merge(each.replica, emptied(each.replica, Number.MAX_SAFE_INTEGER));
+      expect(gone.map(({ value }) => value)).toEqual([""]);
+      const note = { item: journalId, field: "note" as const, ...each.replica[journalId].note! };
+      const outgoing = await sealOutgoing([note], each.replica, keyring, each.stamp);
+      expect({ held: outgoing.held, sealed: outgoing.sealed }).toEqual({ held: [], sealed: [journalId] });
+      merge(server, outgoing.changes);
+    }
+    for (const each of [phone, mac]) expect((await mergeIncoming(each.replica, allOf(server), keyring)).reseal).toEqual([]);
+    phone.receive([]);
+    mac.receive([]);
+    expect(JSON.stringify(allOf(phone.replica))).not.toContain("secret one");
+    expect(materialize(mac.replica)).toEqual(materialize(phone.replica));
+    expect(Object.values(mac.doc().items).map(({ text }) => text)).toEqual(expect.arrayContaining(["Journal", "secret two", "Shopping"]));
+  });
+
+  it("send a sealed note as it is from a device without the key, where another erased it", async () => {
+    const phone = device("phone", journal());
+    const first = await sealOutgoing(allOf(phone.replica), phone.replica, keyring, phone.stamp);
+    const cli = device("cli");
+    await mergeIncoming(cli.replica, first.changes, {});
+    const journalId = idOf(phone.doc(), "Journal");
+    const sealed: Change = { item: journalId, field: "note", value: cli.replica[journalId].note!.value, clock: cli.stamp() };
+    merge(cli.replica, [sealed]);
+    expect(await sealOutgoing([sealed], cli.replica, {}, cli.stamp)).toEqual({ changes: [sealed], held: [], sealed: [] });
   });
 
   it("keeps a private item with only a note sealed when its private property is removed", async () => {

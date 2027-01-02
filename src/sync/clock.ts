@@ -65,6 +65,22 @@ export function timeOf(clock: string): number {
   return parseStamp(clock).wall;
 }
 
+const EMPTYING = "~";
+
+/** Sorts after `clock` and before every later stamp, and is the same on every replica that empties the field. */
+export function emptiedAfter(clock: string): string {
+  return `${clock}${EMPTYING}`;
+}
+
+export function isOfEmptying(clock: string): boolean {
+  return clock.endsWith(EMPTYING);
+}
+
+/** Sorts after `clock` and before every later stamp. */
+export function rightAfter(clock: string): string {
+  return `${clock}+`;
+}
+
 export function newDeviceId(): string {
   return Math.random().toString(36).slice(2, 10);
 }

@@ -1,6 +1,6 @@
 import { isUnderShortcuts } from "./keyTree";
 import { isUnderClients } from "./clientRules";
-import { queryViewShown } from "./queryView";
+import { listingShown } from "./queryView";
 import {
   Doc,
   ItemId,
@@ -662,7 +662,7 @@ export const actions = {
       return;
     }
     if (isMirrorText(c.editor)) return openMirrored(c.id);
-    if (c.inListing || (c.isTitle && queryViewShown())) return actions.blur(c);
+    if (c.inListing || (c.isTitle && listingShown())) return actions.blur(c);
     if (c.isTitle || isColumn(c.id)) {
       if (refusedAsReadOnly([c.id], "children")) return;
       const created = insertShownChild(doc(), c.id, 0);
@@ -1071,12 +1071,12 @@ interface ListPick extends PaletteOption {
 }
 
 export function canInsertFromList(at: ItemId): boolean {
-  return !queryViewShown() && insertListsFor(doc(), at) !== null;
+  return !listingShown() && insertListsFor(doc(), at) !== null;
 }
 
 /** Opens the picker over the Insert lists above `at`; a pick adds under `at` what its list says. */
 export function insertFromListOn(at: ItemId): void {
-  if (queryViewShown()) return;
+  if (listingShown()) return;
   const lists = insertListsFor(doc(), at);
   if (!lists) return void toast("No Insert lists above this item");
   if (refusedAsReadOnly([at], "children")) return;

@@ -1,4 +1,4 @@
-import { ItemId, ROOT, SiblingStep, everythingFoldedInside, foldableInside, isFoldable, isHelpItem, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere, siblingHint, withoutHelp } from "./model";
+import { ItemId, ROOT, SiblingStep, everythingFoldedInside, foldableInside, isFoldable, isHelpItem, insertShownChild, newChildIndex, removeCompleted, setCollapsed, setCollapsedEverywhere, siblingHint, withoutPagesMadeHere } from "./model";
 import { AppearancePref, Prefs, savePrefs } from "./storage";
 import { escape, itemLabel, slug } from "./inline";
 import { download, exportJson, exportMarkdown, exportOpml, graft, importText } from "./transfer";
@@ -19,7 +19,8 @@ import { View, bindBoard, foldShows, foldsInsideShow, isCard, moveSideways, othe
 import { bookmarkThisPage, openBookmarkList, refusedAsReadOnly } from "./bookmarking";
 import { bindPropertyChips } from "./propertyPicker";
 import { bindAddMenu } from "./addMenu";
-import { bindQueryView, queryViewShown } from "./queryView";
+import { bindQueryView, listingShown } from "./queryView";
+import { bindTrash, trashShown } from "./trashView";
 import { bindCrumbs, showPath } from "./crumbs";
 import { bindPrivateKeys, openPrivateKeys } from "./privateItems";
 import { bindPlugins, openPlugins, pluginCommands, pluginTarget } from "./pluginHost";
@@ -60,6 +61,7 @@ export function bindChrome(): void {
   ui.help.addEventListener("click", (event) => event.target === ui.help && ui.help.close());
   bindFormulaHelp();
   bindPrivateKeys();
+  bindTrash();
   bindPlugins();
   $("build-commit").textContent = __BUILD_COMMIT__;
   if (isMac) showMacKeysInMenu();
@@ -97,7 +99,7 @@ export const globalActions = {
   },
   markFirstItem: (): boolean => markFirstItem(),
   enterPage: ({ makesAnItem }: { makesAnItem: boolean }): boolean | void => {
-    if (queryViewShown()) return startEditingFirstListed();
+    if (listingShown()) return startEditingFirstListed();
     if (markFirstItem()) return;
     if (!makesAnItem) return false;
     ui.addItem.click();
@@ -357,7 +359,7 @@ const menuActions: Record<string, () => void> = {
   "export-markdown": () => download(`${pageSlug()}.md`, "text/markdown", exportMarkdown(exported(), state.zoom)),
   "export-opml": () => download(`${pageSlug()}.opml`, "text/x-opml", exportOpml(exported(), state.zoom)),
   "export-json": () =>
-    download(`outliner-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json", exportJson(withoutHelp(doc()))),
+    download(`outliner-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json", exportJson(withoutPagesMadeHere(doc()))),
   import: () => ui.importFile.click(),
   help: () => {
     closeMenuForAnAction();
@@ -413,9 +415,9 @@ function addFormulaExample(example: FormulaExample): void {
   if (commitAndRender(result.doc, null)) zoomTo(result.page);
 }
 
-/** What a page exports: the outline without Help, unless the page is in Help. */
+/** What a page exports: the outline without the pages made here, unless it is one of them. */
 function exported() {
-  return isHelpItem(state.zoom) ? doc() : withoutHelp(doc());
+  return isHelpItem(state.zoom) || trashShown() ? doc() : withoutPagesMadeHere(doc());
 }
 
 function pageSlug(): string {
@@ -823,10 +825,11 @@ export function renderMenuState(): void {
   ui.menu.querySelector<HTMLElement>('[data-action="previous-sibling"]')!.hidden = siblingPage(-1) === null;
   ui.menu.querySelector<HTMLElement>('[data-action="next-sibling"]')!.hidden = siblingPage(1) === null;
   ui.menu.querySelector<HTMLElement>('[data-action="insert"]')!.hidden = !canInsertFromList(state.zoom);
+  for (const action of ["clear-page", "delete-completed"]) ui.menu.querySelector<HTMLElement>(`[data-action="${action}"]`)!.hidden = trashShown();
   ui.completedSwitch.classList.toggle("on", state.prefs.showCompleted);
   $("columns-switch").classList.toggle("on", columnViewShown());
   const view = shownView();
-  $("view-section").hidden = queryViewShown();
+  $("view-section").hidden = listingShown();
   for (const button of $("view-choice").querySelectorAll<HTMLElement>("[data-view]")) button.setAttribute("aria-checked", String(button.dataset.view === view));
   for (const entry of ui.menu.querySelectorAll<HTMLElement>("[data-where]")) entry.hidden = !entry.dataset.where!.split(" ").includes(view);
 }

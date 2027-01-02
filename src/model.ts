@@ -50,7 +50,8 @@ export const CLIENTS: ItemId = "clients";
 export const CLIENTS_ABOUT: ItemId = "about-clients";
 export const NAVIGATION: ItemId = "navigation";
 export const HELP: ItemId = "help";
-export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, CLIENTS, CLIENTS_ABOUT, NAVIGATION, HELP]);
+export const TRASH: ItemId = "trash";
+export const WORD_IDS: ReadonlySet<ItemId> = new Set([SETTINGS_ITEM, BOOKMARKS, BOOKMARKS_ABOUT, CAPTURE_TEMPLATES, CAPTURE_TEMPLATES_ABOUT, PLUGINS, PLUGINS_ABOUT, SHORTCUTS, SHORTCUTS_ABOUT, CLIENTS, CLIENTS_ABOUT, NAVIGATION, HELP, TRASH]);
 
 export type Part = "title" | "note" | "completed" | "properties" | "children";
 
@@ -246,9 +247,15 @@ const KEPT_ITEMS: KeptItem[] = [
 ];
 
 const HELP_HEADING: KeptItem = { id: HELP, parent: ROOT, title: "Help" };
+const TRASH_HEADING: KeptItem = { id: TRASH, parent: ROOT, title: "Trash" };
+const PAGES_MADE_HERE: readonly KeptItem[] = [HELP_HEADING, TRASH_HEADING];
+
+function isPageMadeHere(id: ItemId): boolean {
+  return PAGES_MADE_HERE.some((page) => page.id === id);
+}
 
 function keptItem(id: ItemId): KeptItem | undefined {
-  return id === HELP ? HELP_HEADING : KEPT_ITEMS.find((kept) => kept.id === id);
+  return [...PAGES_MADE_HERE, ...KEPT_ITEMS].find((kept) => kept.id === id);
 }
 
 export function keptChildShape(id: ItemId): string | null {
@@ -264,9 +271,9 @@ export function isAboutItem(id: ItemId): boolean {
   return aboutOwner(id) !== undefined;
 }
 
-/** Help and the lines that explain a kept item: on no server, and no place for an item of the outline. */
+/** Help, Trash and the lines that explain a kept item: on no server, and no place for an item of the outline. */
 export function isMadeByTheApp(id: ItemId): boolean {
-  return id === HELP || isAboutItem(id);
+  return isPageMadeHere(id) || isAboutItem(id);
 }
 
 export function isKeptHeading(id: ItemId): boolean {
@@ -299,7 +306,8 @@ export function isReadOnly(id: ItemId, part: Part): boolean {
 const DEFAULT_KEY_STAYS = "A key the app comes with stays; none in its command column takes it away";
 
 export function readOnlyNotice(id: ItemId): string {
-  if (id === HELP || isHelpLine(id)) return "Help is read-only";
+  if (isPageMadeHere(id)) return `${keptItem(id)!.title} is read-only`;
+  if (isHelpLine(id)) return "Help is read-only";
   const owner = aboutOwner(id);
   const here = owner ? null : readOnlyHere(id);
   if (here) return here;
@@ -309,7 +317,7 @@ export function readOnlyNotice(id: ItemId): string {
 
 export function keptNotice(id: ItemId): string {
   if (isDefaultShortcutRow(id)) return DEFAULT_KEY_STAYS;
-  if (id === HELP) return "Help stays";
+  if (isPageMadeHere(id)) return `${keptItem(id)!.title} stays`;
   return isAboutItem(id) ? readOnlyNotice(id) : `${keptItem(id)?.title} stays; empty it instead`;
 }
 
@@ -408,31 +416,32 @@ export function isSettingLine(id: ItemId): boolean {
   return helpPage.settingLines.has(id);
 }
 
-/** Help after Settings, or last at the top when there is no Settings yet; a line folded or unfolded keeps that. */
-function withHelpPage(items: Record<ItemId, Item>, put: (item: Item) => void): void {
+/** Pages after Settings that live in code: Help with its lines, and Trash, whose page src/trashView.ts draws. */
+const madeHere: readonly Item[] = [...helpPage.items, { ...blankItem(TRASH, ROOT, "Trash"), updated: 0 }];
+
+/** The pages made here after Settings, or last at the top when there is no Settings yet; a line folded or unfolded keeps that. */
+function withPagesMadeHere(items: Record<ItemId, Item>, put: (item: Item) => void): void {
   const root = items[ROOT];
   if (!root) return;
-  for (const fixed of helpPage.items) {
-    if (fixed.id === HELP) continue;
+  for (const fixed of madeHere) {
     const shown = items[fixed.id];
-    if (!shown || !sameHelpItem(shown, fixed)) put({ ...fixed, collapsed: shown?.collapsed ?? fixed.collapsed });
+    if (!shown || !sameAsMade(shown, fixed)) put({ ...fixed, collapsed: shown?.collapsed ?? fixed.collapsed });
   }
-  const help = helpPage.items[0];
-  if (!items[HELP] || !sameHelpItem(items[HELP], help)) put({ ...help, collapsed: items[HELP]?.collapsed ?? help.collapsed });
-  const others = root.children.filter((child) => child !== HELP);
+  const pages = PAGES_MADE_HERE.map((page) => page.id);
+  const others = root.children.filter((child) => !pages.includes(child));
   const settingsAt = others.indexOf(SETTINGS_ITEM);
-  const children = settingsAt === -1 ? [...others, HELP] : [...others.slice(0, settingsAt + 1), HELP, ...others.slice(settingsAt + 1)];
+  const children = settingsAt === -1 ? [...others, ...pages] : [...others.slice(0, settingsAt + 1), ...pages, ...others.slice(settingsAt + 1)];
   if (!sameIds(root.children, children)) put({ ...root, children });
 }
 
-function sameHelpItem(shown: Item, fixed: Item): boolean {
+function sameAsMade(shown: Item, fixed: Item): boolean {
   return shown.text === fixed.text && shown.note === fixed.note && shown.parent === fixed.parent && !shown.completed && Object.keys(shown.properties).length === 0 && sameIds(shown.children, fixed.children);
 }
 
-export function withoutHelp(doc: Doc): Doc {
-  if (!doc.items[HELP]) return doc;
+export function withoutPagesMadeHere(doc: Doc): Doc {
+  if (!madeHere.some((item) => doc.items[item.id])) return doc;
   const items = { ...doc.items };
-  for (const id of helpIds) delete items[id];
+  for (const item of madeHere) delete items[item.id];
   items[ROOT] = withChildrenSaved(doc.items[ROOT], items);
   return { items };
 }
@@ -492,7 +501,7 @@ export function withKeptParts(doc: Doc): Doc {
     if (!aboutIntact) for (const fixed of aboutItems[kept.id]) put({ ...fixed, collapsed: items[fixed.id]?.collapsed ?? fixed.collapsed });
   }
   withDefaultShortcutRows(items, put);
-  withHelpPage(items, put);
+  withPagesMadeHere(items, put);
   return changed ? { items } : doc;
 }
 
@@ -553,7 +562,7 @@ const listsAsSaved = new WeakMap<Item, Item>();
 
 /** The document as saved and synced: without the parts that live in code, About and the default keys no one changed. */
 export function withoutKeptAbouts(doc: Doc): Doc {
-  return withoutAboutsOrDefaultKeys(withoutHelp(doc));
+  return withoutAboutsOrDefaultKeys(withoutPagesMadeHere(doc));
 }
 
 function withoutAboutsOrDefaultKeys(doc: Doc): Doc {
@@ -607,6 +616,15 @@ export function withItemsAdded(doc: Doc, items: Item[], order: ItemId[] = []): D
       const siblings = d.write(item.parent!).children;
       siblings.splice(placeIn(siblings, item.id, order), 0, item.id);
     }
+  });
+}
+
+/** `items` with the children they have, the first under `parent` after the sibling it follows in `order`, or last when `order` lacks it. */
+export function withSubtree(doc: Doc, [top, ...inside]: Item[], parent: ItemId, order: ItemId[] = []): Doc {
+  return edit(doc, (d) => {
+    for (const item of [{ ...top, parent }, ...inside]) d.adopt(item);
+    const siblings = d.write(parent).children;
+    siblings.splice(placeIn(siblings, top.id, order), 0, top.id);
   });
 }
 
@@ -1208,15 +1226,15 @@ export function outdent(doc: Doc, id: ItemId, top: ItemId): Doc {
 }
 
 export function moveUp(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
-  const before = previousShownSibling(doc, id, filter);
-  const target = before === HELP ? previousShownSibling(doc, HELP, filter) : before;
+  let target = previousShownSibling(doc, id, filter);
+  while (target && isPageMadeHere(target)) target = previousShownSibling(doc, target, filter);
   if (!target || isFixedInPlace(target)) return doc;
   return moveTo(doc, id, doc.items[id].parent!, indexInParent(doc, target));
 }
 
 export function moveDown(doc: Doc, id: ItemId, filter: ViewFilter): Doc {
-  const after = nextShownSibling(doc, id, filter);
-  const target = after === HELP ? nextShownSibling(doc, HELP, filter) : after;
+  let target = nextShownSibling(doc, id, filter);
+  while (target && isPageMadeHere(target)) target = nextShownSibling(doc, target, filter);
   if (!target || isFixedInPlace(target)) return doc;
   return moveTo(doc, id, doc.items[id].parent!, indexInParent(doc, target) + 1);
 }

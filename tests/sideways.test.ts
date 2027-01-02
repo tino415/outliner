@@ -5,7 +5,7 @@ import { parseIndentedText } from "../src/transfer";
 vi.mock("../src/app", () => ({ state: {}, doc: () => ({}), ui: {} }));
 vi.mock("../src/board", () => ({ showPageAs: () => {} }));
 vi.mock("../src/render", () => ({ itemElementFor: () => null }));
-vi.mock("../src/queryView", () => ({ queryViewShown: () => false }));
+vi.mock("../src/queryView", () => ({ listingShown: () => false }));
 
 const { nodeAcross } = await import("../src/sideways");
 

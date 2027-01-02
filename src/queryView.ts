@@ -6,6 +6,7 @@ import { escape, plainText } from "./inline";
 import { listedRowHtml } from "./listedRow";
 import { pathOf } from "./search";
 import { zoomTo } from "./navigation";
+import { trashShown } from "./trashView";
 
 /*
  * A query view (doc/adr/0044, 0108): zoomed into a query node, the
@@ -16,6 +17,11 @@ import { zoomTo } from "./navigation";
 
 export function queryViewShown(): boolean {
   return !state.results && queryOf(doc().items[state.zoom]) !== null;
+}
+
+/** A page that lists what is elsewhere, in place of the items under it. */
+export function listingShown(): boolean {
+  return queryViewShown() || trashShown();
 }
 
 export function bindQueryView(): void {

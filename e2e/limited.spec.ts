@@ -410,6 +410,26 @@ test("undoing a deletion that the server took brings the item back under its id"
   await expect(row(page, "buy primer")).toBeVisible();
 });
 
+test("the trash holds what another client deleted in the part it reaches, as by another client, and nothing else", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await onServer(...["paint", "primer", "garden", "secret", "tea"].map((id) => change(id, "deleted", true)));
+  await pullNow(page);
+  await expect(row(page, "paint the fence")).toHaveCount(0);
+  await row(page, "Trash").locator(".bullet").click();
+  await expect(page.locator(".trash-explain")).toHaveText("What was deleted in the part this device reaches stays here for 30 days. Then it is erased.");
+  await expect(page.locator(".trash-title")).toHaveText(["paint the fence"]);
+  await expect(page.locator(".trash-when")).toHaveText("just now by another client · 2 items");
+  for (const elsewhere of ["garden", "Secret", "tea over coffee"]) expect(await browserHolds(page, elsewhere)).toBe(false);
+
+  await page.getByRole("button", { name: "Put back" }).click();
+  await expect(page.locator("#toast span")).toHaveText("Put back in Work / TODO:");
+  for (const id of ["paint", "primer"]) await expect.poll(async () => (await fromServer(id)).deleted).toBe(false);
+  await synced(page);
+  await page.locator("#toast").getByRole("button", { name: "Open" }).click();
+  await expect(row(page, "buy primer")).toBeVisible();
+  expect((await fromServer("garden")).deleted).toBe(true);
+});
+
 test("undoing an encryption that is on its way to the server shows the notice", async ({ browser }) => {
   const page = await limitedDevice(browser, [ONLY_TODO]);
   let answer = () => {};

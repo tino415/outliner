@@ -32,4 +32,12 @@ describe("the files of items gone from inside a private one", () => {
     await tellGoneFiles(endpoint, replica, (item) => unsent.has(item));
     expect(calls).toContain("DELETE journal~held");
   });
+
+  it("are let go of when only the item above them was deleted", async () => {
+    const calls = serverHolding({ item: "journal~photo" });
+    const replica = replicaWhere(["journal~trip", true], ["journal~photo", false]);
+    merge(replica, [{ item: "journal~photo", field: "parent", value: "journal~trip", clock: "0000000000001:0000:a" }]);
+    await tellGoneFiles(endpoint, replica, () => false);
+    expect(calls).toEqual(["DELETE journal~photo"]);
+  });
 });

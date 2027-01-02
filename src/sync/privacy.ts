@@ -55,6 +55,10 @@ export async function sealOutgoing(pending: Change[], replica: Replica, keyring:
   const held: Change[] = [];
   const touchedRoots = new Set<ItemId>();
   for (const change of pending) {
+    if (change.field === "note" && isSealed(String(change.value)) && replica[change.item]?.note?.value === change.value) {
+      changes.push(change);
+      continue;
+    }
     const root = privacy.rootOf(change.item, change.field);
     const key = root && keyring[privacy.keyNameOf(root) ?? ""];
     if (!root && change.field === "prop:private" && change.value === null) changes.push(change, ...ownFieldsAgain(change.item, replica, stamp));

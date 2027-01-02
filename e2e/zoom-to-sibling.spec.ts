@@ -242,7 +242,7 @@ test("a step clears a search", async ({ page }) => {
   await expect(page.locator("#search")).toHaveValue("");
 });
 
-test("from the last page of the top level the step opens Settings, then Help", async ({ page }) => {
+test("from the last page of the top level the step opens Settings, then Help and Trash", async ({ page }) => {
   await freshOutline(page, "a\nb");
   await openPage(page, "i1", "b");
   const next = step("next", names(page));
@@ -250,7 +250,11 @@ test("from the last page of the top level the step opens Settings, then Help", a
   await expect(title(page)).toHaveText("Settings");
   await next.click();
   await expect(title(page)).toHaveText("Help");
+  await next.click();
+  await expect(title(page)).toHaveText("Trash");
   await expect(next).toBeDisabled();
+  await step("previous", names(page)).click();
+  await expect(title(page)).toHaveText("Help");
   await step("previous", names(page)).click();
   await expect(title(page)).toHaveText("Settings");
 });

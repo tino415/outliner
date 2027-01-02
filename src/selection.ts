@@ -23,7 +23,7 @@ import { itemCount, toast, toastWithUndo } from "./chrome";
 import { CLIPBOARD_BUFFER, copyText } from "./clipboard";
 import { boardShown, filterForMoving, foldShows, moveSeveralSideways, stopAcrossColumns, stopInColumn } from "./board";
 import { Across, nodeAcross, nodesShownUnder, sidewaysShown } from "./sideways";
-import { queryViewShown } from "./queryView";
+import { listingShown } from "./queryView";
 
 /** Where a move key takes the mark: down and up the shown rows, forward into an item and back out of it. */
 export type Step = "next" | "previous" | "forward" | "back";
@@ -261,7 +261,7 @@ export function canMark(id: ItemId): boolean {
 }
 
 function rowToMark(id: ItemId): HTMLElement | null {
-  if (id === state.zoom || queryViewShown()) return null;
+  if (id === state.zoom || listingShown()) return null;
   return itemElementFor(id)?.querySelector<HTMLElement>(":scope > .row") ?? null;
 }
 

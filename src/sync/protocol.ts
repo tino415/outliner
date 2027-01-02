@@ -17,6 +17,8 @@ export interface SyncResponse {
   seq: number;
   changes: Change[];
   schema: number;
+  /** The server's time, which the 30 days of the trash go by on every device (doc/adr/0140). */
+  now: number;
   /** Set when the sender reaches only a part: `changes` is then all it reaches and replaces what it held (doc/adr/0132). */
   limited?: true;
 }
@@ -89,7 +91,10 @@ export function readPairingCode(written: string): string | null {
   return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(code) ? code : null;
 }
 
-const FIELDS: Record<Exclude<Field, PropertyField>, "string" | "boolean" | "string or null"> = {
+/** What a client may write; who deleted an item is the server's to say. */
+type WritableField = Exclude<Field, PropertyField | "deletedBy">;
+
+const FIELDS: Record<WritableField, "string" | "boolean" | "string or null"> = {
   text: "string",
   note: "string",
   parent: "string or null",
@@ -123,7 +128,7 @@ function changeProblem(change: Partial<Change>): string | null {
   if (typeof change !== "object" || change === null) return "not an object";
   if (typeof change.item !== "string" || change.item.length === 0 || change.item.length > 64) return "bad item id";
   if (typeof change.clock !== "string" || change.clock.length > 100 || !isStamped(change.clock)) return BAD_CLOCK;
-  const kind = isPropertyField(change.field) ? "string or null" : FIELDS[change.field as Exclude<Field, PropertyField>];
+  const kind = isPropertyField(change.field) ? "string or null" : FIELDS[change.field as WritableField];
   if (!kind) return `unknown field ${String(change.field)}`;
   const value = change.value;
   const fits =

@@ -260,6 +260,16 @@
       </div>
     </dialog>
 
+    <dialog class="help sync-dialog" id="trash-dialog" aria-labelledby="trash-question">
+      <header><h2 id="trash-question">Its old place is gone</h2><button class="icon-button" data-close-dialog type="button" aria-label="Close">✕</button></header>
+      <div class="sync-form">
+        <p class="sync-explain" id="trash-gone"></p>
+        <button type="button" class="trash-choice" id="trash-with-path"><b></b><span></span></button>
+        <button type="button" class="trash-choice" id="trash-nearest"><b></b><span></span></button>
+        <button type="button" data-close-dialog>Cancel</button>
+      </div>
+    </dialog>
+
     <dialog class="help sync-dialog" id="sync-dialog">
       <header><h2>Sync</h2><button class="icon-button" id="sync-close" type="button" aria-label="Close">✕</button></header>
       <form id="sync-form" class="sync-form">
