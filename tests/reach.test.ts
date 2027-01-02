@@ -161,7 +161,7 @@ describe("what a limited client is sent", () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
     const { seq } = await received(token);
     await send(SHARED, change("diary", "text", "Journal"), change("projects", "note", "secret"));
-    expect(await received(token, seq)).toEqual({ seq: seq + 2, changes: [], schema: SCHEMA });
+    expect(await received(token, seq)).toEqual({ seq: seq + 2, changes: [], schema: SCHEMA, now: expect.any(Number) });
   });
 
   it("is all it reaches after a change to an item in it, to a name above it, to a place or a deletion anywhere and to its own row", async () => {
@@ -185,7 +185,7 @@ describe("what a limited client is sent", () => {
   it("is all it reaches once an item came in, and nothing while nothing did", async () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
     const { seq } = await received(token);
-    expect(await received(token, seq)).toEqual({ seq, changes: [], schema: SCHEMA });
+    expect(await received(token, seq)).toEqual({ seq, changes: [], schema: SCHEMA, now: expect.any(Number) });
     await send(SHARED, change("hotel", "parent", "garden"));
     const after = await received(token, seq);
     expect(after.limited).toBe(true);
@@ -399,6 +399,24 @@ describe("what was deleted in the part a limited client reaches", () => {
     await send(SHARED, deletion("hotel"));
     await send(SHARED, deletion("rome"), change("rome", "text", ""), change("rome", "note", ""));
     await expectKeptFrom(token, "hotel", "garden");
+  });
+
+  it("holds nothing that hung under an item moved into an encrypted one, also once another device deletes the old id again", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("projects")}`] });
+    await send(SHARED, deletion("hotel"));
+    await send(SHARED, deletion("rome"), change("rome", "text", ""), change("rome", "note", ""));
+    await send(SHARED, deletion("rome"));
+    await expectKeptFrom(token, "hotel", "garden");
+    await send(SHARED, deletion("rome"));
+    await expectKeptFrom(token, "hotel", "garden");
+  });
+
+  it("comes back in the nearest place also when the item it was in only went with the one above", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("projects")}`] });
+    await send(SHARED, deletion("hotel"));
+    await send(SHARED, deletion("trip"));
+    expect((await send(token, ...comeback("hotel", "garden"))).status).toBe(200);
+    expect(valueHeld("hotel", "deleted")).toBe(false);
   });
 
   it("holds nothing of what its Only rule names once that is deleted", async () => {

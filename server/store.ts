@@ -1,6 +1,6 @@
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import { Change, Field, FieldValue, Replica, emptyReplica, merge } from "../src/sync/replica";
-import { timeOf } from "../src/sync/clock";
+import { rightAfter, timeOf } from "../src/sync/clock";
 import { FileSource, ItemId, contradictsKept } from "../src/model";
 import { isSealed } from "../src/notes";
 import { isFileItem } from "../src/nodeTypes";
@@ -8,16 +8,20 @@ import { attachmentsAsFileItems } from "../src/oldAttachments";
 import { ListedFile, NO_SUCH_FILE, NO_SUCH_FILE_ITEM, OUTSIDE_REACH, READS_ONLY, SyncResponse, ThisClient } from "../src/sync/protocol";
 import { isLimited } from "../src/sync/reach";
 import { MIGRATIONS, Migration, migrationChanges } from "../src/migrations";
+import { TRASH_STAYS_MS, emptied, movedIntoPrivate } from "../src/trash";
 import { Batch, Clients, Refusal, SHARED } from "./clients";
 import { ItemFiles, KeptFile } from "./files";
 import { Reached, Snapshot } from "./reached";
+
+const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * The current value of every field, with the clock that wrote it and a
  * sequence number that grows with every accepted write. Clients ask for
  * everything after the last sequence number they saw. The bytes of a file
  * are kept under the id of its item (doc/adr/0133). Opening it runs the
- * migrations the outline has not had yet (doc/adr/0094).
+ * migrations the outline has not had yet (doc/adr/0094). What is deleted is
+ * emptied after 30 days (doc/adr/0140).
  */
 
 interface Replaced {
@@ -31,9 +35,11 @@ export class Store {
   private itemFiles: ItemFiles;
   private db: DatabaseSync;
   private readValue: StatementSync;
+  private readClock: StatementSync;
   private readPlaced: StatementSync;
   private view: { seq: number; outline: Snapshot; reached: Map<ItemId, Reached> } | null = null;
   private outlineSchema: number;
+  private nextEmptying = 0;
 
   constructor(path: string, migrations: readonly Migration[] = MIGRATIONS, private readonly now: () => number = Date.now) {
     this.db = new DatabaseSync(path);
@@ -62,6 +68,7 @@ export class Store {
       );
     `);
     this.readValue = this.db.prepare("select value from fields where item = ? and field = ?");
+    this.readClock = this.db.prepare("select clock from fields where item = ? and field = ?");
     this.readPlaced = this.db.prepare("select item from fields where field = 'parent' and value = ?");
     this.clients = new Clients(this.db, { read: (item, field) => this.valueOf(item, field), childrenOf: (item) => this.childrenOf(item) });
     this.itemFiles = new ItemFiles(this.db, now);
@@ -194,7 +201,10 @@ export class Store {
     if (changes.length > 0 && !this.clients.rightsOf(sender).writes) throw new Refusal(403, READS_ONLY);
     const reached = this.reachedBy(sender);
     return this.inTransaction(() => {
+      const moved = changes.filter(({ field, value }) => field === "deleted" && value === true).filter(({ item }) => this.isMovedIntoPrivate(item));
       const replaced = this.keep(changes);
+      this.noteWhoDeleted(replaced, sender.id);
+      this.keepMovedIntoPrivate(moved.map(({ item }) => item));
       const refused = reached?.refusedIn(changes.map((change) => change.item), new Snapshot(this.replica(), this.now)) ?? [];
       if (refused.length > 0) throw new Refusal(403, OUTSIDE_REACH, refused);
       this.clients.check(this.batchOf(replaced), sender);
@@ -203,15 +213,45 @@ export class Store {
     });
   }
 
+  private noteWhoDeleted(replaced: Replaced[], client: ItemId): void {
+    const deleted = replaced.filter(({ item, field }) => field === "deleted" && this.valueOf(item, "deleted") === true);
+    this.keep(deleted.map(({ item }) => ({ item, field: "deletedBy", value: client, clock: this.clockOf(item, "deleted") })));
+  }
+
+  private isMovedIntoPrivate(item: ItemId): boolean {
+    return movedIntoPrivate({ [item]: this.fieldsOf(item) }, item);
+  }
+
+  /** A device that does not know of the move may delete the old id again, later than the move blanked it. */
+  private keepMovedIntoPrivate(items: ItemId[]): void {
+    const deletedAgain = items.filter((item) => this.valueOf(item, "deleted") === true && !this.isMovedIntoPrivate(item));
+    this.keep(deletedAgain.map((item) => ({ item, field: "text", value: "", clock: rightAfter(this.clockOf(item, "deleted")) })));
+  }
+
+  private fieldsOf(item: ItemId): Replica[ItemId] {
+    const fields = (["deleted", "text"] as const).filter((field) => this.valueOf(item, field) !== undefined);
+    return Object.fromEntries(fields.map((field) => [field, { value: this.valueOf(item, field)!, clock: this.clockOf(item, field) }]));
+  }
+
   /** What is newer than `since`, or for a limited client all it reaches once any of that may have changed. */
   answerTo(client: ThisClient, since: number): SyncResponse {
-    const answer = { seq: this.latestSeq(), schema: this.schema() };
+    this.emptyLongDeleted();
+    const answer = { seq: this.latestSeq(), schema: this.schema(), now: this.now() };
     if (since >= answer.seq) return { ...answer, changes: [] };
     const newer = this.changesAfter(since);
     const reached = this.reachedBy(client);
     if (!reached) return { ...answer, changes: newer };
     if (since > 0 && !newer.some((change) => reached.isToldOf(change, client.id))) return { ...answer, changes: [] };
     return { ...answer, changes: reached.changes(), limited: true };
+  }
+
+  private emptyLongDeleted(): void {
+    if (this.now() < this.nextEmptying) return;
+    this.nextEmptying = this.now() + DAY;
+    this.inTransaction(() => {
+      const gone = this.keep(emptied(this.replica(), this.now() - TRASH_STAYS_MS));
+      for (const item of new Set(gone.map(({ item }) => item))) this.markWithInside(item, true);
+    });
   }
 
   /** The part of the outline a limited client reaches, or null for a client that reaches all of it. */
@@ -268,6 +308,10 @@ export class Store {
   private valueOf(item: ItemId, field: Field): FieldValue | undefined {
     const row = this.readValue.get(item, field) as { value: string } | undefined;
     return row && JSON.parse(row.value);
+  }
+
+  private clockOf(item: ItemId, field: Field): string {
+    return (this.readClock.get(item, field) as { clock: string }).clock;
   }
 
   private childrenOf(parent: ItemId): ItemId[] {

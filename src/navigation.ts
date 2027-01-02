@@ -9,6 +9,7 @@ import { goTo } from "./bookmarking";
 import { Focus, doc, filter, isUnder, state, ui } from "./app";
 import { render, replayAnimation } from "./render";
 import { toast } from "./chrome";
+import { trashShown } from "./trashView";
 import { caretBecomesMark, markFirstItemUnderAPointer } from "./selection";
 
 export function zoomFromHash(): ItemId {
@@ -100,11 +101,11 @@ function changeQuery(query: string): void {
 /**
  * Search results, plus every item edited while this query is active, so that
  * an item does not vanish under the caret because it stopped matching. None
- * while the query names the page itself, and no edited item while it names one
- * elsewhere.
+ * on Trash, which narrows its own list, or while the query names the page
+ * itself, and no edited item while it names one elsewhere.
  */
 export function searchResults(focus: Focus | null): SearchResult | null {
-  if (!state.query.trim() || namesThePage(doc(), state.zoom, state.query)) return null;
+  if (trashShown() || !state.query.trim() || namesThePage(doc(), state.zoom, state.query)) return null;
   const results = search(doc(), state.zoom, state.query, filter());
   if (results.elsewhere) return results;
   if (focus && focus.id !== state.zoom) state.keptInResults.add(focus.id);

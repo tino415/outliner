@@ -1,5 +1,5 @@
-import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, isKeptHeading, makePublic, newItem, privateKeyOf, withoutHelp, withoutKeptAbouts } from "./model";
-import { Clock, MOST_AHEAD_MS, newDeviceId, timeOf } from "./sync/clock";
+import { BOOKMARKS, CLIENTS, Doc, Item, ItemId, ROOT, SETTINGS_ITEM, appendOutline, emptyDoc, isKeptHeading, makePublic, newItem, privateKeyOf, withoutPagesMadeHere, withoutKeptAbouts } from "./model";
+import { Clock, MOST_AHEAD_MS, isOfEmptying, newDeviceId, timeOf } from "./sync/clock";
 import { Endpoint, SyncError, exchange, isOlderThanOutline, newToken, pair, thisClient } from "./sync/client";
 import { BAD_CLOCK, MAX_TEXT, READS_ONLY, SyncResponse, ThisClient, isPropertyField, isRestricted, readPairingCode } from "./sync/protocol";
 import { Change, Field, Replica, allChanges, diff, materialize, merge } from "./sync/replica";
@@ -15,10 +15,12 @@ import { uploadPendingFiles } from "./deviceFiles";
 import { askForFileSizesAgain, learnedNewFileSizes } from "./fileSizes";
 import { tellGoneFiles } from "./goneFiles";
 import { isFileItem } from "./nodeTypes";
+import { isSealed } from "./notes";
 import { plainText } from "./inline";
 import { leaveOnlyWhatIsReached } from "./sync/limitedAnswer";
 import { Merged, Outgoing, mergeIncoming, sealOutgoing, sealedIn } from "./sync/privacy";
 import { keys } from "./keyring";
+import { TRASH_STAYS_MS, contentAgain, emptied, hasContent } from "./trash";
 import { loaded } from "./loaded";
 import { REMOVE, announceStored, isOutdatedTab, onStoredElsewhere, readStored, reportSaveFailure, updateStored } from "./stateStore";
 import { FoundCopy, UnsentChanges, removeCopies, removeOwnCopy, writeOwnCopy } from "./unsavedCopy";
@@ -35,6 +37,7 @@ import { lookForNewVersion } from "./updates";
 
 const PUSH_DELAY_MS = 400;
 const POLL_MS = 5000;
+const DAY = 24 * 60 * 60 * 1000;
 
 interface Saved extends Endpoint {
   device: string;
@@ -99,6 +102,11 @@ export function syncEndpoint(): Endpoint | null {
   return saved && { server: saved.server, token: saved.token };
 }
 
+/** The outline as this device holds it, deleted items included; null without a sync server. */
+export function heldReplica(): Replica | null {
+  return saved?.replica ?? null;
+}
+
 /** Where files go from this device; one that only reads sends none. */
 export function uploadEndpoint(): Endpoint | null {
   return saved?.client?.access === "read" ? null : syncEndpoint();
@@ -134,7 +142,7 @@ export function isSyncing(): boolean {
 export function startSync(): void {
   onChangeHere((before, after) => {
     if (!saved || !clock) return;
-    const changes = diff(withoutKeptAbouts(before), withoutKeptAbouts(after), saved.replica, () => clock!.tick());
+    const changes = [...diff(withoutKeptAbouts(before), withoutKeptAbouts(after), saved.replica, () => clock!.tick()), ...readableCopiesDeletedAgain(before, after, saved.replica)];
     if (changes.length === 0) return;
     const isTaken = ({ item }: Change) => refusalToWrite(after.items[item] ? after : before, item, saved!.client) === null;
     const taken = changes.filter(isTaken);
@@ -156,6 +164,15 @@ export function startSync(): void {
   setStatus(saved ? "pending" : "off");
   if (adoptedCopies.length > 0) write();
   syncNow();
+}
+
+/** An item put back inside an encrypted one left its old id deleted with its text still on it; deleting that again blanks it on the server, as a move there does. */
+function readableCopiesDeletedAgain(before: Doc, after: Doc, replica: Replica): Change[] {
+  return Object.keys(after.items)
+    .filter((id) => id.includes("~") && !before.items[id])
+    .map((id) => id.slice(id.indexOf("~") + 1))
+    .filter((id) => !before.items[id] && replica[id]?.deleted?.value === true && hasContent(replica, id))
+    .map((item) => ({ item, field: "deleted", value: true, clock: clock!.tick() }));
 }
 
 let firstRoundDone = false;
@@ -236,6 +253,8 @@ async function roundTrip(): Promise<void> {
     const done = taken.filter((change) => (sealedTooLong ? sent.includes(change) : !outgoing.held.includes(change)));
     current.pending = current.pending.filter((change) => !done.some((each) => sameChange(each, change)));
     const { merged, isNewHere } = await take(current, answer, client);
+    writeAgainWhatIsBack(current, merged.accepted);
+    emptyLongDeleted(current, answer.now);
     write();
     if (isNewHere) showRemoteChanges();
     publishStranded(merged.stranded);
@@ -294,7 +313,36 @@ async function take(current: Saved, answer: SyncResponse, client: ThisClient | n
   else if (answer.changes.length > 0) delete current.limited;
   if (isOld() && !wasOld) askForAllAgain(current);
   else current.seq = Math.max(current.seq, answer.seq);
-  return { merged, isNewHere: hasOtherRights || tookSomething || merged.accepted.length > 0 };
+  return { merged, isNewHere: hasOtherRights || tookSomething || merged.accepted.some(showsInOutline) };
+}
+
+/** Who deleted an item, and the emptying of what is long deleted, leave the outline as it is. */
+function showsInOutline({ field, clock }: Change): boolean {
+  return field !== "deletedBy" && !isOfEmptying(clock);
+}
+
+function writeAgainWhatIsBack(state: Saved, accepted: Change[]): void {
+  const written = contentAgain(accepted, doc(), state.replica, () => clock!.tick());
+  if (written.length === 0) return;
+  merge(state.replica, written);
+  state.pending = latestPerField([...state.pending, ...written]);
+  again = true;
+}
+
+let nextEmptying = 0;
+
+/** What the server empties too, and what it cannot see: items inside encrypted ones. */
+function emptyLongDeleted(state: Saved, now: number): void {
+  if (now < nextEmptying) return;
+  nextEmptying = now + DAY;
+  const gone = merge(state.replica, emptied(state.replica, now - TRASH_STAYS_MS));
+  const roots = new Set(gone.filter(({ item }) => item.includes("~")).map(({ item }) => item.split("~")[0]));
+  queueReseal(state, [...roots].filter((root) => doc().items[root] && !isSealedHere(state, root)));
+}
+
+function isSealedHere(state: Saved, item: ItemId): boolean {
+  const note = state.replica[item]?.note?.value;
+  return typeof note === "string" && isSealed(note);
 }
 
 /** Another tab stored a later answer while this one was opened, so this one may have brought back what the later one lacks. */
@@ -343,6 +391,10 @@ async function tookServersValues(current: Saved, { items = [], reason }: SyncErr
   toast(noticeOfRefusal(reason));
   again = true;
   return true;
+}
+
+export function isDeletionUnsent(item: ItemId): boolean {
+  return saved !== null && isDeletedUnsent(saved, item);
 }
 
 /** With an item whose deletion is refused stays what was deleted under it. */
@@ -531,11 +583,11 @@ function absorbOtherTabs(stored: Saved | null): boolean {
   const accepted = merge(saved.replica, theirs);
   if (!latest.limited) {
     delete saved.limited;
-    return hasOtherRights || accepted.length > 0;
+    return hasOtherRights || accepted.some(showsInOutline);
   }
   saved.limited = true;
   const tookSomething = leaveOnlyReached(saved, latest.held);
-  return hasOtherRights || tookSomething || accepted.some((change) => saved!.replica[change.item]?.[change.field]?.clock === change.clock);
+  return hasOtherRights || tookSomething || accepted.some((change) => showsInOutline(change) && saved!.replica[change.item]?.[change.field]?.clock === change.clock);
 }
 
 // ---- who this device is to the server (doc/adr/0129) --------------------------------------------
@@ -679,7 +731,7 @@ function disconnect(): void {
 
 function addBack(replaced: Doc): void {
   const title = `From this device, ${new Date().toLocaleDateString()}`;
-  commitAndRender(appendOutline(doc(), withoutHelp(replaced), title).doc, null, "let in");
+  commitAndRender(appendOutline(doc(), withoutPagesMadeHere(replaced), title).doc, null, "let in");
 }
 
 function clockFor(state: Saved): Clock {

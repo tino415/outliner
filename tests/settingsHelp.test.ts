@@ -5,6 +5,7 @@ import {
   CLIENTS,
   Doc,
   HELP,
+  TRASH,
   ItemId,
   NAVIGATION,
   ROOT,
@@ -14,14 +15,17 @@ import {
   buildDoc,
   isReadOnly,
   keptNotice,
+  keptStays,
   moveDown,
   moveTo,
   moveUp,
+  readOnlyNotice,
   remove,
   setItemProperty,
   withKeptParts,
   withSettingsItems,
   withoutKeptAbouts,
+  withoutPagesMadeHere,
 } from "../src/model";
 import { problemWith, problemsOfItem } from "../src/checks";
 import { SETTING_ROWS, rowsOf } from "../src/settingsHelp";
@@ -30,6 +34,7 @@ import { parseQuery, queryMatches } from "../src/query";
 import { findItems, search } from "../src/search";
 import { resolveReference } from "../src/references";
 import { propertyChipsHtml } from "../src/propertyChips";
+import { exportJson } from "../src/transfer";
 
 function add(doc: Doc, parent: ItemId, text: string, properties: Record<string, string> = {}): { doc: Doc; id: ItemId } {
   const created = appendChild(doc, parent, text);
@@ -114,12 +119,12 @@ describe("built-in checks", () => {
 describe("Help", () => {
   it("sits after Settings, folded, and stays", () => {
     const doc = withHelp();
-    expect(doc.items[ROOT].children.slice(-2)).toEqual([SETTINGS_ITEM, HELP]);
+    expect(doc.items[ROOT].children.slice(-3)).toEqual([SETTINGS_ITEM, HELP, TRASH]);
     expect(doc.items[HELP]).toMatchObject({ text: "Help", collapsed: true });
     expect(remove(doc, HELP)).toBe(doc);
     expect(keptNotice(HELP)).toBe("Help stays");
     expect(isReadOnly(HELP, "children")).toBe(true);
-    expect(withKeptParts(moveTo(doc, SETTINGS_ITEM, ROOT, 0)).items[ROOT].children.slice(0, 2)).toEqual([SETTINGS_ITEM, HELP]);
+    expect(withKeptParts(moveTo(doc, SETTINGS_ITEM, ROOT, 0)).items[ROOT].children.slice(0, 3)).toEqual([SETTINGS_ITEM, HELP, TRASH]);
   });
 
   it("is never saved", () => {
@@ -166,6 +171,35 @@ describe("Help", () => {
   });
 });
 
+describe("Trash", () => {
+  it("stands after Help, stays, and takes no items", () => {
+    const doc = withHelp();
+    const garden = doc.items[ROOT].children[0];
+    expect(doc.items[TRASH]).toMatchObject({ text: "Trash", parent: ROOT, children: [] });
+    expect(remove(doc, TRASH)).toBe(doc);
+    expect(keptNotice(TRASH)).toBe("Trash stays");
+    expect(keptStays([TRASH])).toBe("Trash stays");
+    for (const part of ["title", "note", "completed", "properties", "children"] as const) expect(isReadOnly(TRASH, part)).toBe(true);
+    expect(readOnlyNotice(TRASH)).toBe("Trash is read-only");
+    expect(moveTo(doc, garden, TRASH, 0)).toBe(doc);
+  });
+
+  it("goes with Settings when that moves, and back when it was moved away", () => {
+    const doc = withHelp();
+    expect(withKeptParts(moveTo(doc, SETTINGS_ITEM, ROOT, 0)).items[ROOT].children.slice(0, 3)).toEqual([SETTINGS_ITEM, HELP, TRASH]);
+    const root = doc.items[ROOT];
+    const moved = { items: { ...doc.items, [ROOT]: { ...root, children: [TRASH, ...root.children.filter((id) => id !== TRASH)] } } };
+    expect(withKeptParts(moved).items[ROOT].children).toEqual(root.children);
+  });
+
+  it("is in nothing saved or exported", () => {
+    const doc = withHelp();
+    expect(withoutKeptAbouts(doc).items[TRASH]).toBeUndefined();
+    expect(withoutKeptAbouts(doc).items[ROOT].children).not.toContain(TRASH);
+    expect(exportJson(withoutPagesMadeHere(doc))).not.toContain("Trash");
+  });
+});
+
 describe("Help among the user's items", () => {
   const all = { showCompleted: true };
 
@@ -177,8 +211,8 @@ describe("Help among the user's items", () => {
   it("is stepped over by a move, and follows Settings", () => {
     const after = add(withHelp(), ROOT, "Shed");
     const garden = after.doc.items[ROOT].children[0];
-    expect(withKeptParts(moveUp(after.doc, after.id, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP]);
-    expect(withKeptParts(moveDown(after.doc, SETTINGS_ITEM, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP]);
+    expect(withKeptParts(moveUp(after.doc, after.id, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP, TRASH]);
+    expect(withKeptParts(moveDown(after.doc, SETTINGS_ITEM, all)).items[ROOT].children).toEqual([garden, after.id, SETTINGS_ITEM, HELP, TRASH]);
   });
 
   it("is read only by the alternative of a query that asks for it", () => {

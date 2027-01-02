@@ -2,10 +2,10 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { FileCopy, FileSource, ItemId } from "../src/model";
 import { ListedFile } from "../src/sync/protocol";
+import { TRASH_STAYS_MS } from "../src/trash";
 
-const DAY = 24 * 60 * 60 * 1000;
-/** How long the bytes of a deleted item stay, so an undo or a paste after a cut finds them (doc/adr/0133). */
-export const DELETED_FILES_STAY_MS = 30 * DAY;
+/** How long the bytes of a deleted item stay, so an undo, a paste after a cut or Put back from the trash finds them (doc/adr/0133, 0140). */
+export const DELETED_FILES_STAY_MS = TRASH_STAYS_MS;
 
 export interface KeptFile {
   item: ItemId;

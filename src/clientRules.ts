@@ -155,7 +155,7 @@ export function rightsInWords({ access, reach }: ThisClient, titleOf: (id: ItemI
 // ---- what a client reaches ---------------------------------------------------------------------
 
 export const RULE_ITEM_GONE = "The linked item is gone, so this rule reaches nothing";
-export const LEFT_OUT_ITEM_GONE = "The linked item is gone, so this rule leaves nothing out; delete it to lift the limit";
+export const LEFT_OUT_ITEM_GONE = "The linked item is gone. This rule keeps it from the client while it is in the trash; delete the rule to lift the limit";
 export const RULE_ITEM_PRIVATE = "The linked item is inside a private one, which the server cannot read";
 export const RULE_OF_MANY = "A rule takes its first link only; give each item a rule of its own";
 export const NO_RULE = "Not a rule: start it with Only: or Except: and link an item";

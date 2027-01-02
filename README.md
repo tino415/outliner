@@ -447,7 +447,7 @@ video or a page. Attaching from a note also puts a reference to the child at the
 caret.
 
 The file belongs to its item: delete the item and the file goes with it, undo
-brings both back, and a copy of the item has a copy of the file. Files are kept
+and the trash bring both back, and a copy of the item has a copy of the file. Files are kept
 in the browser and uploaded once the sync server holds their item. After its
 name a row shows the file's size, as the server reports it (doc/adr/0091),
 `waiting to upload`, or `no file` when its bytes are nowhere. Backspace and
@@ -466,6 +466,29 @@ them (doc/adr/0120, doc/adr/0127). The comment becomes a child of the attachment
 and `outline find --query is:annotation` lists every comment. The words stay
 marked whenever the file opens; a tap on them shows the comment, with Resolve
 to complete it and Zoom in to open it as the page.
+
+## Trash
+
+What you delete stays in Trash for 30 days, then it is erased on the server and
+on every device (doc/adr/0140). Trash is a row on Home after Help, and a tap on
+its bullet opens it. An item and all that was deleted with it are one entry,
+newest first, with the place it was in, when it was deleted and by which client
+of Settings / Clients. The arrow shows what is inside. In the last week an entry
+says how many days are left.
+
+Put back returns the item to its old place with everything under it, and links
+to it work again. When the old place is gone too, a question says what is
+missing and offers the item with its path, in the nearest place above that is
+still there, or Cancel. Undo takes a Put back back.
+
+On this page the search at the top looks through the trash, by title and by
+client. What is deleted while you look waits behind a line that says how many.
+No other search, query view or export finds a deleted item.
+
+A limited client sees what was deleted in the part it reaches, by another client
+too, and one that only reads has no Put back. What was deleted inside a private
+item shows only on a device with its key. The CLI has no trash, and a device
+without a sync server keeps none.
 
 ## Reading aloud
 
@@ -587,7 +610,8 @@ write each setting with what every value does, what the app writes, and a
 folded example (doc/adr/0111). It comes with the build, is read-only, is
 never synced and cannot be deleted. Search, links, query views and exports
 leave it out, except on Help's own page, in a search with `is:setting` and
-in a query view with `under:Help`.
+in a query view with `under:Help`. Trash, the row after it, comes with the
+build in the same way; see "Trash".
 
 The form's fields take the editor's typed triggers (doc/adr/0092): `[[`
 links an item, shown as `[[Oat flakes]]` and filed by id, `!!` writes a date,

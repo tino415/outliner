@@ -4,7 +4,7 @@ import { goneSince } from "../trash";
 import { timeOf } from "./clock";
 import { positionBetween } from "./position";
 
-export type Field = "text" | "note" | "parent" | "position" | "collapsed" | "completed" | "deleted" | PropertyField;
+export type Field = "text" | "note" | "parent" | "position" | "collapsed" | "completed" | "deleted" | "deletedBy" | PropertyField;
 
 /** One property of an item, synced on its own (doc/adr/0032); null once removed. */
 export type PropertyField = `prop:${string}`;
@@ -49,6 +49,12 @@ export function allChanges(replica: Replica): Change[] {
   return Object.entries(replica).flatMap(([item, fields]) =>
     Object.entries(fields).map(([field, written]) => ({ item, field: field as Field, ...written! })),
   );
+}
+
+/** The client the server noted with the deletion the item has now. */
+export function whoDeleted(replica: Replica, item: ItemId): ItemId | undefined {
+  const { deleted, deletedBy } = replica[item] ?? {};
+  return deleted?.value === true && deletedBy?.clock === deleted.clock ? (deletedBy.value as ItemId) : undefined;
 }
 
 // ---- from documents to changes ----------------------------------------------------
@@ -190,10 +196,19 @@ export function materialize(replica: Replica, previous?: Doc): Doc {
 
 /** Parent of every live item, after cycles from crossing moves are broken. */
 export function effectiveParents(replica: Replica): Map<ItemId, ItemId> {
+  return parentsOf(replica, Object.keys(replica).filter((id) => read(replica, id, "deleted") !== true));
+}
+
+/** As `effectiveParents`, with the last parent of every deleted item too. */
+export function lastParents(replica: Replica): Map<ItemId, ItemId> {
+  return parentsOf(replica, Object.keys(replica));
+}
+
+function parentsOf(replica: Replica, ids: ItemId[]): Map<ItemId, ItemId> {
   const parents = new Map<ItemId, ItemId>();
-  for (const id of Object.keys(replica)) {
+  for (const id of ids) {
     const parent = read(replica, id, "parent");
-    if (id !== ROOT && read(replica, id, "deleted") !== true && typeof parent === "string") parents.set(id, parent);
+    if (id !== ROOT && typeof parent === "string") parents.set(id, parent);
   }
   for (const id of parents.keys()) {
     const cycle = cycleThrough(id, parents);

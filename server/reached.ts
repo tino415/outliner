@@ -2,7 +2,7 @@ import { CLIENTS, ItemId, ROOT } from "../src/model";
 import { EVERYTHING, NamedReach, Reach, named, reaches } from "../src/sync/reach";
 import { Change, Field, FieldValue, Replica, effectiveParents } from "../src/sync/replica";
 import { timeOf } from "../src/sync/clock";
-import { TRASH_STAYS_MS, goneSince, movedIntoPrivate } from "../src/trash";
+import { TRASH_STAYS_MS, movedIntoPrivate, staysSince } from "../src/trash";
 import { isSealed } from "../src/notes";
 
 /*
@@ -63,7 +63,7 @@ export class Snapshot {
   }
 
   private goneItems(): Map<ItemId, string> {
-    return (this.gone ??= goneSince(this.replica));
+    return (this.gone ??= staysSince(this.replica));
   }
 
   isAbove(item: ItemId, below: ItemId): boolean {
@@ -155,7 +155,8 @@ export class Reached {
     const place = (outline: Snapshot) => JSON.stringify(PLACE_FIELDS.map((field) => outline.read(item, field) || null));
     if (place(this.outline) === place(after.outline)) return true;
     const parents = [this.outline, after.outline].map((outline) => outline.read(item, "parent")).filter((parent) => typeof parent === "string");
-    return !this.isRoot(item) && parents.every((parent) => this.mayTouch(parent, after));
+    const wentWithWhatWasAbove = (parent: ItemId) => this.wasReached(parent) && after.outline.isInTrash(parent);
+    return !this.isRoot(item) && parents.every((parent) => this.mayTouch(parent, after) || wentWithWhatWasAbove(parent));
   }
 
   private isRoot(item: ItemId): boolean {

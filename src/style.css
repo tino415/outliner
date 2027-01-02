@@ -2751,6 +2751,167 @@ body:has(.page.with-board) {
   }
 }
 
+/* ---- the page of Trash (doc/adr/0140) --------------------------------------- */
+
+.bin-mark {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--bullet);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trash-explain,
+.trash-empty,
+.trash-newer {
+  margin: 10px 0 0;
+  padding-left: calc(var(--bullet-col) - 2px);
+  color: var(--muted);
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.trash-newer .link-button {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.trash-show-older {
+  min-height: 40px;
+  margin-left: calc(var(--bullet-col) - 2px);
+  font-weight: 600;
+}
+
+.trash-entries {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-row {
+  display: grid;
+  grid-template-columns: var(--toggle) var(--bullet-col) minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 7px 0;
+}
+
+.trash-foldable > .trash-row {
+  cursor: pointer;
+}
+
+.trash-fold,
+.trash-mark {
+  display: grid;
+  place-items: center;
+  height: calc(var(--line) * 1em + 2px);
+}
+
+.trash-fold {
+  grid-column: 1;
+  color: var(--muted);
+}
+
+.trash-fold svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.8;
+  transition: transform 0.18s ease;
+}
+
+.unfolded > .trash-row .trash-fold svg {
+  transform: rotate(90deg);
+}
+
+.trash-mark {
+  grid-column: 2;
+}
+
+.trash-what {
+  grid-column: 3;
+  overflow-wrap: anywhere;
+}
+
+.trash-from,
+.trash-when {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.trash-when > span {
+  display: inline-block;
+}
+
+.trash-when b {
+  color: var(--overdue);
+  font-weight: 600;
+}
+
+.trash-client {
+  color: var(--fg);
+}
+
+.trash-put-back {
+  grid-column: 4;
+  min-height: 40px;
+  margin-left: 10px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.trash-inside {
+  margin: 0 0 8px calc(var(--toggle) + var(--bullet-col));
+  color: var(--muted);
+}
+
+.trash-note {
+  color: var(--note);
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.trash-choice {
+  display: grid;
+  gap: 1px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  text-align: left;
+}
+
+.trash-choice b {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.trash-choice span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.trash-choice[hidden] {
+  display: none;
+}
+
+#trash-dialog .sync-form > [data-close-dialog] {
+  justify-self: center;
+  min-height: 40px;
+  padding: 0 20px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .plugin-list li {
   color: var(--fg);
 }
@@ -3865,7 +4026,10 @@ body.reading-aloud .toast {
   }
 
   .page-head,
-  .search-summary {
+  .search-summary,
+  .trash-explain,
+  .trash-empty,
+  .trash-newer {
     padding-left: calc(var(--bullet-col) - 14px);
     margin-left: 0;
   }

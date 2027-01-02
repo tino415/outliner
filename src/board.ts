@@ -10,7 +10,7 @@ import { codeShownFor, noteEditorHtml } from "./noteEditor";
 import { isMirror, mirrorBulletTitle, mirrorTextHtml } from "./mirrors";
 import { Drop, DropPlaces, scrollPageToward } from "./bullets";
 import { isByTouch } from "./clicks";
-import { queryViewShown } from "./queryView";
+import { listingShown } from "./queryView";
 import { checksItemOf, ensureChecks, inChecks, isChecksItem, problemWithShape, problemsOfItem } from "./checks";
 import { isOutside } from "./clients";
 import { refusedAsReadOnly } from "./bookmarking";
@@ -53,7 +53,7 @@ function propertyOfOutline(doc: Doc, page: ItemId): string {
 }
 
 export function boardShown(): boolean {
-  return !queryViewShown() && isBoard(doc().items[state.zoom]);
+  return !listingShown() && isBoard(doc().items[state.zoom]);
 }
 
 export function isColumn(id: ItemId): boolean {
@@ -243,7 +243,7 @@ function noteEditor(id: ItemId): string {
 
 function bullet(id: ItemId): string {
   const title = isMirror(doc(), id) ? mirrorBulletTitle(doc(), id) : "Open · drag to move";
-  const mark = bulletMark(!isColumn(id) && isCodeNode(id), cardType(id));
+  const mark = bulletMark(id, !isColumn(id) && isCodeNode(id), cardType(id));
   return `<button class="bullet" type="button" tabindex="-1" aria-label="Open" title="${escape(title)}">${mark}</button>`;
 }
 

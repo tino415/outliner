@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { MAX_FILE, createSyncServer } from "../server/app";
 import { SHARED as EVERYONE } from "../server/clients";
 import { Store } from "../server/store";
-import { Change, Replica, materialize, merge } from "../src/sync/replica";
+import { Change, Replica, materialize, merge, whoDeleted } from "../src/sync/replica";
 import { MIGRATIONS, Migration, SCHEMA } from "../src/migrations";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -46,10 +46,10 @@ describe("sync server", () => {
     expect(first.changes.map((c: Change) => c.value)).toEqual(["one", "two"]);
 
     const second = await (await sync({ since: 2, changes: [change("a", "uno", "2")] })).json();
-    expect(second).toEqual({ seq: 3, changes: [change("a", "uno", "2")], schema: SCHEMA });
+    expect(second).toEqual({ seq: 3, changes: [change("a", "uno", "2")], schema: SCHEMA, now: expect.any(Number) });
 
     const nothingNew = await (await sync({ since: 3, changes: [] })).json();
-    expect(nothingNew).toEqual({ seq: 3, changes: [], schema: SCHEMA });
+    expect(nothingNew).toEqual({ seq: 3, changes: [], schema: SCHEMA, now: expect.any(Number) });
   });
 
   it("answers 200 to a push that renames Bookmarks, drops that field and keeps the rest", async () => {
@@ -266,6 +266,108 @@ describe("migrating at start", () => {
     const second = new Store(file);
     expect(second.latestSeq()).toBe(seq);
     second.close();
+  });
+});
+
+describe("what is deleted", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const auth = (own: string) => ({ Authorization: `Bearer ${own}` });
+  const clockAt = (ms: number) => at(ms.toString(36));
+  const write = (item: string, field: Change["field"], value: Change["value"], ms = 1): Change => ({ item, field, value, clock: clockAt(ms) });
+  const item = (id: string, parent: string, text: string): Change[] => [write(id, "text", text), write(id, "note", "a note"), write(id, "prop:price", "80"), write(id, "deleted", false), write(id, "parent", parent), write(id, "position", "a")];
+  const send = (changes: Change[], own = token) => sync({ since: store.latestSeq(), changes }, auth(own));
+  const held = (): Replica => {
+    const replica: Replica = {};
+    merge(replica, store.changesAfter(0));
+    return replica;
+  };
+
+  async function tokenOf(client: string): Promise<string> {
+    await send([write(client, "text", client), write(client, "deleted", false), write(client, "parent", "clients"), write(client, "position", "a")]);
+    return (await (await fetch(`${base}/clients/${client}/token`, { method: "POST", headers: auth(token) })).json()).token;
+  }
+
+  beforeEach(async () => {
+    await send([...item("trip", "root", "Trip"), ...item("rome", "trip", "Rome"), ...item("garden", "root", "Garden")]);
+  });
+
+  it("carries the client that sent the deletion, in the answer to it and to every other client", async () => {
+    const [phone, mac] = [await tokenOf("phone"), await tokenOf("mac")];
+    const answer = await (await send([write("rome", "deleted", true, 2)], phone)).json();
+    expect(answer.changes).toEqual([write("rome", "deleted", true, 2), write("rome", "deletedBy", "phone", 2)]);
+    expect(whoDeleted(held(), "rome")).toBe("phone");
+
+    await send([write("rome", "deleted", true, 3)], mac);
+    expect(whoDeleted(held(), "rome")).toBe("mac");
+    await send([write("rome", "deleted", true, 3)], phone);
+    expect(whoDeleted(held(), "rome")).toBe("mac");
+    await send([write("garden", "deleted", true, 3)]);
+    expect(whoDeleted(held(), "garden")).toBe("shared");
+  });
+
+  it("carries none once it came back, and none that a client made up", async () => {
+    const phone = await tokenOf("phone");
+    await send([write("rome", "deleted", true, 2)], phone);
+    await send([write("rome", "deleted", false, 3)], phone);
+    expect(whoDeleted(held(), "rome")).toBeUndefined();
+    const refused = await send([write("rome", "deletedBy", "mac", 4)], phone);
+    expect({ status: refused.status, ...(await refused.json()) }).toMatchObject({ status: 400, error: expect.stringContaining("unknown field deletedBy") });
+  });
+
+  it("is emptied on day 31 and not on day 29, with what was in it", async () => {
+    await send([write("trip", "deleted", true, 2)]);
+    const before = held();
+    for (const day of [1, 15, 29]) {
+      time = day * DAY;
+      await send([]);
+      expect(held()).toEqual(before);
+    }
+    time = 31 * DAY;
+    const since = store.latestSeq();
+    const { changes } = await (await sync({ since, changes: [] })).json();
+    expect(changes.map((each: Change) => [each.item, each.field, each.value])).toEqual(["trip", "rome"].flatMap((id) => [[id, "text", ""], [id, "note", ""], [id, "prop:price", null]]));
+    expect(held().trip).toMatchObject({ deleted: { value: true }, parent: { value: "root" }, position: { value: "a" } });
+    expect(held().garden).toEqual(before.garden);
+  });
+
+  it("is emptied once a day, and an item moved under it yesterday stays", async () => {
+    await send([write("trip", "deleted", true, 2)]);
+    await send([write("garden", "parent", "trip", 30 * DAY)]);
+    time = 31 * DAY;
+    await send([]);
+    expect([held().rome.text!.value, held().garden.text!.value]).toEqual(["", "Garden"]);
+    await send([write("rome", "text", "written late", DAY)]);
+    await send([]);
+    expect(held().rome.text!.value).toBe("written late");
+    time = 32 * DAY;
+    await send([]);
+    expect(held().rome.text!.value).toBe("");
+  });
+
+  it("is answered with the time of the server, by which a device empties what the server cannot see", async () => {
+    time = 5 * DAY;
+    expect((await (await send([])).json()).now).toBe(5 * DAY);
+  });
+
+  it("drops the bytes of a file that went only with the item above it, 30 days after it is emptied", async () => {
+    await send([...item("photo", "rome", "photo.png"), write("photo", "prop:type", "file")]);
+    expect((await fetch(`${base}/files/photo`, { method: "PUT", headers: auth(token), body: "bytes" })).status).toBe(201);
+    await send([write("rome", "deleted", true, 2)]);
+    const files = async () => (await (await fetch(`${base}/files`, { headers: auth(token) })).json()).files.length;
+    time = 31 * DAY;
+    await send([]);
+    expect(await files()).toBe(1);
+    time = 62 * DAY;
+    expect(await files()).toBe(0);
+  });
+
+  it("comes back whole from the last hour of day 30", async () => {
+    await send([write("rome", "deleted", true, 2)]);
+    time = 30 * DAY - 1;
+    await send([write("rome", "deleted", false, time)]);
+    time = 90 * DAY;
+    await send([]);
+    expect(materialize(held()).items.rome).toMatchObject({ text: "Rome", note: "a note", properties: { price: "80" }, parent: "trip" });
   });
 });
 

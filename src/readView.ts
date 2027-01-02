@@ -1,6 +1,6 @@
 import { doc, state } from "./app";
 import { isRead } from "./model";
-import { queryViewShown } from "./queryView";
+import { listingShown } from "./queryView";
 import { showPageAs } from "./board";
 
 /*
@@ -10,7 +10,7 @@ import { showPageAs } from "./board";
  */
 
 export function readShown(): boolean {
-  return !queryViewShown() && isRead(doc(), state.zoom);
+  return !listingShown() && isRead(doc(), state.zoom);
 }
 
 export function toggleRead(): void {

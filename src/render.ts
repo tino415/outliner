@@ -2,7 +2,7 @@ import { FileItem, fileOf, NO_FILE, showsInPlace, sizeText } from "./fileItems";
 import { isBeingCopied, isMissingHere, isWaitingToUpload } from "./deviceFiles";
 import { fileSizeOf, isMissingOnServer } from "./fileSizes";
 import { isSyncing } from "./syncing";
-import { Item, ItemId, ROOT, isDescendant, shownChildren } from "./model";
+import { Item, ItemId, ROOT, TRASH, isDescendant, shownChildren } from "./model";
 import { Cell, Column, Summary, cellsUnder, columnCells, declaredColumns, formulaIn, inferredColumns } from "./properties";
 import { propertyChipsHtml } from "./propertyChips";
 import { isChecksItem, problemInCheckRow, problemWithShape, problemsOfItem } from "./checks";
@@ -28,7 +28,8 @@ import { namesThePage, pathOf } from "./search";
 import { searchResults } from "./navigation";
 import { renderMenuState, renderPageBar, renderSiblingSteps } from "./chrome";
 import { today } from "./dates";
-import { queryViewShown, renderQueryView } from "./queryView";
+import { listingShown, renderQueryView } from "./queryView";
+import { renderTrash, trashShown } from "./trashView";
 import { followShortcutSettings } from "./keys";
 import { isMirror, liveMirrorTarget, mirrorBulletTitle, mirrorTextHtml, mirroredChildrenHtml } from "./mirrors";
 import { fitColumns } from "./columnFit";
@@ -59,14 +60,14 @@ export function render(request: FocusRequest): void {
   renderCrumbs();
   renderHead();
   renderColumnsHead();
-  const queryView = queryViewShown();
-  const board = !queryView && boardShown();
-  const sideways = !queryView && !board && sidewaysShown();
-  const map = !queryView && !board && mapShown();
-  const read = !queryView && readShown();
-  ui.listing.hidden = !queryView;
+  const listing = listingShown();
+  const board = !listing && boardShown();
+  const sideways = !listing && !board && sidewaysShown();
+  const map = !listing && !board && mapShown();
+  const read = !listing && readShown();
+  ui.listing.hidden = !listing;
   ui.board.hidden = !board;
-  ui.page.classList.toggle("with-query", queryView);
+  ui.page.classList.toggle("with-query", listing);
   ui.page.classList.toggle("with-board", board);
   ui.page.classList.toggle("with-sideways", sideways);
   ui.tree.classList.toggle("sideways", sideways);
@@ -74,12 +75,13 @@ export function render(request: FocusRequest): void {
   ui.page.classList.toggle("with-read", read);
   ui.tree.classList.toggle("map", map);
   ui.page.classList.toggle("with-searching", board && Boolean(state.results));
-  ui.tree.hidden = board || queryView;
-  if (queryView) renderQueryView();
+  ui.tree.hidden = board || listing;
+  if (trashShown()) renderTrash();
+  else if (listing) renderQueryView();
   else if (board) renderBoard();
   else renderTree();
-  if (!queryView) ui.listing.replaceChildren();
-  if (board || queryView) ui.addItem.hidden = ui.columnsHead.hidden = true;
+  if (!listing) ui.listing.replaceChildren();
+  if (board || listing) ui.addItem.hidden = ui.columnsHead.hidden = true;
   renderSearchSummary();
   renderMenuState();
   renderPageBar();
@@ -457,7 +459,7 @@ function createRow(item: Item, expanded: boolean, noteOpen: boolean, cells: stri
   row.className = "row";
   row.innerHTML =
     `<button class="toggle" type="button" tabindex="-1" aria-label="${expanded ? "Collapse" : "Expand"}"><svg viewBox="0 0 12 12"><path d="M4.5 3l3 3-3 3"/></svg></button>` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(code, type)}</button>` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in · drag to move">${bulletMark(item.id, code, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${item.id}"${rowProblem ? ` title="${escape(rowProblem)}"` : ""}>${renderTextOf(item)}</div>` +
     (sizeLabel === "" ? "" : `<span class="att-size">${escape(sizeLabel)}</span>`) +
@@ -478,7 +480,10 @@ export function problemLineHtml(item: Item, problem: string): string {
   return problem === "" || saidInNote ? "" : `<div class="row-problem">${escape(problem)}</div>`;
 }
 
-export function bulletMark(code: boolean, type: NodeType | null): string {
+const BIN = `<svg class="bin-mark" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 3.8h10M5.4 3.6V2.2h3.2v1.4M3.2 3.8l.6 8h6.4l.6-8M5.9 6v3.8M8.1 6v3.8"/></svg>`;
+
+export function bulletMark(id: ItemId, code: boolean, type: NodeType | null): string {
+  if (id === TRASH) return BIN;
   if (code) return `<span class="code-mark">‹›</span>`;
   return type?.bulletHtml ?? `<span class="dot"></span>`;
 }
@@ -520,7 +525,7 @@ function placeChildren(parent: Element, nodes: Element[]): void {
 
 function renderSearchSummary(): void {
   const results = state.results;
-  const pageNamed = namesThePage(doc(), state.zoom, state.query);
+  const pageNamed = !trashShown() && namesThePage(doc(), state.zoom, state.query);
   ui.searchSummary.hidden = !results && !pageNamed;
   ui.page.classList.toggle("with-search-summary", !ui.searchSummary.hidden);
   if (pageNamed) {
@@ -570,9 +575,9 @@ function highlightMatches(): void {
 }
 
 /** Text editors of the visible rows, in reading order: the order arrow keys and selection follow. */
-/** The outline as it is shown: a query view's listing, the tree, or the board when the page is one. */
+/** The outline as it is shown: the listing of a query view or of Trash, the tree, or the board when the page is one. */
 export function shownOutline(): HTMLElement {
-  if (queryViewShown()) return ui.listing;
+  if (listingShown()) return ui.listing;
   return boardShown() ? ui.board : ui.tree;
 }
 

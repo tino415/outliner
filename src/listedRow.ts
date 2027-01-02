@@ -15,7 +15,7 @@ export function listedRowHtml(id: ItemId, showPath: boolean): string {
   const type = typeOf(item);
   return (
     `<li class="item listed-item${item.completed ? " completed" : ""}${isOutside(id) ? " outside" : ""}${type ? ` ${type.rowClass}` : ""}" data-id="${escape(id)}"><div class="row">` +
-    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in">${bulletMark(false, type)}</button>` +
+    `<button class="bullet" type="button" tabindex="-1" aria-label="Zoom in" title="Zoom in">${bulletMark(id, false, type)}</button>` +
     `<div class="body">` +
     `<div class="text${item.text === "" ? " empty" : ""}" contenteditable="plaintext-only" spellcheck="true" data-id="${escape(id)}">${renderTextOf(item)}</div>` +
     typeFieldsHtml(item, type) +
