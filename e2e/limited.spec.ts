@@ -375,7 +375,7 @@ test("folding a grey item leaves the undo steps as they are", async ({ browser }
   await expect.poll(async () => (await fromServer("call")).text).toBe("call the vet");
 });
 
-test("undoing a deletion that is on its way to the server shows the notice", async ({ browser }) => {
+test("undoing a deletion that is on its way to the server brings the item back, there too", async ({ browser }) => {
   const page = await limitedDevice(browser, [ONLY_TODO]);
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
@@ -389,8 +389,43 @@ test("undoing a deletion that is on its way to the server shows the notice", asy
   await page.keyboard.press("ControlOrMeta+Shift+Backspace");
   await sent;
   await page.keyboard.press("ControlOrMeta+z");
+  await expect(row(page, "call the vet")).toBeVisible();
+  answer();
+  await expect.poll(async () => (await fromServer("call")).deleted).toBe(false);
+  await synced(page);
+  await expect(row(page, "call the vet")).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("undoing a deletion that the server took brings the item back under its id", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  await clickEnd(page, "paint the fence");
+  await page.keyboard.press("ControlOrMeta+Shift+Backspace");
+  await expect.poll(async () => (await fromServer("primer")).deleted).toBe(true);
+  await synced(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(row(page, "buy primer")).toBeVisible();
+  for (const id of ["paint", "primer"]) await expect.poll(async () => (await fromServer(id)).deleted).toBe(false);
+  await synced(page);
+  await expect(row(page, "buy primer")).toBeVisible();
+});
+
+test("undoing an encryption that is on its way to the server shows the notice", async ({ browser }) => {
+  const page = await limitedDevice(browser, [ONLY_TODO]);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/sync", async (route) => {
+    const response = await route.fetch();
+    if (route.request().postData()!.includes('"deleted"')) await held;
+    await route.fulfill({ response });
+  });
+  await clickEnd(page, "paint the fence");
+  const sent = page.waitForRequest((request) => (request.postData() ?? "").includes('"deleted"'));
+  await encrypt(page, "home");
+  await sent;
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator("#toast")).toHaveText(OUTSIDE);
-  await expect(row(page, "call the vet")).toHaveCount(0);
+  await expect(row(page, "buy primer")).toBeVisible();
   answer();
   await synced(page);
   await page.unrouteAll({ behavior: "ignoreErrors" });

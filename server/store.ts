@@ -35,7 +35,7 @@ export class Store {
   private view: { seq: number; outline: Snapshot; reached: Map<ItemId, Reached> } | null = null;
   private outlineSchema: number;
 
-  constructor(path: string, migrations: readonly Migration[] = MIGRATIONS, now: () => number = Date.now) {
+  constructor(path: string, migrations: readonly Migration[] = MIGRATIONS, private readonly now: () => number = Date.now) {
     this.db = new DatabaseSync(path);
     this.db.exec(`
       create table if not exists fields (
@@ -195,7 +195,7 @@ export class Store {
     const reached = this.reachedBy(sender);
     return this.inTransaction(() => {
       const replaced = this.keep(changes);
-      const refused = reached?.refusedIn(changes.map((change) => change.item), new Snapshot(this.replica())) ?? [];
+      const refused = reached?.refusedIn(changes.map((change) => change.item), new Snapshot(this.replica(), this.now)) ?? [];
       if (refused.length > 0) throw new Refusal(403, OUTSIDE_REACH, refused);
       this.clients.check(this.batchOf(replaced), sender);
       this.clients.forgetFormerClients();
@@ -219,7 +219,7 @@ export class Store {
     const { reach } = this.clients.rightsOf(client);
     if (!isLimited(reach)) return null;
     const seq = this.latestSeq();
-    if (this.view?.seq !== seq) this.view = { seq, outline: new Snapshot(this.replica()), reached: new Map() };
+    if (this.view?.seq !== seq) this.view = { seq, outline: new Snapshot(this.replica(), this.now), reached: new Map() };
     const { outline, reached } = this.view;
     if (!reached.has(client.id)) reached.set(client.id, new Reached(outline, reach));
     return reached.get(client.id)!;
