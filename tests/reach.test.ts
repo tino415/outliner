@@ -3,11 +3,12 @@ import { Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { createSyncServer } from "../server/app";
 import { Store } from "../server/store";
-import { SCHEMA } from "../src/migrations";
+import { MIGRATIONS, SCHEMA } from "../src/migrations";
 import { Change, Field, FieldValue } from "../src/sync/replica";
 import { SyncResponse, ThisClient } from "../src/sync/protocol";
 import { Clock } from "../src/sync/clock";
 import { reachOf, ruleIn } from "../src/sync/reach";
+import { TRASH_STAYS_MS } from "../src/trash";
 
 const SHARED = "shared-token-0123456789";
 const DAY = 24 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ let base: string;
 /** root: Projects (Garden (Rose), Trip (Rome (Hotel))), Diary, Settings (Clients) */
 beforeEach(async () => {
   time = NOW - DAY;
-  store = new Store(":memory:");
+  store = new Store(":memory:", MIGRATIONS, () => NOW);
   server = createSyncServer({ store, token: SHARED, origins: ["*"], now: () => NOW });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -252,7 +253,7 @@ describe("what a limited client writes", () => {
     const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
     const response = await send(token, ...item("tulip", "garden", "Tulip"), ...item("bulb", "tulip", "Bulb"), change("rose", "deleted", true), change("garden", "note", "watered"));
     expect(response.status).toBe(200);
-    expect(await itemsReceived(token)).toEqual(["bulb", "garden", "projects", "tulip"]);
+    expect(await itemsReceived(token)).toEqual(["bulb", "garden", "projects", "rose", "tulip"]);
   });
 
   it("is refused as a whole when one item is outside, and nothing is written", async () => {
@@ -322,6 +323,111 @@ describe("what a limited client writes", () => {
   });
 });
 
+describe("what was deleted in the part a limited client reaches", () => {
+  const deletion = (id: string) => change(id, "deleted", true);
+  const comeback = (id: string, parent: string) => [change(id, "deleted", false), change(id, "parent", parent)];
+  const valueHeld = (id: string, field: Field) => store.changesAfter(0).find((each) => each.item === id && each.field === field)?.value;
+
+  it("is sent whole to it, whoever deleted it, and comes back under its id", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, ...item("tulip", "garden", "Tulip"));
+    for (const [deleting, id] of [[token, "rose"], [SHARED, "tulip"]]) {
+      await send(deleting, deletion(id));
+      const sent = (await received(token)).changes.filter((each) => each.item === id);
+      expect(Object.fromEntries(sent.map(({ field, value }) => [field, value]))).toMatchObject({ deleted: true, note: `note of ${id}`, parent: "garden" });
+      expect((await send(token, ...comeback(id, "garden"))).status).toBe(200);
+      expect(valueHeld(id, "deleted")).toBe(false);
+    }
+  });
+
+  it("comes back with the deleted item it was in", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("trip")}`] });
+    await send(SHARED, deletion("rome"), deletion("hotel"));
+    expect(await itemsReceived(token)).toEqual(["hotel", "projects", "rome", "trip"]);
+    expect((await send(token, ...comeback("rome", "trip"), ...comeback("hotel", "rome"))).status).toBe(200);
+    expect(valueHeld("hotel", "deleted")).toBe(false);
+  });
+
+  it("comes back in the nearest place that is left", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("trip")}`] });
+    await send(SHARED, deletion("rome"), deletion("hotel"));
+    expect((await send(token, ...comeback("hotel", "trip"))).status).toBe(200);
+    expect(valueHeld("rome", "deleted")).toBe(true);
+  });
+
+  it("is told of a change to it", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, deletion("rose"));
+    const { seq } = await received(token);
+    await send(SHARED, change("rose", "note", "red"));
+    expect((await received(token, seq)).changes).toContainEqual(expect.objectContaining({ item: "rose", field: "note", value: "red" }));
+  });
+
+  async function expectKeptFrom(token: string, id: string, parent: string): Promise<void> {
+    expect(await itemsReceived(token)).not.toContain(id);
+    const refused = await send(token, ...comeback(id, parent));
+    expect([refused.status, (await refused.json()).error]).toEqual([403, "outside reach"]);
+    expect(valueHeld(id, "deleted")).toBe(true);
+  }
+
+  it("holds nothing deleted elsewhere", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    await send(SHARED, deletion("hotel"), deletion("diary"));
+    await expectKeptFrom(token, "hotel", "garden");
+    await expectKeptFrom(token, "diary", "garden");
+  });
+
+  it("holds nothing that hung under a left-out item, also once that one is deleted", async () => {
+    const token = await clientWith({ rules: [`Except: ${linkTo("rome")}`] });
+    await send(SHARED, deletion("hotel"));
+    await expectKeptFrom(token, "hotel", "garden");
+    await send(SHARED, deletion("rome"));
+    await expectKeptFrom(token, "hotel", "garden");
+    await expectKeptFrom(token, "rome", "garden");
+  });
+
+  it("holds nothing that hung in an item encrypted since, nor in one encrypted and deleted", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("projects")}`] });
+    await send(SHARED, deletion("hotel"), change("rome", "note", "🔒private:1:home:QUJDRA=="));
+    await expectKeptFrom(token, "hotel", "garden");
+    await send(SHARED, deletion("rome"));
+    await expectKeptFrom(token, "hotel", "garden");
+  });
+
+  it("holds nothing that hung under an item moved into an encrypted one since", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("projects")}`] });
+    await send(SHARED, deletion("hotel"));
+    await send(SHARED, deletion("rome"), change("rome", "text", ""), change("rome", "note", ""));
+    await expectKeptFrom(token, "hotel", "garden");
+  });
+
+  it("holds nothing of what its Only rule names once that is deleted", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`, `Only: ${linkTo("trip")}`] });
+    await send(SHARED, deletion("garden"), deletion("rose"));
+    await expectKeptFrom(token, "rose", "trip");
+    await expectKeptFrom(token, "garden", "trip");
+  });
+
+  it("holds no deleted client and no rule of one", async () => {
+    const token = await clientWith({ rules: [`Except: ${linkTo("trip")}`] });
+    await send(SHARED, ...item("phone", "clients", "Phone"), ...item("limit", "phone", `Only: ${linkTo("rose")}`));
+    await send(SHARED, deletion("limit"));
+    await expectKeptFrom(token, "limit", "garden");
+    await send(SHARED, deletion("phone"));
+    await expectKeptFrom(token, "phone", "garden");
+    await expectKeptFrom(token, "limit", "garden");
+  });
+
+  it("is not sent once it is gone for 30 days, nor is what was added under it since", async () => {
+    const token = await clientWith({ rules: [`Only: ${linkTo("garden")}`] });
+    const deletedAgo = (id: string, ago: number): Change => ({ item: id, field: "deleted", value: true, clock: stampAt(NOW - ago) });
+    for (const id of ["tulip", "bulb"]) store.write(item(id, "garden", id).map((each) => ({ ...each, clock: stampAt(1) })));
+    store.write([deletedAgo("tulip", TRASH_STAYS_MS), deletedAgo("bulb", TRASH_STAYS_MS - 1)]);
+    await send(SHARED, ...item("leaf", "tulip", "Leaf"));
+    expect(await itemsReceived(token)).toEqual(["bulb", "garden", "projects", "rose"]);
+  });
+});
+
 describe("the files of a limited client", () => {
   const sealed = "🔒private:1:home:QUJDRA==";
   const put = (token: string, id: string, content = id) => call(token, "PUT", `/files/${encodeURIComponent(id)}`, content);
@@ -376,7 +482,7 @@ describe("a clock", () => {
   });
 
   it("more than a day ahead is refused also by an empty outline", async () => {
-    const empty = new Store(":memory:");
+    const empty = new Store(":memory:", MIGRATIONS, () => NOW);
     const other = createSyncServer({ store: empty, token: SHARED, origins: ["*"], now: () => NOW });
     await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
     const body = JSON.stringify({ since: 0, schema: SCHEMA, changes: [at(stampAt(NOW + DAY + 1))] });

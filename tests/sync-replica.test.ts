@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Doc,
   ItemId,
@@ -19,7 +19,7 @@ import {
 } from "../src/model";
 import { parseIndentedText } from "../src/transfer";
 import { Clock } from "../src/sync/clock";
-import { Change, Replica, diff, materialize, merge } from "../src/sync/replica";
+import { Change, Replica, allChanges, diff, materialize, merge } from "../src/sync/replica";
 import { seeded } from "./random";
 
 const all = { showCompleted: true };
@@ -92,6 +92,74 @@ describe("round trip", () => {
     const a = before.items[ROOT].children[0];
     device.receive([{ item: before.items[ROOT].children[1], field: "text", value: "B", clock: "zzzzzzzzzzz-00000-x" }]);
     expect(device.doc.items[a]).toBe(before.items[a]);
+  });
+});
+
+describe("an item that comes back", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const START = Date.UTC(2027, 0, 1);
+  const SEALED = "🔒private:1:home:QUJDRA==";
+
+  beforeEach(() => void vi.useFakeTimers({ now: START, toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  function deviceWith(text: string): { device: Device; before: Doc; ids: ItemId[] } {
+    const device = new Device(new Clock("one"), seedChanges(text));
+    return { device, before: device.doc, ids: Object.keys(device.doc.items).filter((id) => id !== ROOT) };
+  }
+
+  const emptying = (replica: Replica, id: ItemId): Change[] => (["text", "note"] as const).map((field) => ({ item: id, field, value: "", clock: `${[replica[id].deleted?.clock ?? "", replica[id][field]!.clock].sort().at(-1)}~` }));
+  const changesAfter = (device: Device, edit: () => void): Change[] => {
+    device.outbox = [];
+    edit();
+    return device.outbox;
+  };
+
+  it("after a day is written whole, so that it wins over an emptying on another replica", () => {
+    const { device, before, ids: [a] } = deviceWith("a");
+    const other = new Device(new Clock("two"), allChanges(device.replica));
+    device.edit((doc) => remove(doc, a));
+    other.receive(device.outbox);
+    vi.setSystemTime(START + 2 * DAY);
+    other.receive(emptying(other.replica, a));
+    device.edit(() => before);
+    device.receive(emptying(other.replica, a));
+    other.receive(device.outbox);
+    expect(shape(device.doc)).toBe(shape(before));
+    expect(shape(other.doc)).toBe(shape(before));
+  });
+
+  it("brings what another device added under it back whole too", () => {
+    const { device, ids: [a] } = deviceWith("a");
+    device.edit((doc) => remove(doc, a));
+    const added = (["text", "note", "parent", "position"] as const).map((field): Change => ({ item: "late", field, value: { text: "late", note: "", parent: a, position: "a" }[field], clock: device.clock.tick() }));
+    device.receive(added);
+    vi.setSystemTime(START + 2 * DAY);
+    const restored = materialize({ ...device.replica, [a]: { ...device.replica[a], deleted: { value: false, clock: "" } } });
+    const sent = changesAfter(device, () => device.edit(() => restored));
+    expect(sent.filter(({ item }) => item === "late").map(({ field }) => field)).toEqual(["text", "note", "collapsed", "completed", "deleted", "parent", "position"]);
+    device.receive(added.slice(0, 1).map((change) => ({ ...change, value: "", clock: `${change.clock}~` })));
+    expect(shape(device.doc)).toBe("\n  a\n    late");
+  });
+
+  it("within a day writes only its place, so that a note changed elsewhere meanwhile stays", () => {
+    const { device, before, ids: [a] } = deviceWith("a");
+    device.edit((doc) => remove(doc, a));
+    vi.setSystemTime(START + DAY - 1);
+    const changedElsewhere: Change = { item: a, field: "note", value: "from elsewhere", clock: device.clock.tick() };
+    const sent = changesAfter(device, () => device.edit(() => before));
+    expect(sent.map(({ field, value }) => [field, value])).toEqual([["deleted", false], ["position", expect.any(String)]]);
+    device.receive([changedElsewhere]);
+    expect(shape(device.doc)).toBe("\n  a (from elsewhere)");
+  });
+
+  it("is not written whole when its note is sealed, which this device could not send", () => {
+    const { device, ids: [a] } = deviceWith("a");
+    device.edit((doc) => setNote(doc, a, SEALED));
+    const before = device.doc;
+    device.edit((doc) => remove(doc, a));
+    vi.setSystemTime(START + 2 * DAY);
+    expect(changesAfter(device, () => device.edit(() => before)).map(({ field }) => field)).toEqual(["deleted", "position"]);
   });
 });
 

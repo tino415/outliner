@@ -16,8 +16,9 @@ export interface Left {
 /**
  * Cuts `replica`, into which `answer` is merged already, down to what the
  * answer holds and what this device made and has not sent. An item on the path
- * above the reach keeps what the answer says of it and its folding here. Of an
- * item the server holds as deleted only that is kept.
+ * above the reach keeps what the answer says of it and its folding here. A
+ * deleted item in the answer stays whole, as it is in the trash (doc/adr/0140);
+ * of any other one only the deletion is kept.
  */
 export function leaveOnlyWhatIsReached(replica: Replica, pending: Change[], answer: Change[], only: NamedReach["only"]): Left {
   const answered = emptyReplica();

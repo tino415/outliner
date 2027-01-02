@@ -31,7 +31,7 @@ export interface KnownClients {
   /** What the server last said about this device; undefined when it never did. */
   own?: ThisClient;
   list: ClientList | null;
-  /** Whether the server holds the item as deleted, which only a client that reaches everything brings back. */
+  /** Whether the item is deleted and no limited client may bring it back. */
   isGone?: (id: ItemId) => boolean;
 }
 

@@ -104,15 +104,19 @@ export function uploadEndpoint(): Endpoint | null {
   return saved?.client?.access === "read" ? null : syncEndpoint();
 }
 
-/** Whether the server holds the item as deleted, or is being told so. */
-export function isGoneOnServer(item: ItemId): boolean {
-  const isDeletion = (change: Change) => change.item === item && change.field === "deleted";
-  return saved?.replica[item]?.deleted?.value === true && (beingSent.some(isDeletion) || !isUnsent(saved, item));
+/** Whether the item is deleted and the server takes it back from no limited device: it gave this one nothing to bring it back from, or is being told that it moved into an encrypted item. */
+export function isGoneForGood(item: ItemId): boolean {
+  const held = saved?.replica[item];
+  return held?.deleted?.value === true && (held.parent === undefined || isBeingEncrypted(item));
 }
 
-/** The server takes no deleted item back from a limited client, so what was one here comes back under another id. */
+function isBeingEncrypted(item: ItemId): boolean {
+  return beingSent.some((change) => change.item === item && change.field === "deleted") && Object.entries(saved!.replica).some(([id, { deleted }]) => id.endsWith(`~${item}`) && deleted?.value !== true);
+}
+
+/** A limited device gives what it may not bring back another id. */
 export function mayTakeIdAgain(item: ItemId): boolean {
-  return saved?.client?.reach === undefined || !isGoneOnServer(item);
+  return saved?.client?.reach === undefined || !isGoneForGood(item);
 }
 
 export function thisDevice(): ThisClient | undefined {

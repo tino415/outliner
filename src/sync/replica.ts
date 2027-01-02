@@ -1,4 +1,7 @@
 import { Doc, Item, ItemId, ROOT } from "../model";
+import { isSealed } from "../notes";
+import { goneSince } from "../trash";
+import { timeOf } from "./clock";
 import { positionBetween } from "./position";
 
 export type Field = "text" | "note" | "parent" | "position" | "collapsed" | "completed" | "deleted" | PropertyField;
@@ -13,6 +16,8 @@ export interface Change {
   value: FieldValue;
   clock: string;
 }
+
+const DAY = 24 * 60 * 60 * 1000;
 
 interface Written {
   value: FieldValue;
@@ -51,12 +56,15 @@ export function allChanges(replica: Replica): Change[] {
 /**
  * The field changes that turn `before` into `after`, stamped by `stamp`. Only
  * items whose object changed are compared, and only against what the
- * replica holds, so a change that is already known is not sent again.
+ * replica holds, so a change that is already known is not sent again. An item
+ * that comes back after a day is written whole, so that it wins over a replica
+ * that erases it meanwhile (doc/adr/0140).
  */
 export function diff(before: Doc, after: Doc, replica: Replica, stamp: () => string): Change[] {
   const changes: Change[] = [];
+  const comesBackLate = lateComebacks(before, after, replica);
   const write = (item: ItemId, field: Field, value: FieldValue) => {
-    if (read(replica, item, field) !== value) changes.push({ item, field, value, clock: stamp() });
+    if (comesBackLate.has(item) || read(replica, item, field) !== value) changes.push({ item, field, value, clock: stamp() });
   };
 
   for (const [id, item] of Object.entries(after.items)) {
@@ -80,6 +88,15 @@ export function diff(before: Doc, after: Doc, replica: Replica, stamp: () => str
     changes.push(...reposition(item.children, moved, replica, stamp));
   }
   return changes;
+}
+
+/** Items back in the outline a day or more after they went. A sealed note stays as it is: this device could not send it. */
+function lateComebacks(before: Doc, after: Doc, replica: Replica): Set<ItemId> {
+  const comebacks = Object.keys(after.items).filter((item) => !before.items[item] && replica[item]);
+  if (comebacks.length === 0) return new Set();
+  const since = goneSince(replica);
+  const isLate = (item: ItemId) => since.has(item) && timeOf(since.get(item)!) < Date.now() - DAY;
+  return new Set(comebacks.filter((item) => isLate(item) && !isSealed(after.items[item].note)));
 }
 
 /**

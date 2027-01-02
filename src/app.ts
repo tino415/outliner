@@ -15,7 +15,7 @@ import { bindEditorEvents, caretNow, editorOf, shiftClickRow } from "./editing";
 import { leaveLinkToMissingItem, markFirstItemAndStayAtTheTop, zoomFromHash, zoomTo } from "./navigation";
 import { FocusRequest, flashRow, drawRowsAnew, isMirroredOnScreen, render, rowShowsTypedText } from "./render";
 import { applyAppearance, bindChrome, menuPlaceIn, openItemMenu, renderSiblingSteps, toast } from "./chrome";
-import { afterFirstSync, copyUnsentChanges, isGoneOnServer, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
+import { afterFirstSync, copyUnsentChanges, isGoneForGood, isSent, isSyncing, mayTakeIdAgain, migrateAfterSync, pairFromAddress, startSync, syncEndpoint, syncedDoc, thisDevice, uploadEndpoint } from "./syncing";
 import { knownClientList } from "./clients";
 import { READ_ONLY_CLIENTS, mayNotChangeClients, isReadByTheServer, refusalOfStep, refusalToWrite, withSettingsItemsFor } from "./clientRules";
 import { liftWhatChanged, migratedDoc } from "./migrations";
@@ -296,7 +296,7 @@ export function refusalByServer(next: Doc): string | null {
 }
 
 function refusalHere(before: Doc, after: Doc): string | null {
-  return refusalOfStep(before, after, { own: thisDevice(), list: knownClientList(), isGone: isGoneOnServer });
+  return refusalOfStep(before, after, { own: thisDevice(), list: knownClientList(), isGone: isGoneForGood });
 }
 
 /** The rows may show what was typed, and the caller may be about to say that its change is done. */
